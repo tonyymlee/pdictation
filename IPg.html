@@ -114,6 +114,24 @@
       user-select: none;
       -webkit-user-select: none;
     }
+
+    /* 手機可用的隱藏 file input（不可用 display:none，否則無法開啟相簿） */
+    .sr-only-file {
+      position: fixed !important;
+      top: 0 !important;
+      left: 0 !important;
+      width: 1px !important;
+      height: 1px !important;
+      padding: 0 !important;
+      margin: -1px !important;
+      overflow: hidden !important;
+      clip: rect(0, 0, 0, 0) !important;
+      white-space: nowrap !important;
+      border: 0 !important;
+      opacity: 0 !important;
+      pointer-events: none !important;
+      z-index: -1 !important;
+    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-200">
@@ -170,9 +188,10 @@
 
         <!-- 精簡上傳與掃描控制區 -->
         <div id="dropZone" class="border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-2xl p-3.5 sm:p-5 text-center transition-all hover:border-indigo-400 dark:hover:border-indigo-500 cursor-pointer">
-          <input id="fileInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.gif,.heic,.heif" multiple class="hidden" />
-          <input id="cameraInput" type="file" accept="image/*" capture="environment" class="hidden" />
-          <input id="galleryFileInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.gif,.heic,.heif" multiple class="hidden" />
+          <!-- 注意：手機上 file input 不可用 display:none，否則系統相簿可能無法開啟 -->
+          <input id="fileInput" type="file" accept="image/*" multiple class="sr-only-file" tabindex="-1" aria-hidden="true" />
+          <input id="cameraInput" type="file" accept="image/*" capture="environment" class="sr-only-file" tabindex="-1" aria-hidden="true" />
+          <input id="galleryFileInput" type="file" accept="image/*" multiple class="sr-only-file" tabindex="-1" aria-hidden="true" />
 
           <h2 class="text-base sm:text-lg font-bold text-slate-800 dark:text-slate-100">加入或拍攝掃描文件</h2>
 
@@ -2572,18 +2591,26 @@
     // =========================================================================
     // 自訂相簿瀏覽（格線 + 編號選取，類似系統相簿 UI）
     // =========================================================================
-    function openGalleryModal(autoPick) {
+    function openGalleryModal() {
       galleryModal.classList.remove('hidden');
       pushHistoryLayer('gallery');
       renderGalleryGrid();
-      // 首次開啟且尚無照片時，自動觸發選擇（僅載入到相簿 UI，不直接加入主列表）
-      if (autoPick && galleryItems.length === 0) {
-        setTimeout(() => galleryFileInput.click(), 180);
-      }
     }
 
     function closeGalleryModal() {
       closeModalByLayer('gallery', false);
+    }
+
+    // 必須在同一個使用者手勢內同步呼叫 click()，不可 setTimeout，否則手機無法開啟相簿
+    function pickGalleryPhotos() {
+      if (!galleryFileInput) return;
+      try {
+        galleryFileInput.value = '';
+        galleryFileInput.click();
+      } catch (err) {
+        console.error('無法開啟相簿選擇:', err);
+        showStatus('無法開啟相簿，請再試一次。', 'error');
+      }
     }
 
     function renderGalleryGrid() {
@@ -2627,28 +2654,50 @@
     }
 
     async function addFilesToGallery(fileList) {
-      const files = Array.from(fileList || []).filter((f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|heic|heif)$/i.test(f.name || ''));
+      const raw = Array.from(fileList || []);
+      if (raw.length === 0) return;
+
+      // 寬鬆過濾：有 image MIME、副檔名是圖片、或 type 空白（部分手機相簿）
+      const files = raw.filter((f) => {
+        const t = (f.type || '').toLowerCase();
+        const n = (f.name || '').toLowerCase();
+        if (t.startsWith('image/')) return true;
+        if (!t && f.size > 0) return true;
+        return /\.(jpe?g|png|webp|gif|bmp|heic|heif|tif|tiff)$/i.test(n);
+      });
+
       if (files.length === 0) {
-        showStatus('請選擇有效的圖片檔案。', 'error');
+        showStatus('請選擇有效的圖片檔案（JPG / PNG / HEIC 等）。', 'error');
         return;
       }
 
+      showStatus(`正在載入 ${files.length} 張照片到相簿...`, 'info');
+
+      let ok = 0;
       for (const file of files) {
         try {
           const dataUrl = await readFileAsDataURL(file);
+          if (!dataUrl || typeof dataUrl !== 'string') continue;
           const id = 'gal_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8);
           galleryItems.push({
             id,
             name: file.name || `照片_${galleryItems.length + 1}.jpg`,
             dataUrl
           });
-          // 新加入的預設勾選
           gallerySelectedIds.push(id);
+          ok++;
         } catch (err) {
           console.error('載入相簿圖片失敗:', err);
         }
       }
+
       renderGalleryGrid();
+
+      if (ok > 0) {
+        showStatus(`已載入 ${ok} 張，請勾選後按「確認加入」。`, 'success');
+      } else {
+        showStatus('無法讀取所選圖片，請再試一次。', 'error');
+      }
     }
 
     async function confirmGallerySelection() {
@@ -2729,44 +2778,68 @@
     }
 
     galleryBackBtn.addEventListener('click', closeGalleryModal);
-    galleryAddMoreBtn.addEventListener('click', () => galleryFileInput.click());
-    galleryEmptyPickBtn.addEventListener('click', () => galleryFileInput.click());
-    galleryConfirmBtn.addEventListener('click', () => confirmGallerySelection());
+    galleryAddMoreBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      pickGalleryPhotos();
+    });
+    galleryEmptyPickBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      pickGalleryPhotos();
+    });
+    galleryConfirmBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      confirmGallerySelection();
+    });
 
-    galleryFileInput.addEventListener('change', (e) => {
-      addFilesToGallery(e.target.files);
-      galleryFileInput.value = '';
+    galleryFileInput.addEventListener('change', async (e) => {
+      const files = e.target.files;
+      if (!files || files.length === 0) return;
+      // 確保相簿畫面已開啟
+      if (galleryModal.classList.contains('hidden')) {
+        openGalleryModal();
+      }
+      await addFilesToGallery(files);
+      try { galleryFileInput.value = ''; } catch (_) {}
     });
 
     // =========================================================================
     // 檔案上傳與拍照事件
     // =========================================================================
     browseBtn.addEventListener('click', (e) => {
+      e.preventDefault();
       e.stopPropagation();
-      // 手機／觸控裝置：開啟自訂相簿 UI；桌面仍可用拖放，點擊也進相簿
-      openGalleryModal(true);
+      // 同一個點擊手勢內：先開相簿 UI，再同步觸發系統選圖
+      openGalleryModal();
+      pickGalleryPhotos();
     });
     cameraBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       openLiveCameraModal();
     });
-    addMoreBtn.addEventListener('click', () => openGalleryModal(true));
+    addMoreBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      openGalleryModal();
+      pickGalleryPhotos();
+    });
 
     dropZone.addEventListener('click', (e) => {
       if (!e.target.closest('button') && !e.target.closest('.no-drop-click')) {
-        openGalleryModal(true);
+        openGalleryModal();
+        pickGalleryPhotos();
       }
     });
 
     // 保留舊 fileInput 供相容（若有外部觸發）
     fileInput.addEventListener('change', (e) => {
       handleFiles(e.target.files);
-      fileInput.value = '';
+      try { fileInput.value = ''; } catch (_) {}
     });
 
     cameraInput.addEventListener('change', (e) => {
       handleFiles(e.target.files);
-      cameraInput.value = '';
+      try { cameraInput.value = ''; } catch (_) {}
     });
 
     dropZone.addEventListener('dragover', (e) => {
