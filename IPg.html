@@ -189,9 +189,11 @@
         <!-- 精簡上傳與掃描控制區 -->
         <div id="dropZone" class="border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-2xl p-3.5 sm:p-5 text-center transition-all hover:border-indigo-400 dark:hover:border-indigo-500 cursor-pointer">
           <!-- 注意：手機上 file input 不可用 display:none，否則系統相簿可能無法開啟 -->
-          <input id="fileInput" type="file" accept="image/*" multiple class="sr-only-file" tabindex="-1" aria-hidden="true" />
+          <!-- 選圖：不帶 capture，避免系統選單偏向「相機」；僅接受靜態圖片 -->
+          <input id="fileInput" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif" multiple class="sr-only-file" tabindex="-1" aria-hidden="true" />
+          <!-- 拍照專用（僅「立即拍照掃描」使用） -->
           <input id="cameraInput" type="file" accept="image/*" capture="environment" class="sr-only-file" tabindex="-1" aria-hidden="true" />
-          <input id="galleryFileInput" type="file" accept="image/*" multiple class="sr-only-file" tabindex="-1" aria-hidden="true" />
+          <input id="galleryFileInput" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif" multiple class="sr-only-file" tabindex="-1" aria-hidden="true" />
 
           <h2 class="text-base sm:text-lg font-bold text-slate-800 dark:text-slate-100">加入或拍攝掃描文件</h2>
 
@@ -2578,14 +2580,63 @@
     }
 
     // 必須在同一個使用者手勢內同步呼叫 click()，不可 setTimeout，否則手機無法開啟相簿
+    // 每次動態建立「無 capture」的 input，避免系統選單出現相機／偏向拍照
     function pickGalleryPhotos() {
-      if (!galleryFileInput) return;
       try {
-        galleryFileInput.value = '';
-        galleryFileInput.click();
+        // 確保既有 input 也沒有 capture
+        if (galleryFileInput) {
+          galleryFileInput.removeAttribute('capture');
+          galleryFileInput.setAttribute(
+            'accept',
+            'image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif'
+          );
+          galleryFileInput.multiple = true;
+        }
+
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.multiple = true;
+        // 不設定 capture → 系統不應優先／強制開啟相機
+        input.accept = 'image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif';
+        input.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none;z-index:-1;';
+        input.setAttribute('aria-hidden', 'true');
+        input.tabIndex = -1;
+
+        const cleanup = () => {
+          try { input.remove(); } catch (_) {}
+        };
+
+        input.addEventListener('change', async () => {
+          try {
+            if (input.files && input.files.length > 0) {
+              if (galleryModal.classList.contains('hidden')) {
+                openGalleryModal();
+              }
+              await addFilesToGallery(input.files);
+            }
+          } finally {
+            cleanup();
+          }
+        });
+
+        // 取消選擇時也清掉節點（部分瀏覽器不會觸發 change）
+        input.addEventListener('cancel', cleanup);
+        setTimeout(cleanup, 120000);
+
+        document.body.appendChild(input);
+        input.click();
       } catch (err) {
         console.error('無法開啟相簿選擇:', err);
-        showStatus('無法開啟相簿，請再試一次。', 'error');
+        // 後備：用頁面上的 galleryFileInput
+        try {
+          if (galleryFileInput) {
+            galleryFileInput.removeAttribute('capture');
+            galleryFileInput.value = '';
+            galleryFileInput.click();
+          }
+        } catch (err2) {
+          showStatus('無法開啟相簿，請再試一次。', 'error');
+        }
       }
     }
 
