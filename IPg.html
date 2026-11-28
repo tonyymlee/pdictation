@@ -774,18 +774,21 @@
     let allowPageUnload = false;
 
     function pushHistoryLayer(layer) {
-      if (historyLayer === layer) return;
-      history.pushState({ pdfmergeLayer: layer }, '');
+      history.pushState({ pdfmergeLayer: layer }, '', location.href);
       historyLayer = layer;
     }
 
+    // 重新裝上主畫面攔截層（必須用 pushState，replaceState 無法攔截第一次返回）
+    function armMainBackTrap() {
+      history.pushState({ pdfmergeLayer: 'main' }, '', location.href);
+      historyLayer = 'main';
+    }
+
     function ensureMainHistory() {
-      if (historyLayer !== 'main') {
-        historyLayer = 'main';
-      }
-      // 確保主畫面至少有一層可攔截返回
+      historyLayer = 'main';
+      // 若目前 state 不是主畫面攔截層，再推一層
       if (!history.state || history.state.pdfmergeLayer !== 'main') {
-        history.replaceState({ pdfmergeLayer: 'main' }, '');
+        armMainBackTrap();
       }
     }
 
@@ -801,6 +804,7 @@
       if (exitConfirmOpen) return;
       exitConfirmOpen = true;
       exitConfirmModal.classList.remove('hidden');
+      // 再推一層，讓確認框開啟時再按返回可取消
       pushHistoryLayer('exit');
     }
 
@@ -815,7 +819,7 @@
     function hideLiveCameraUIOnly() {
       stopLiveCameraStream();
       liveCameraModal.classList.add('hidden');
-      if (liveSessionShots > 0) {
+      if (typeof liveSessionShots !== 'undefined' && liveSessionShots > 0) {
         showStatus(`已完成連續拍攝 ${liveSessionShots} 張照片。`, 'success');
       }
     }
@@ -850,30 +854,16 @@
       }
 
       historyLayer = 'main';
-      // 僅在此層確實開啟過、且非由 popstate 觸發時，才 history.back 清掉多餘 state
+      // UI 按鈕關閉：回退一層 history，並在回退後重新裝上主畫面攔截
       if (!fromPopstate && (didClose || wasThisLayer)) {
         historySuppressPop = true;
         history.back();
-        setTimeout(() => { historySuppressPop = false; }, 80);
-      }
-    }
-
-    function requestCloseCurrentModal() {
-      if (exitConfirmOpen) {
-        closeModalByLayer('exit', false);
-        return;
-      }
-      if (!liveCameraModal.classList.contains('hidden')) {
-        closeModalByLayer('camera', false);
-        return;
-      }
-      if (!cropModal.classList.contains('hidden')) {
-        closeModalByLayer('crop', false);
-        return;
-      }
-      if (!shareModal.classList.contains('hidden')) {
-        closeModalByLayer('share', false);
-        return;
+        setTimeout(() => {
+          historySuppressPop = false;
+          armMainBackTrap();
+        }, 50);
+      } else if (fromPopstate) {
+        armMainBackTrap();
       }
     }
 
@@ -883,58 +873,73 @@
         return;
       }
 
-      // 優先關閉任何開啟中的功能畫面，回到主畫面
+      // 1) 功能畫面開啟中 → 關閉並回到主畫面（不離開網站）
       if (!liveCameraModal.classList.contains('hidden')) {
         hideLiveCameraUIOnly();
         historyLayer = 'main';
-        ensureMainHistory();
+        armMainBackTrap();
         return;
       }
       if (!cropModal.classList.contains('hidden')) {
         hideCropUIOnly();
         historyLayer = 'main';
-        ensureMainHistory();
+        armMainBackTrap();
         return;
       }
       if (!shareModal.classList.contains('hidden')) {
         hideShareUIOnly();
         historyLayer = 'main';
-        ensureMainHistory();
-        return;
-      }
-      if (exitConfirmOpen) {
-        // 使用者在確認框按了系統返回 → 視為取消離開
-        hideExitConfirm();
-        historyLayer = 'main';
-        ensureMainHistory();
+        armMainBackTrap();
         return;
       }
 
-      // 主畫面：顯示離開確認，並再推一層以免真的離開
+      // 2) 離開確認框開啟中再按返回 → 取消離開
+      if (exitConfirmOpen) {
+        hideExitConfirm();
+        historyLayer = 'main';
+        armMainBackTrap();
+        return;
+      }
+
+      // 3) 主畫面按返回 → 顯示離開確認（並再 push 一層，避免真的離開）
       historyLayer = 'main';
       showExitConfirm();
     });
 
-    // 初始化主畫面 history state，讓第一次返回可被攔截
-    if (!history.state || !history.state.pdfmergeLayer) {
-      history.replaceState({ pdfmergeLayer: 'main' }, '');
+    // 初始化：先標記目前頁面，再多推一層作為返回攔截陷阱
+    // （只用 replaceState 無法攔截第一次系統返回，必須再 pushState）
+    try {
+      history.replaceState({ pdfmergeLayer: 'root' }, '', location.href);
+      history.pushState({ pdfmergeLayer: 'main' }, '', location.href);
+    } catch (_) {
+      try {
+        history.pushState({ pdfmergeLayer: 'main' }, '', location.href);
+      } catch (__) {}
     }
     historyLayer = 'main';
 
     exitConfirmNoBtn.addEventListener('click', () => {
-      closeModalByLayer('exit', false);
-      ensureMainHistory();
+      // 關閉確認框並重新裝上主畫面攔截
+      hideExitConfirm();
+      historySuppressPop = true;
+      history.back();
+      setTimeout(() => {
+        historySuppressPop = false;
+        armMainBackTrap();
+      }, 50);
     });
 
     exitConfirmYesBtn.addEventListener('click', () => {
       allowPageUnload = true;
       hideExitConfirm();
-      // 再退一層離開網站（或關閉分頁）
-      history.back();
-      // 若仍在同一頁（部分瀏覽器無法關閉分頁），嘗試關閉
+      // 連續回退兩層（exit + main trap），離開本站
+      history.go(-2);
       setTimeout(() => {
         try { window.close(); } catch (_) {}
-      }, 100);
+        // 若瀏覽器不允許關閉分頁，至少嘗試回退到上一站
+        if (!allowPageUnload) return;
+        try { history.back(); } catch (_) {}
+      }, 120);
     });
 
     // =========================================================================
