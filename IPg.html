@@ -965,6 +965,11 @@
     }
 
     window.addEventListener('popstate', (e) => {
+      // 使用者已按 Yes 確認離開：不再攔截，讓瀏覽器真正退出
+      if (allowPageUnload) {
+        return;
+      }
+
       if (historySuppressPop) {
         historyLayer = (e.state && e.state.pdfmergeLayer) || 'main';
         return;
@@ -1033,16 +1038,44 @@
     });
 
     exitConfirmYesBtn.addEventListener('click', () => {
+      // 確認離開：關閉攔截，真正退出本站
       allowPageUnload = true;
+      historySuppressPop = true;
       hideExitConfirm();
-      // 連續回退兩層（exit + main trap），離開本站
-      history.go(-2);
+      exitConfirmModal.classList.add('hidden');
+
+      // 歷史堆疊大致：… → root → main → exit（目前）
+      // 退兩層回到進入本站之前；popstate 因 allowPageUnload 不會再攔截
+      try {
+        history.go(-2);
+      } catch (_) {}
+
       setTimeout(() => {
-        try { window.close(); } catch (_) {}
-        // 若瀏覽器不允許關閉分頁，至少嘗試回退到上一站
         if (!allowPageUnload) return;
         try { history.back(); } catch (_) {}
-      }, 120);
+      }, 80);
+
+      setTimeout(() => {
+        if (!allowPageUnload) return;
+        try { window.close(); } catch (_) {}
+      }, 150);
+
+      // 仍停留在本頁（無上一頁、直接開啟檔案、或 PWA）時強制離開
+      setTimeout(() => {
+        if (!allowPageUnload) return;
+        try {
+          const ref = document.referrer;
+          if (ref && ref !== location.href) {
+            location.href = ref;
+            return;
+          }
+        } catch (_) {}
+        try {
+          location.replace('about:blank');
+        } catch (_) {
+          try { history.back(); } catch (__) {}
+        }
+      }, 280);
     });
 
     // =========================================================================
