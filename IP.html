@@ -549,6 +549,26 @@
     </div>
   </div>
 
+  <!-- 主畫面離開確認彈窗 -->
+  <div id="exitConfirmModal" class="hidden fixed inset-0 z-[60] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="exitConfirmTitle">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-xs rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 p-5 text-center animate-fade-in">
+      <div class="w-11 h-11 mx-auto mb-3 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+        </svg>
+      </div>
+      <h3 id="exitConfirmTitle" class="text-base font-bold text-slate-900 dark:text-white">Do you want to exit?</h3>
+      <div class="mt-5 grid grid-cols-2 gap-2.5">
+        <button id="exitConfirmNoBtn" type="button" class="touch-btn py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm font-semibold transition-colors">
+          No
+        </button>
+        <button id="exitConfirmYesBtn" type="button" class="touch-btn py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold shadow-sm transition-colors">
+          Yes
+        </button>
+      </div>
+    </div>
+  </div>
+
   <script>
     const { jsPDF } = window.jspdf;
 
@@ -719,9 +739,72 @@
     const cropResetFullBtn = document.getElementById('cropResetFullBtn');
     const cropApplyBtn = document.getElementById('cropApplyBtn');
 
+    // 離開確認視窗 DOM
+    const exitConfirmModal = document.getElementById('exitConfirmModal');
+    const exitConfirmYesBtn = document.getElementById('exitConfirmYesBtn');
+    const exitConfirmNoBtn = document.getElementById('exitConfirmNoBtn');
+
     if (canNativeShare) {
       shareNativeBtn.classList.remove('hidden');
     }
+
+    // =========================================================================
+    // 手機返回鍵統一管理：
+    // 1. 任何設定/功能視窗（相機、裁切、分享）按返回鍵皆返回主畫面，不離開網站
+    // 2. 在主畫面按返回鍵時，跳出「Do you want to exit?」(Yes / No) 確認視窗
+    // =========================================================================
+    let isExitingWebsite = false;
+
+    function initBackKeyGuard() {
+      history.replaceState({ pdfmergeNav: 'base' }, '');
+      history.pushState({ pdfmergeNav: 'guard' }, '');
+    }
+
+    function openExitConfirmModal() {
+      exitConfirmModal.classList.remove('hidden');
+    }
+
+    function closeExitConfirmModal() {
+      exitConfirmModal.classList.add('hidden');
+    }
+
+    initBackKeyGuard();
+
+    window.addEventListener('popstate', () => {
+      if (isExitingWebsite) return;
+
+      if (!exitConfirmModal.classList.contains('hidden')) {
+        closeExitConfirmModal();
+        history.pushState({ pdfmergeNav: 'guard' }, '');
+      } else if (!liveCameraModal.classList.contains('hidden')) {
+        closeLiveCameraModal();
+        history.pushState({ pdfmergeNav: 'guard' }, '');
+      } else if (!cropModal.classList.contains('hidden')) {
+        closeCropModal();
+        history.pushState({ pdfmergeNav: 'guard' }, '');
+      } else if (!shareModal.classList.contains('hidden')) {
+        closeShareModal();
+        history.pushState({ pdfmergeNav: 'guard' }, '');
+      } else {
+        openExitConfirmModal();
+        history.pushState({ pdfmergeNav: 'guard' }, '');
+      }
+    });
+
+    exitConfirmNoBtn.addEventListener('click', closeExitConfirmModal);
+
+    exitConfirmModal.addEventListener('click', (e) => {
+      if (e.target === exitConfirmModal) closeExitConfirmModal();
+    });
+
+    exitConfirmYesBtn.addEventListener('click', () => {
+      isExitingWebsite = true;
+      closeExitConfirmModal();
+      history.go(-2);
+      setTimeout(() => {
+        window.close();
+      }, 250);
+    });
 
     // =========================================================================
     // 深淺色模式切換（預設深色）
@@ -1943,7 +2026,7 @@
     }
 
     // =========================================================================
-    // 互動式矩形裁切視窗（支援手機返回鍵關閉裁切預覽而不離開網站）
+    // 互動式矩形裁切視窗
     // =========================================================================
     let activeCropId = null;
     let activeCropImg = null;
@@ -1952,7 +2035,6 @@
     let dragMode = null;
     let dragStartPos = null;
     let dragStartRect = null;
-    let cropModalHistoryPushed = false;
 
     function syncCropFilterButtons() {
       document.querySelectorAll('.crop-filter-btn').forEach((btn) => {
@@ -2066,12 +2148,6 @@
 
       cropModal.classList.remove('hidden');
 
-      // 推入一筆瀏覽紀錄，讓手機按下「返回鍵」時只關閉裁切預覽而不離開網站
-      if (!cropModalHistoryPushed) {
-        history.pushState({ pdfmergeCropModal: true }, '');
-        cropModalHistoryPushed = true;
-      }
-
       activeCropImg = await loadImageElement(item.originalDataUrl);
 
       if (item.cropRect) {
@@ -2084,25 +2160,12 @@
       requestAnimationFrame(drawCropEditor);
     }
 
-    function closeCropModal(fromPopstate = false) {
+    function closeCropModal() {
       cropModal.classList.add('hidden');
       activeCropId = null;
       activeCropImg = null;
       dragMode = null;
-
-      if (cropModalHistoryPushed) {
-        cropModalHistoryPushed = false;
-        if (!fromPopstate) {
-          history.back();
-        }
-      }
     }
-
-    window.addEventListener('popstate', () => {
-      if (!cropModal.classList.contains('hidden')) {
-        closeCropModal(true);
-      }
-    });
 
     function getPointerNormPos(e) {
       const rect = cropCanvas.getBoundingClientRect();
@@ -2201,15 +2264,17 @@
       if (!liveCameraModal.classList.contains('hidden')) syncLiveA4Frame();
     });
 
-    closeCropModalBtn.addEventListener('click', () => closeCropModal(false));
+    closeCropModalBtn.addEventListener('click', closeCropModal);
 
-    // Esc 鍵關閉相機、裁切或分享視窗
+    // Esc 鍵關閉離開確認、相機、裁切或分享視窗
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
-      if (!liveCameraModal.classList.contains('hidden')) {
+      if (!exitConfirmModal.classList.contains('hidden')) {
+        closeExitConfirmModal();
+      } else if (!liveCameraModal.classList.contains('hidden')) {
         closeLiveCameraModal();
       } else if (!cropModal.classList.contains('hidden')) {
-        closeCropModal(false);
+        closeCropModal();
       } else if (!shareModal.classList.contains('hidden')) {
         closeShareModal();
       }
@@ -2264,7 +2329,7 @@
 
       invalidatePdfCache();
       renderGrid();
-      closeCropModal(false);
+      closeCropModal();
       showStatus('已更新矩形裁切與掃描效果。', 'success');
     });
 
