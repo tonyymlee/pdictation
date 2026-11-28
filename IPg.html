@@ -850,51 +850,47 @@
     syncThemeUI();
 
     // =========================================================================
-    // 手機返回鍵統一管理（任何設定／功能畫面返回主畫面；主畫面則詢問是否離開）
+    // 手機返回鍵統一管理（簡化版，穩定可重現）
+    // 規則：
+    //  - 任一功能畫面開啟時按返回 → 關閉該畫面，回到主畫面
+    //  - 主畫面按返回 → 每次都顯示 Yes/No 離開確認
+    //  - 按 Yes → 真正離開頁面（不能只靠 history.back，因陷阱層都是同一 URL）
     // =========================================================================
-    // layer: 'main' | 'camera' | 'crop' | 'share' | 'gallery' | 'exit'
-    let historyLayer = 'main';
-    let historySuppressPop = false;
+    let historyLayer = 'main'; // 'main' | 'camera' | 'crop' | 'share' | 'gallery'
     let exitConfirmOpen = false;
     let allowPageUnload = false;
+    let ignoreNextPop = false;
 
     // 相簿暫存（僅在 gallery modal 內選擇，確認後才加入主列表）
     let galleryItems = []; // { id, name, dataUrl, file? }
     let gallerySelectedIds = []; // 選取順序
 
+    // 推一層攔截，讓下一次系統返回觸發 popstate
+    function armBackTrap() {
+      if (allowPageUnload) return;
+      try {
+        history.pushState({ pdfmerge: Date.now() }, '', location.href);
+      } catch (_) {}
+      historyLayer = 'main';
+    }
+
+    // 開啟功能畫面時推一層（返回時關閉該畫面）
     function pushHistoryLayer(layer) {
-      history.pushState({ pdfmergeLayer: layer }, '', location.href);
+      if (allowPageUnload) return;
+      try {
+        history.pushState({ pdfmergeLayer: layer }, '', location.href);
+      } catch (_) {}
       historyLayer = layer;
-    }
-
-    // 重新裝上主畫面攔截層（必須用 pushState，replaceState 無法攔截第一次返回）
-    function armMainBackTrap() {
-      history.pushState({ pdfmergeLayer: 'main' }, '', location.href);
-      historyLayer = 'main';
-    }
-
-    function ensureMainHistory() {
-      historyLayer = 'main';
-      // 若目前 state 不是主畫面攔截層，再推一層
-      if (!history.state || history.state.pdfmergeLayer !== 'main') {
-        armMainBackTrap();
-      }
     }
 
     function hideExitConfirm() {
       exitConfirmOpen = false;
       exitConfirmModal.classList.add('hidden');
-      if (historyLayer === 'exit') {
-        historyLayer = 'main';
-      }
     }
 
     function showExitConfirm() {
-      if (exitConfirmOpen) return;
       exitConfirmOpen = true;
       exitConfirmModal.classList.remove('hidden');
-      // 再推一層，讓確認框開啟時再按返回可取消
-      pushHistoryLayer('exit');
     }
 
     function isAnyModalOpen() {
@@ -905,7 +901,7 @@
         exitConfirmOpen;
     }
 
-    // 僅隱藏 UI，不觸發 history.back（給 popstate 用）
+    // 僅隱藏 UI（給 popstate / 關閉用）
     function hideLiveCameraUIOnly() {
       stopLiveCameraStream();
       liveCameraModal.classList.add('hidden');
@@ -929,153 +925,100 @@
       galleryModal.classList.add('hidden');
     }
 
+    // UI 按鈕關閉功能畫面：history.back 觸發 popstate 統一處理
     function closeModalByLayer(layer, fromPopstate) {
-      const wasThisLayer = historyLayer === layer;
-      let didClose = false;
-
-      if (layer === 'camera' && !liveCameraModal.classList.contains('hidden')) {
-        hideLiveCameraUIOnly();
-        didClose = true;
-      } else if (layer === 'crop' && !cropModal.classList.contains('hidden')) {
-        hideCropUIOnly();
-        didClose = true;
-      } else if (layer === 'share' && !shareModal.classList.contains('hidden')) {
-        hideShareUIOnly();
-        didClose = true;
-      } else if (layer === 'gallery' && !galleryModal.classList.contains('hidden')) {
-        hideGalleryUIOnly();
-        didClose = true;
-      } else if (layer === 'exit' && exitConfirmOpen) {
-        hideExitConfirm();
-        didClose = true;
-      }
+      if (layer === 'camera') hideLiveCameraUIOnly();
+      else if (layer === 'crop') hideCropUIOnly();
+      else if (layer === 'share') hideShareUIOnly();
+      else if (layer === 'gallery') hideGalleryUIOnly();
 
       historyLayer = 'main';
-      // UI 按鈕關閉：回退一層 history，並在回退後重新裝上主畫面攔截
-      if (!fromPopstate && (didClose || wasThisLayer)) {
-        historySuppressPop = true;
-        history.back();
+
+      if (!fromPopstate) {
+        ignoreNextPop = true;
+        try { history.back(); } catch (_) {}
         setTimeout(() => {
-          historySuppressPop = false;
-          armMainBackTrap();
-        }, 50);
-      } else if (fromPopstate) {
-        armMainBackTrap();
+          ignoreNextPop = false;
+          armBackTrap();
+        }, 30);
+      } else {
+        armBackTrap();
       }
     }
 
-    window.addEventListener('popstate', (e) => {
-      // 使用者已按 Yes 確認離開：不再攔截，讓瀏覽器真正退出
-      if (allowPageUnload) {
-        return;
-      }
+    window.addEventListener('popstate', () => {
+      if (allowPageUnload) return;
+      if (ignoreNextPop) return;
 
-      if (historySuppressPop) {
-        historyLayer = (e.state && e.state.pdfmergeLayer) || 'main';
-        return;
-      }
-
-      // 1) 功能畫面開啟中 → 關閉並回到主畫面（不離開網站）
+      // 1) 功能畫面 → 關閉並回到主畫面
       if (!liveCameraModal.classList.contains('hidden')) {
         hideLiveCameraUIOnly();
-        historyLayer = 'main';
-        armMainBackTrap();
+        armBackTrap();
         return;
       }
       if (!cropModal.classList.contains('hidden')) {
         hideCropUIOnly();
-        historyLayer = 'main';
-        armMainBackTrap();
+        armBackTrap();
         return;
       }
       if (!shareModal.classList.contains('hidden')) {
         hideShareUIOnly();
-        historyLayer = 'main';
-        armMainBackTrap();
+        armBackTrap();
         return;
       }
       if (!galleryModal.classList.contains('hidden')) {
         hideGalleryUIOnly();
-        historyLayer = 'main';
-        armMainBackTrap();
+        armBackTrap();
         return;
       }
 
-      // 2) 離開確認框開啟中再按返回 → 取消離開
+      // 2) 離開確認已開著再按返回 → 當作 No（取消離開）
       if (exitConfirmOpen) {
         hideExitConfirm();
-        historyLayer = 'main';
-        armMainBackTrap();
+        armBackTrap();
         return;
       }
 
-      // 3) 主畫面按返回 → 顯示離開確認（並再 push 一層，避免真的離開）
-      historyLayer = 'main';
+      // 3) 主畫面返回 → 每次都彈出確認，並立刻再推一層攔截（留在本頁）
       showExitConfirm();
+      armBackTrap();
     });
 
-    // 初始化：先標記目前頁面，再多推一層作為返回攔截陷阱
-    // （只用 replaceState 無法攔截第一次系統返回，必須再 pushState）
-    try {
-      history.replaceState({ pdfmergeLayer: 'root' }, '', location.href);
-      history.pushState({ pdfmergeLayer: 'main' }, '', location.href);
-    } catch (_) {
-      try {
-        history.pushState({ pdfmergeLayer: 'main' }, '', location.href);
-      } catch (__) {}
-    }
-    historyLayer = 'main';
+    // 初始化：推一層攔截，之後每次主畫面返回都能觸發
+    armBackTrap();
 
     exitConfirmNoBtn.addEventListener('click', () => {
-      // 關閉確認框並重新裝上主畫面攔截
       hideExitConfirm();
-      historySuppressPop = true;
-      history.back();
-      setTimeout(() => {
-        historySuppressPop = false;
-        armMainBackTrap();
-      }, 50);
+      armBackTrap();
     });
 
     exitConfirmYesBtn.addEventListener('click', () => {
-      // 確認離開：關閉攔截，真正退出本站
+      // 真正離開：不能只靠 history.back（陷阱層都是同一個 URL，退不出去）
       allowPageUnload = true;
-      historySuppressPop = true;
       hideExitConfirm();
-      exitConfirmModal.classList.add('hidden');
 
-      // 歷史堆疊大致：… → root → main → exit（目前）
-      // 退兩層回到進入本站之前；popstate 因 allowPageUnload 不會再攔截
+      let left = false;
       try {
-        history.go(-2);
+        const ref = document.referrer;
+        if (ref && ref !== location.href && !String(ref).startsWith('about:')) {
+          location.replace(ref);
+          left = true;
+        }
       } catch (_) {}
 
-      setTimeout(() => {
-        if (!allowPageUnload) return;
-        try { history.back(); } catch (_) {}
-      }, 80);
-
-      setTimeout(() => {
-        if (!allowPageUnload) return;
+      if (!left) {
         try { window.close(); } catch (_) {}
-      }, 150);
+      }
 
-      // 仍停留在本頁（無上一頁、直接開啟檔案、或 PWA）時強制離開
+      // 仍在本頁：開空白頁等同離開本工具
       setTimeout(() => {
         if (!allowPageUnload) return;
-        try {
-          const ref = document.referrer;
-          if (ref && ref !== location.href) {
-            location.href = ref;
-            return;
-          }
-        } catch (_) {}
         try {
           location.replace('about:blank');
         } catch (_) {
-          try { history.back(); } catch (__) {}
+          try { location.href = 'about:blank'; } catch (__) {}
         }
-      }, 280);
+      }, 100);
     });
 
     // =========================================================================
@@ -2523,8 +2466,8 @@
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       if (exitConfirmOpen) {
-        closeModalByLayer('exit', false);
-        ensureMainHistory();
+        hideExitConfirm();
+        armBackTrap();
       } else if (!liveCameraModal.classList.contains('hidden')) {
         closeLiveCameraModal();
       } else if (!cropModal.classList.contains('hidden')) {
