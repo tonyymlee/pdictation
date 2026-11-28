@@ -198,14 +198,14 @@
           <h2 class="text-base sm:text-lg font-bold text-slate-800 dark:text-slate-100">加入或拍攝掃描文件</h2>
 
           <div class="mt-2.5 grid grid-cols-2 gap-2 max-w-md mx-auto">
-            <button id="browseBtn" type="button" class="touch-btn inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 rounded-xl shadow-sm transition-colors">
+            <button id="browseBtn" type="button" class="touch-btn inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50 hover:bg-indigo-100 active:bg-indigo-200 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/70 border border-indigo-200 dark:border-indigo-800 rounded-xl transition-colors">
               <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
               </svg>
               <span>選擇圖片</span>
             </button>
 
-            <button id="cameraBtn" type="button" class="touch-btn inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50 hover:bg-indigo-100 active:bg-indigo-200 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/70 border border-indigo-200 dark:border-indigo-800 rounded-xl transition-colors">
+            <button id="cameraBtn" type="button" class="touch-btn inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 rounded-xl shadow-sm transition-colors">
               <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
                 <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
@@ -218,24 +218,18 @@
           <div class="no-drop-click mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2 cursor-default">
             <!-- Row 1: 全部切換按鈕 -->
             <div class="flex flex-wrap items-center justify-center gap-1.5">
-              <!-- 頁碼開關（固定右下角） -->
-              <button id="pageNumberToggle" type="button" role="switch" aria-checked="true" title="點擊開關右下角頁碼" class="touch-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/40 transition-all shrink-0">
-                <span id="pageNumTrack" class="relative inline-flex h-4 w-7 shrink-0 items-center rounded-full bg-emerald-500 transition-colors duration-200">
-                  <span id="pageNumKnob" class="inline-block h-3 w-3 transform rounded-full bg-white shadow transition-transform duration-200 translate-x-3.5"></span>
-                </span>
-                <span class="text-xs font-bold text-emerald-700 dark:text-emerald-300" id="pageNumLabel">頁碼</span>
+              <!-- 頁碼（無開關圖示，僅高亮） -->
+              <button id="pageNumberToggle" type="button" role="switch" aria-checked="true" title="點擊開關右下角頁碼" class="touch-btn px-2.5 py-1 rounded-xl border border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/40 text-xs font-semibold text-emerald-700 dark:text-emerald-300 transition-all shrink-0">
+                頁碼
               </button>
 
-              <!-- 自動矩形裁切開關 -->
-              <button id="autoCropToggle" type="button" role="switch" aria-checked="true" title="點擊開關自動矩形裁切" class="touch-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/40 transition-all shrink-0">
-                <span id="autoCropTrack" class="relative inline-flex h-4 w-7 shrink-0 items-center rounded-full bg-emerald-500 transition-colors duration-200">
-                  <span id="autoCropKnob" class="inline-block h-3 w-3 transform rounded-full bg-white shadow transition-transform duration-200 translate-x-3.5"></span>
-                </span>
-                <span class="text-xs font-bold text-emerald-700 dark:text-emerald-300" id="autoCropLabel">裁切</span>
+              <!-- 裁切（無開關圖示，僅高亮） -->
+              <button id="autoCropToggle" type="button" role="switch" aria-checked="true" title="點擊開關自動矩形裁切" class="touch-btn px-2.5 py-1 rounded-xl border border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/40 text-xs font-semibold text-emerald-700 dark:text-emerald-300 transition-all shrink-0">
+                裁切
               </button>
 
-              <!-- 色彩模式切換：預設黑白（點擊切換 黑白 / 原圖） -->
-              <button id="cycleFilterBtn" type="button" title="點擊切換黑白或原圖" class="touch-btn px-2.5 py-1 rounded-xl border border-indigo-500 bg-indigo-600 text-white text-xs font-semibold shadow-xs transition-all shrink-0">
+              <!-- 黑白 / 原圖（不使用高亮樣式） -->
+              <button id="cycleFilterBtn" type="button" title="點擊切換黑白或原圖" class="touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0">
                 黑白
               </button>
 
@@ -258,6 +252,11 @@
               <!-- 畫質切換：高畫質 / 中畫質 / 原畫質 -->
               <button id="cycleQualityBtn" type="button" title="點擊切換圖片畫質（高畫質 / 中畫質 / 原畫質）" class="touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0">
                 高畫質
+              </button>
+
+              <!-- 紙張尺寸：A4 ↔ F4 ↔ Fit -->
+              <button id="cyclePaperBtn" type="button" title="點擊切換紙張尺寸（A4 / F4 / Fit）" class="touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0">
+                A4
               </button>
             </div>
 
@@ -331,15 +330,13 @@
           <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">選擇頁面尺寸並下載或分享。</p>
         </div>
 
-        <!-- 頁面尺寸 -->
-        <div>
-          <label for="pageSize" class="block text-xs font-semibold tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">頁面尺寸</label>
-          <select id="pageSize" class="touch-btn w-full px-3.5 py-2 text-base sm:text-sm border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
-            <option value="a4" selected>A4（210 × 297 毫米）</option>
-            <option value="letter">美國信紙（8.5 × 11 吋）</option>
-            <option value="fit">配合每張圖片原始尺寸</option>
-          </select>
-        </div>
+        <!-- 頁面尺寸由上方控制列 A4/F4/Fit 切換（保留隱藏 select 供內部同步） -->
+        <select id="pageSize" class="hidden" aria-hidden="true">
+          <option value="a4" selected>A4</option>
+          <option value="f4">F4</option>
+          <option value="fit">Fit</option>
+        </select>
+        <p class="text-xs text-slate-500 dark:text-slate-400">紙張尺寸請於上方控制列切換：<span class="font-semibold text-slate-700 dark:text-slate-300">A4 ↔ F4 ↔ Fit</span></p>
 
         <!-- 電腦版操作按鈕 -->
         <div class="hidden lg:block pt-1 space-y-2">
@@ -350,12 +347,6 @@
             <span id="convertBtnText">合併並下載 PDF</span>
           </button>
 
-          <button id="desktopShareBtn" type="button" disabled class="w-full py-2.5 px-4 text-sm font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/70 disabled:opacity-40 disabled:cursor-not-allowed rounded-xl flex items-center justify-center gap-2 transition-all">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
-            </svg>
-            <span>分享 PDF（WhatsApp / Google Drive）</span>
-          </button>
         </div>
 
         <!-- 狀態提示 -->
@@ -381,13 +372,6 @@
         </svg>
         <span id="mobileConvertText" class="truncate">建立 PDF</span>
         <span id="mobileCountBadge" class="hidden bg-indigo-500 text-white text-xs px-2 py-0.5 rounded-full shrink-0">0</span>
-      </button>
-
-      <button id="mobileShareBtn" type="button" disabled class="touch-btn px-3.5 py-2.5 text-xs font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 active:bg-indigo-100 dark:active:bg-indigo-900/70 disabled:opacity-40 disabled:cursor-not-allowed rounded-xl flex items-center justify-center gap-1.5 shrink-0" title="分享 PDF">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
-        </svg>
-        <span>分享</span>
       </button>
     </div>
   </div>
@@ -504,68 +488,6 @@
         </button>
         <button id="cropApplyBtn" type="button" class="touch-btn flex-1 py-2 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold shadow-sm">
           套用裁切
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <!-- 分享選項視窗（WhatsApp / Google Drive / 系統分享） -->
-  <div id="shareModal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-    <div class="bg-white dark:bg-slate-900 w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden animate-fade-in">
-      <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-        <div>
-          <h3 class="text-base font-bold text-slate-900 dark:text-white">分享 PDF 檔案</h3>
-          <p id="shareModalSubtitle" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">選擇要傳送或儲存的平台</p>
-        </div>
-        <button id="closeShareModalBtn" type="button" class="touch-btn w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center" aria-label="關閉">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-          </svg>
-        </button>
-      </div>
-
-      <div class="p-4 space-y-2.5" style="padding-bottom: max(1.25rem, env(safe-area-inset-bottom));">
-        <button id="shareWhatsAppBtn" type="button" class="touch-btn w-full flex items-center gap-3.5 px-4 py-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800/80 text-left transition-colors">
-          <div class="w-10 h-10 rounded-xl bg-emerald-500 text-white flex items-center justify-center shrink-0">
-            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-              <path d="M20.52 3.48A11.86 11.86 0 0012.06 0C5.49 0 .14 5.35.14 11.92c0 2.1.55 4.15 1.59 5.95L0 24l6.3-1.65a11.88 11.88 0 005.75 1.47h.01c6.57 0 11.92-5.35 11.92-11.92 0-3.18-1.24-6.17-3.46-8.42zM12.06 21.8h-.01a9.87 9.87 0 01-5.04-1.38l-.36-.21-3.74.98 1-3.65-.24-.37a9.86 9.86 0 01-1.51-5.25c0-5.46 4.44-9.9 9.91-9.9 2.64 0 5.13 1.03 7 2.9a9.84 9.84 0 012.9 7c0 5.46-4.45 9.88-9.91 9.88zm5.43-7.42c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.64.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.61-.92-2.21-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48 0 1.46 1.07 2.88 1.22 3.08.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.69.63.71.23 1.36.2 1.87.12.57-.08 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.41-.07-.12-.27-.2-.57-.35z"/>
-            </svg>
-          </div>
-          <div class="min-w-0 flex-1">
-            <div class="text-sm font-bold text-slate-900 dark:text-white">分享至 WhatsApp</div>
-            <div class="text-xs text-slate-600 dark:text-slate-400">手機直接傳送檔案，電腦將下載並開啟 WhatsApp</div>
-          </div>
-        </button>
-
-        <button id="shareDriveBtn" type="button" class="touch-btn w-full flex items-center gap-3.5 px-4 py-3 rounded-xl bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/50 dark:hover:bg-sky-900/60 border border-sky-200 dark:border-sky-800/80 text-left transition-colors">
-          <div class="w-10 h-10 rounded-xl bg-sky-600 text-white flex items-center justify-center shrink-0">
-            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-              <path d="M7.71 3.5L1.15 15l3.43 5.95L11.14 9.5 7.71 3.5zm1.14 0l6.56 11.5h6.86L15.71 3.5H8.85zm6.56 12.5H8.55l-3.43 5.95h13.72L22.27 16h-6.86z"/>
-            </svg>
-          </div>
-          <div class="min-w-0 flex-1">
-            <div class="text-sm font-bold text-slate-900 dark:text-white">儲存至 Google Drive</div>
-            <div class="text-xs text-slate-600 dark:text-slate-400">手機選擇「雲端硬碟」，電腦將下載並開啟 Google Drive</div>
-          </div>
-        </button>
-
-        <button id="shareNativeBtn" type="button" class="hidden touch-btn w-full flex items-center gap-3.5 px-4 py-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-800/80 text-left transition-colors">
-          <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
-            </svg>
-          </div>
-          <div class="min-w-0 flex-1">
-            <div class="text-sm font-bold text-slate-900 dark:text-white">更多系統分享選項</div>
-            <div class="text-xs text-slate-600 dark:text-slate-400">開啟裝置原生分享選單（電郵、AirDrop、其他應用程式）</div>
-          </div>
-        </button>
-
-        <button id="shareDownloadBtn" type="button" class="touch-btn w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-          </svg>
-          <span>直接下載 PDF 檔案</span>
         </button>
       </div>
     </div>
@@ -829,9 +751,6 @@
     const galleryConfirmBtn = document.getElementById('galleryConfirmBtn');
     const galleryFileInput = document.getElementById('galleryFileInput');
 
-    if (canNativeShare) {
-      shareNativeBtn.classList.remove('hidden');
-    }
 
     // =========================================================================
     // 深淺色模式切換（預設深色）
@@ -898,7 +817,7 @@
     function isAnyModalOpen() {
       return !liveCameraModal.classList.contains('hidden') ||
         !cropModal.classList.contains('hidden') ||
-        !shareModal.classList.contains('hidden') ||
+        (shareModal && !shareModal.classList.contains('hidden')) ||
         !galleryModal.classList.contains('hidden') ||
         exitConfirmOpen;
     }
@@ -920,7 +839,7 @@
     }
 
     function hideShareUIOnly() {
-      shareModal.classList.add('hidden');
+      if (shareModal) shareModal.classList.add('hidden');
     }
 
     function hideGalleryUIOnly() {
@@ -963,7 +882,7 @@
         armBackTrap();
         return;
       }
-      if (!shareModal.classList.contains('hidden')) {
+      if ((shareModal && !shareModal.classList.contains('hidden'))) {
         hideShareUIOnly();
         armBackTrap();
         return;
@@ -1595,17 +1514,9 @@
     // =========================================================================
     function syncPageNumberUI() {
       pageNumberToggle.setAttribute('aria-checked', String(showPageNumbers));
-      if (showPageNumbers) {
-        pageNumberToggle.className = 'touch-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/40 transition-all shrink-0';
-        pageNumTrack.className = 'relative inline-flex h-4 w-7 shrink-0 items-center rounded-full bg-emerald-500 transition-colors duration-200';
-        pageNumKnob.className = 'inline-block h-3 w-3 transform rounded-full bg-white shadow transition-transform duration-200 translate-x-3.5';
-        pageNumLabel.className = 'text-xs font-bold text-emerald-700 dark:text-emerald-300';
-      } else {
-        pageNumberToggle.className = 'touch-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 transition-all shrink-0';
-        pageNumTrack.className = 'relative inline-flex h-4 w-7 shrink-0 items-center rounded-full bg-slate-300 dark:bg-slate-600 transition-colors duration-200';
-        pageNumKnob.className = 'inline-block h-3 w-3 transform rounded-full bg-white shadow transition-transform duration-200 translate-x-0.5';
-        pageNumLabel.className = 'text-xs font-bold text-slate-500 dark:text-slate-400';
-      }
+      pageNumberToggle.className = showPageNumbers
+        ? 'touch-btn px-2.5 py-1 rounded-xl border border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/40 text-xs font-semibold text-emerald-700 dark:text-emerald-300 transition-all shrink-0'
+        : 'touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 transition-all shrink-0';
     }
 
     pageNumberToggle.addEventListener('click', (e) => {
@@ -1618,17 +1529,9 @@
 
     function syncAutoCropUI() {
       autoCropToggle.setAttribute('aria-checked', String(autoCropEnabled));
-      if (autoCropEnabled) {
-        autoCropToggle.className = 'touch-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/40 transition-all shrink-0';
-        autoCropTrack.className = 'relative inline-flex h-4 w-7 shrink-0 items-center rounded-full bg-emerald-500 transition-colors duration-200';
-        autoCropKnob.className = 'inline-block h-3 w-3 transform rounded-full bg-white shadow transition-transform duration-200 translate-x-3.5';
-        autoCropLabel.className = 'text-xs font-bold text-emerald-700 dark:text-emerald-300';
-      } else {
-        autoCropToggle.className = 'touch-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 transition-all shrink-0';
-        autoCropTrack.className = 'relative inline-flex h-4 w-7 shrink-0 items-center rounded-full bg-slate-300 dark:bg-slate-600 transition-colors duration-200';
-        autoCropKnob.className = 'inline-block h-3 w-3 transform rounded-full bg-white shadow transition-transform duration-200 translate-x-0.5';
-        autoCropLabel.className = 'text-xs font-bold text-slate-500 dark:text-slate-400';
-      }
+      autoCropToggle.className = autoCropEnabled
+        ? 'touch-btn px-2.5 py-1 rounded-xl border border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/40 text-xs font-semibold text-emerald-700 dark:text-emerald-300 transition-all shrink-0'
+        : 'touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 transition-all shrink-0';
     }
 
     autoCropToggle.addEventListener('click', (e) => {
@@ -1640,9 +1543,8 @@
     function syncFilterButtonUI() {
       const isBW = globalScanFilter === 'bw';
       cycleFilterBtn.textContent = isBW ? '黑白' : '原圖';
-      cycleFilterBtn.className = isBW
-        ? 'touch-btn px-2.5 py-1 rounded-xl border border-indigo-500 bg-indigo-600 text-white text-xs font-semibold shadow-xs transition-all shrink-0'
-        : 'touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0';
+      // 黑白／原圖不使用高亮樣式
+      cycleFilterBtn.className = 'touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0';
     }
 
     cycleFilterBtn.addEventListener('click', (e) => {
@@ -1650,6 +1552,12 @@
       const nextFilter = globalScanFilter === 'bw' ? 'none' : 'bw';
       reprocessAllImages(nextFilter);
     });
+
+    const paperSizeOptions = [
+      { value: 'a4', label: 'A4' },
+      { value: 'f4', label: 'F4' },
+      { value: 'fit', label: 'Fit' }
+    ];
 
     function syncCycleButtonsUI() {
       const isFit = pageSizeSelect.value === 'fit';
@@ -1667,6 +1575,11 @@
 
       const qualObj = qualityOptions.find((q) => q.value === selectedQuality) || qualityOptions[0];
       cycleQualityBtn.textContent = qualObj.label;
+
+      const paperObj = paperSizeOptions.find((p) => p.value === pageSizeSelect.value) || paperSizeOptions[0];
+      if (typeof cyclePaperBtn !== 'undefined' && cyclePaperBtn) {
+        cyclePaperBtn.textContent = paperObj.label;
+      }
 
       cycleOrientationBtn.classList.toggle('hidden', isFit);
       cycleMarginBtn.classList.toggle('hidden', isFit);
@@ -1702,6 +1615,18 @@
       syncCycleButtonsUI();
       invalidatePdfCache();
     });
+
+    const cyclePaperBtn = document.getElementById('cyclePaperBtn');
+    if (cyclePaperBtn) {
+      cyclePaperBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const idx = paperSizeOptions.findIndex((p) => p.value === pageSizeSelect.value);
+        const next = paperSizeOptions[(idx + 1) % paperSizeOptions.length].value;
+        pageSizeSelect.value = next;
+        syncCycleButtonsUI();
+        invalidatePdfCache();
+      });
+    }
 
     function syncAdjustLabels() {
       brightnessVal.textContent = globalBrightness > 0 ? `+${globalBrightness}%` : `${globalBrightness}%`;
@@ -2474,8 +2399,6 @@
         closeLiveCameraModal();
       } else if (!cropModal.classList.contains('hidden')) {
         closeCropModal(false);
-      } else if (!shareModal.classList.contains('hidden')) {
-        closeShareModal();
       } else if (!galleryModal.classList.contains('hidden')) {
         closeGalleryModal();
       }
@@ -2903,8 +2826,7 @@
     // =========================================================================
     function invalidatePdfCache() {
       lastGeneratedBlob = null;
-      mobileShareBtn.disabled = images.length === 0 || isConverting;
-      desktopShareBtn.disabled = images.length === 0 || isConverting;
+      // share removed
     }
 
     function readFileAsDataURL(file) {
@@ -3002,8 +2924,7 @@
       convertBtn.disabled = !hasImages || isConverting;
       headerConvertBtn.disabled = !hasImages || isConverting;
       mobileConvertBtn.disabled = !hasImages || isConverting;
-      mobileShareBtn.disabled = !hasImages || isConverting;
-      desktopShareBtn.disabled = !hasImages || isConverting;
+      // share removed
 
       if (hasImages) {
         headerCountBadge.textContent = totalPdfPages;
@@ -3291,10 +3212,12 @@
           doc.addImage(rendered.dataUrl, 'JPEG', 0, 0, pageW, pageH, undefined, 'FAST');
         } else {
           const orient = selectedOrientation === 'landscape' ? 'l' : 'p';
+          // A4 = 210×297；F4 = 210×330（常見香港／亞洲用紙）
+          const formatSpec = pageSize === 'f4' ? [210, 330] : pageSize;
           if (!doc) {
-            doc = new jsPDF({ orientation: orient, unit: 'mm', format: pageSize, compress: true });
+            doc = new jsPDF({ orientation: orient, unit: 'mm', format: formatSpec, compress: true });
           } else {
-            doc.addPage(pageSize, orient);
+            doc.addPage(formatSpec, orient);
           }
 
           pageW = doc.internal.pageSize.getWidth();
@@ -3385,130 +3308,6 @@
     // =========================================================================
     // 分享功能（WhatsApp / Google Drive / 系統原生分享）
     // =========================================================================
-    function openShareModal() {
-      if (images.length === 0 || isConverting) return;
-      shareModal.classList.remove('hidden');
-      pushHistoryLayer('share');
-    }
-
-    function closeShareModal() {
-      closeModalByLayer('share', false);
-    }
-
-    closeShareModalBtn.addEventListener('click', closeShareModal);
-    shareModal.addEventListener('click', (e) => {
-      if (e.target === shareModal) closeShareModal();
-    });
-
-    async function tryNativeFileShare(blob, filename, shareText) {
-      if (!canNativeShare) return false;
-      const file = new File([blob], filename, { type: 'application/pdf' });
-      if (navigator.canShare && !navigator.canShare({ files: [file] })) {
-        return false;
-      }
-      await navigator.share({
-        title: filename,
-        text: shareText,
-        files: [file]
-      });
-      return true;
-    }
-
-    async function executeShare(target) {
-      if (images.length === 0 || isConverting) return;
-      isConverting = true;
-      updatePdfPageCount();
-      closeShareModal();
-
-      let targetPopup = null;
-      if (!isMobileDevice && (target === 'drive' || target === 'whatsapp')) {
-        targetPopup = window.open('about:blank', '_blank');
-      }
-
-      try {
-        const { blob, filename } = await ensurePdfReady();
-
-        if (target === 'download') {
-          triggerDownload(blob, filename);
-          showStatus(`已下載「${filename}」。`, 'success');
-          return;
-        }
-
-        if (target === 'native') {
-          const shared = await tryNativeFileShare(blob, filename, `分享 PDF：${filename}`);
-          if (shared) {
-            showStatus('已開啟系統分享選單。', 'success');
-          } else {
-            triggerDownload(blob, filename);
-            showStatus('此瀏覽器不支援直接分享檔案，已自動下載 PDF。', 'info');
-          }
-          return;
-        }
-
-        if (target === 'whatsapp') {
-          if (isMobileDevice) {
-            const shared = await tryNativeFileShare(blob, filename, `請於選單選擇 WhatsApp 傳送「${filename}」`);
-            if (shared) {
-              showStatus('已透過系統選單分享至 WhatsApp。', 'success');
-              return;
-            }
-          }
-          triggerDownload(blob, filename);
-          const waUrl = isMobileDevice
-            ? `https://wa.me/?text=${encodeURIComponent(`已建立 PDF 檔案：${filename}`)}`
-            : 'https://web.whatsapp.com/';
-          if (targetPopup && !targetPopup.closed) {
-            targetPopup.location.href = waUrl;
-          } else {
-            window.open(waUrl, '_blank', 'noopener,noreferrer');
-          }
-          showStatus(`已下載「${filename}」並開啟 WhatsApp，請將檔案拖曳或附加傳送。`, 'success');
-          return;
-        }
-
-        if (target === 'drive') {
-          if (isMobileDevice) {
-            const shared = await tryNativeFileShare(blob, filename, `請於選單選擇 Google Drive 儲存「${filename}」`);
-            if (shared) {
-              showStatus('已透過系統選單儲存至 Google Drive。', 'success');
-              return;
-            }
-          }
-          triggerDownload(blob, filename);
-          const driveUrl = 'https://drive.google.com/drive/my-drive';
-          if (targetPopup && !targetPopup.closed) {
-            targetPopup.location.href = driveUrl;
-          } else {
-            window.open(driveUrl, '_blank', 'noopener,noreferrer');
-          }
-          showStatus(`已下載「${filename}」並開啟 Google Drive，請將檔案拖曳至頁面內上傳。`, 'success');
-        }
-      } catch (err) {
-        if (targetPopup && !targetPopup.closed) {
-          targetPopup.close();
-        }
-        if (err && err.name !== 'AbortError') {
-          console.error('分享失敗:', err);
-          showStatus('分享失敗，請改用直接下載功能。', 'error');
-        }
-      } finally {
-        isConverting = false;
-        updatePdfPageCount();
-      }
-    }
-
-    convertBtn.addEventListener('click', handleConvertAndDownload);
-    headerConvertBtn.addEventListener('click', handleConvertAndDownload);
-    mobileConvertBtn.addEventListener('click', handleConvertAndDownload);
-
-    mobileShareBtn.addEventListener('click', openShareModal);
-    desktopShareBtn.addEventListener('click', openShareModal);
-
-    shareWhatsAppBtn.addEventListener('click', () => executeShare('whatsapp'));
-    shareDriveBtn.addEventListener('click', () => executeShare('drive'));
-    shareNativeBtn.addEventListener('click', () => executeShare('native'));
-    shareDownloadBtn.addEventListener('click', () => executeShare('download'));
-
     // =========================================================================
     // 狀態提示列
     // =========================================================================

@@ -114,6 +114,24 @@
       user-select: none;
       -webkit-user-select: none;
     }
+
+    /* 手機可用的隱藏 file input（不可用 display:none，否則無法開啟相簿） */
+    .sr-only-file {
+      position: fixed !important;
+      top: 0 !important;
+      left: 0 !important;
+      width: 1px !important;
+      height: 1px !important;
+      padding: 0 !important;
+      margin: -1px !important;
+      overflow: hidden !important;
+      clip: rect(0, 0, 0, 0) !important;
+      white-space: nowrap !important;
+      border: 0 !important;
+      opacity: 0 !important;
+      pointer-events: none !important;
+      z-index: -1 !important;
+    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-200">
@@ -170,20 +188,24 @@
 
         <!-- 精簡上傳與掃描控制區 -->
         <div id="dropZone" class="border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-2xl p-3.5 sm:p-5 text-center transition-all hover:border-indigo-400 dark:hover:border-indigo-500 cursor-pointer">
-          <input id="fileInput" type="file" accept="image/*" multiple class="hidden" />
-          <input id="cameraInput" type="file" accept="image/*" capture="environment" class="hidden" />
+          <!-- 注意：手機上 file input 不可用 display:none，否則系統相簿可能無法開啟 -->
+          <!-- 選圖：不帶 capture，避免系統選單偏向「相機」；僅接受靜態圖片 -->
+          <input id="fileInput" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif" multiple class="sr-only-file" tabindex="-1" aria-hidden="true" />
+          <!-- 拍照專用（僅「立即拍照掃描」使用） -->
+          <input id="cameraInput" type="file" accept="image/*" capture="environment" class="sr-only-file" tabindex="-1" aria-hidden="true" />
+          <input id="galleryFileInput" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif" multiple class="sr-only-file" tabindex="-1" aria-hidden="true" />
 
           <h2 class="text-base sm:text-lg font-bold text-slate-800 dark:text-slate-100">加入或拍攝掃描文件</h2>
 
           <div class="mt-2.5 grid grid-cols-2 gap-2 max-w-md mx-auto">
-            <button id="browseBtn" type="button" class="touch-btn inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 rounded-xl shadow-sm transition-colors">
+            <button id="browseBtn" type="button" class="touch-btn inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50 hover:bg-indigo-100 active:bg-indigo-200 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/70 border border-indigo-200 dark:border-indigo-800 rounded-xl transition-colors">
               <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
               </svg>
               <span>選擇圖片</span>
             </button>
 
-            <button id="cameraBtn" type="button" class="touch-btn inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50 hover:bg-indigo-100 active:bg-indigo-200 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/70 border border-indigo-200 dark:border-indigo-800 rounded-xl transition-colors">
+            <button id="cameraBtn" type="button" class="touch-btn inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 rounded-xl shadow-sm transition-colors">
               <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
                 <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
@@ -196,24 +218,18 @@
           <div class="no-drop-click mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2 cursor-default">
             <!-- Row 1: 全部切換按鈕 -->
             <div class="flex flex-wrap items-center justify-center gap-1.5">
-              <!-- 頁碼開關（固定右下角） -->
-              <button id="pageNumberToggle" type="button" role="switch" aria-checked="true" title="點擊開關右下角頁碼" class="touch-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/40 transition-all shrink-0">
-                <span id="pageNumTrack" class="relative inline-flex h-4 w-7 shrink-0 items-center rounded-full bg-emerald-500 transition-colors duration-200">
-                  <span id="pageNumKnob" class="inline-block h-3 w-3 transform rounded-full bg-white shadow transition-transform duration-200 translate-x-3.5"></span>
-                </span>
-                <span class="text-xs font-bold text-emerald-700 dark:text-emerald-300" id="pageNumLabel">頁碼</span>
+              <!-- 頁碼（無開關圖示，僅高亮） -->
+              <button id="pageNumberToggle" type="button" role="switch" aria-checked="true" title="點擊開關右下角頁碼" class="touch-btn px-2.5 py-1 rounded-xl border border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/40 text-xs font-semibold text-emerald-700 dark:text-emerald-300 transition-all shrink-0">
+                頁碼
               </button>
 
-              <!-- 自動矩形裁切開關 -->
-              <button id="autoCropToggle" type="button" role="switch" aria-checked="true" title="點擊開關自動矩形裁切" class="touch-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/40 transition-all shrink-0">
-                <span id="autoCropTrack" class="relative inline-flex h-4 w-7 shrink-0 items-center rounded-full bg-emerald-500 transition-colors duration-200">
-                  <span id="autoCropKnob" class="inline-block h-3 w-3 transform rounded-full bg-white shadow transition-transform duration-200 translate-x-3.5"></span>
-                </span>
-                <span class="text-xs font-bold text-emerald-700 dark:text-emerald-300" id="autoCropLabel">裁切</span>
+              <!-- 裁切（無開關圖示，僅高亮） -->
+              <button id="autoCropToggle" type="button" role="switch" aria-checked="true" title="點擊開關自動矩形裁切" class="touch-btn px-2.5 py-1 rounded-xl border border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/40 text-xs font-semibold text-emerald-700 dark:text-emerald-300 transition-all shrink-0">
+                裁切
               </button>
 
-              <!-- 色彩模式切換：預設黑白（點擊切換 黑白 / 原圖） -->
-              <button id="cycleFilterBtn" type="button" title="點擊切換黑白或原圖" class="touch-btn px-2.5 py-1 rounded-xl border border-indigo-500 bg-indigo-600 text-white text-xs font-semibold shadow-xs transition-all shrink-0">
+              <!-- 黑白 / 原圖（不使用高亮樣式） -->
+              <button id="cycleFilterBtn" type="button" title="點擊切換黑白或原圖" class="touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0">
                 黑白
               </button>
 
@@ -236,6 +252,11 @@
               <!-- 畫質切換：高畫質 / 中畫質 / 原畫質 -->
               <button id="cycleQualityBtn" type="button" title="點擊切換圖片畫質（高畫質 / 中畫質 / 原畫質）" class="touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0">
                 高畫質
+              </button>
+
+              <!-- 紙張尺寸：A4 ↔ F4 ↔ Fit -->
+              <button id="cyclePaperBtn" type="button" title="點擊切換紙張尺寸（A4 / F4 / Fit）" class="touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0">
+                A4
               </button>
             </div>
 
@@ -309,15 +330,13 @@
           <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">選擇頁面尺寸並下載或分享。</p>
         </div>
 
-        <!-- 頁面尺寸 -->
-        <div>
-          <label for="pageSize" class="block text-xs font-semibold tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">頁面尺寸</label>
-          <select id="pageSize" class="touch-btn w-full px-3.5 py-2 text-base sm:text-sm border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
-            <option value="a4" selected>A4（210 × 297 毫米）</option>
-            <option value="letter">美國信紙（8.5 × 11 吋）</option>
-            <option value="fit">配合每張圖片原始尺寸</option>
-          </select>
-        </div>
+        <!-- 頁面尺寸由上方控制列 A4/F4/Fit 切換（保留隱藏 select 供內部同步） -->
+        <select id="pageSize" class="hidden" aria-hidden="true">
+          <option value="a4" selected>A4</option>
+          <option value="f4">F4</option>
+          <option value="fit">Fit</option>
+        </select>
+        <p class="text-xs text-slate-500 dark:text-slate-400">紙張尺寸請於上方控制列切換：<span class="font-semibold text-slate-700 dark:text-slate-300">A4 ↔ F4 ↔ Fit</span></p>
 
         <!-- 電腦版操作按鈕 -->
         <div class="hidden lg:block pt-1 space-y-2">
@@ -328,12 +347,6 @@
             <span id="convertBtnText">合併並下載 PDF</span>
           </button>
 
-          <button id="desktopShareBtn" type="button" disabled class="w-full py-2.5 px-4 text-sm font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/70 disabled:opacity-40 disabled:cursor-not-allowed rounded-xl flex items-center justify-center gap-2 transition-all">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
-            </svg>
-            <span>分享 PDF（WhatsApp / Google Drive）</span>
-          </button>
         </div>
 
         <!-- 狀態提示 -->
@@ -359,13 +372,6 @@
         </svg>
         <span id="mobileConvertText" class="truncate">建立 PDF</span>
         <span id="mobileCountBadge" class="hidden bg-indigo-500 text-white text-xs px-2 py-0.5 rounded-full shrink-0">0</span>
-      </button>
-
-      <button id="mobileShareBtn" type="button" disabled class="touch-btn px-3.5 py-2.5 text-xs font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 active:bg-indigo-100 dark:active:bg-indigo-900/70 disabled:opacity-40 disabled:cursor-not-allowed rounded-xl flex items-center justify-center gap-1.5 shrink-0" title="分享 PDF">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
-        </svg>
-        <span>分享</span>
       </button>
     </div>
   </div>
@@ -487,82 +493,71 @@
     </div>
   </div>
 
-  <!-- 分享選項視窗（WhatsApp / Google Drive / 系統分享） -->
-  <div id="shareModal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-    <div class="bg-white dark:bg-slate-900 w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden animate-fade-in">
-      <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-        <div>
-          <h3 class="text-base font-bold text-slate-900 dark:text-white">分享 PDF 檔案</h3>
-          <p id="shareModalSubtitle" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">選擇要傳送或儲存的平台</p>
-        </div>
-        <button id="closeShareModalBtn" type="button" class="touch-btn w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center" aria-label="關閉">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+  <!-- 自訂相簿瀏覽選擇視窗（手機：相簿風格格線，非系統檔案總管） -->
+  <div id="galleryModal" class="hidden fixed inset-0 z-50 bg-white dark:bg-slate-950 flex flex-col">
+    <!-- 頂部導覽 -->
+    <div class="px-3 sm:px-4 h-12 sm:h-14 flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 shrink-0 bg-white dark:bg-slate-950">
+      <button id="galleryBackBtn" type="button" class="touch-btn w-10 h-10 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="返回">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+        </svg>
+      </button>
+      <div class="flex-1 min-w-0 text-center">
+        <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white truncate">所有圖片</h2>
+      </div>
+      <button id="galleryAddMoreBtn" type="button" class="touch-btn px-2.5 py-1.5 rounded-lg text-indigo-600 dark:text-indigo-400 text-xs font-bold hover:bg-indigo-50 dark:hover:bg-indigo-950/50 shrink-0">
+        加入
+      </button>
+    </div>
+
+    <!-- 相簿格線 -->
+    <div id="galleryScroll" class="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-slate-50 dark:bg-slate-950">
+      <div id="galleryGrid" class="grid grid-cols-3 gap-0.5 sm:gap-1 p-0.5 sm:p-1"></div>
+
+      <!-- 空狀態 -->
+      <div id="galleryEmpty" class="flex flex-col items-center justify-center px-6 py-16 text-center">
+        <div class="w-16 h-16 rounded-2xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-500 flex items-center justify-center mb-4">
+          <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
           </svg>
+        </div>
+        <p class="text-sm font-semibold text-slate-700 dark:text-slate-200">從相簿載入照片</p>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1.5 max-w-xs">點擊下方按鈕選擇多張圖片，將以相簿格線預覽並勾選後再加入。</p>
+        <button id="galleryEmptyPickBtn" type="button" class="touch-btn mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+          <span>選擇圖片</span>
         </button>
       </div>
+    </div>
 
-      <div class="p-4 space-y-2.5" style="padding-bottom: max(1.25rem, env(safe-area-inset-bottom));">
-        <button id="shareWhatsAppBtn" type="button" class="touch-btn w-full flex items-center gap-3.5 px-4 py-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800/80 text-left transition-colors">
-          <div class="w-10 h-10 rounded-xl bg-emerald-500 text-white flex items-center justify-center shrink-0">
-            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-              <path d="M20.52 3.48A11.86 11.86 0 0012.06 0C5.49 0 .14 5.35.14 11.92c0 2.1.55 4.15 1.59 5.95L0 24l6.3-1.65a11.88 11.88 0 005.75 1.47h.01c6.57 0 11.92-5.35 11.92-11.92 0-3.18-1.24-6.17-3.46-8.42zM12.06 21.8h-.01a9.87 9.87 0 01-5.04-1.38l-.36-.21-3.74.98 1-3.65-.24-.37a9.86 9.86 0 01-1.51-5.25c0-5.46 4.44-9.9 9.91-9.9 2.64 0 5.13 1.03 7 2.9a9.84 9.84 0 012.9 7c0 5.46-4.45 9.88-9.91 9.88zm5.43-7.42c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.64.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.61-.92-2.21-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48 0 1.46 1.07 2.88 1.22 3.08.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.69.63.71.23 1.36.2 1.87.12.57-.08 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.41-.07-.12-.27-.2-.57-.35z"/>
-            </svg>
-          </div>
-          <div class="min-w-0 flex-1">
-            <div class="text-sm font-bold text-slate-900 dark:text-white">分享至 WhatsApp</div>
-            <div class="text-xs text-slate-600 dark:text-slate-400">手機直接傳送檔案，電腦將下載並開啟 WhatsApp</div>
-          </div>
-        </button>
-
-        <button id="shareDriveBtn" type="button" class="touch-btn w-full flex items-center gap-3.5 px-4 py-3 rounded-xl bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/50 dark:hover:bg-sky-900/60 border border-sky-200 dark:border-sky-800/80 text-left transition-colors">
-          <div class="w-10 h-10 rounded-xl bg-sky-600 text-white flex items-center justify-center shrink-0">
-            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-              <path d="M7.71 3.5L1.15 15l3.43 5.95L11.14 9.5 7.71 3.5zm1.14 0l6.56 11.5h6.86L15.71 3.5H8.85zm6.56 12.5H8.55l-3.43 5.95h13.72L22.27 16h-6.86z"/>
-            </svg>
-          </div>
-          <div class="min-w-0 flex-1">
-            <div class="text-sm font-bold text-slate-900 dark:text-white">儲存至 Google Drive</div>
-            <div class="text-xs text-slate-600 dark:text-slate-400">手機選擇「雲端硬碟」，電腦將下載並開啟 Google Drive</div>
-          </div>
-        </button>
-
-        <button id="shareNativeBtn" type="button" class="hidden touch-btn w-full flex items-center gap-3.5 px-4 py-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-800/80 text-left transition-colors">
-          <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
-            </svg>
-          </div>
-          <div class="min-w-0 flex-1">
-            <div class="text-sm font-bold text-slate-900 dark:text-white">更多系統分享選項</div>
-            <div class="text-xs text-slate-600 dark:text-slate-400">開啟裝置原生分享選單（電郵、AirDrop、其他應用程式）</div>
-          </div>
-        </button>
-
-        <button id="shareDownloadBtn" type="button" class="touch-btn w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-          </svg>
-          <span>直接下載 PDF 檔案</span>
+    <!-- 底部確認列 -->
+    <div id="galleryFooter" class="hidden shrink-0 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-4 py-3" style="padding-bottom: max(0.75rem, env(safe-area-inset-bottom));">
+      <div class="max-w-lg mx-auto flex items-center gap-3">
+        <div class="min-w-0 flex-1">
+          <p class="text-sm font-bold text-slate-900 dark:text-white">已選 <span id="gallerySelectedCount">0</span> 張</p>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">點擊縮圖可取消或重新排序選取</p>
+        </div>
+        <button id="galleryConfirmBtn" type="button" disabled class="touch-btn shrink-0 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 dark:disabled:bg-slate-700 disabled:text-slate-500 text-white text-sm font-bold shadow-sm transition-colors">
+          確認加入
         </button>
       </div>
     </div>
   </div>
 
-  <!-- 主畫面離開確認彈窗 -->
-  <div id="exitConfirmModal" class="hidden fixed inset-0 z-[60] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="exitConfirmTitle">
-    <div class="bg-white dark:bg-slate-900 w-full max-w-xs rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 p-5 text-center animate-fade-in">
-      <div class="w-11 h-11 mx-auto mb-3 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-        </svg>
+  <!-- 離開網站確認視窗（手機返回鍵於主畫面時顯示） -->
+  <div id="exitConfirmModal" class="hidden fixed inset-0 z-[60] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-sm rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden animate-fade-in">
+      <div class="px-5 pt-5 pb-2">
+        <h3 class="text-base font-bold text-slate-900 dark:text-white text-center">Do you want to exit?</h3>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-2 text-center">是否要離開此網站？</p>
       </div>
-      <h3 id="exitConfirmTitle" class="text-base font-bold text-slate-900 dark:text-white">Do you want to exit?</h3>
-      <div class="mt-5 grid grid-cols-2 gap-2.5">
-        <button id="exitConfirmNoBtn" type="button" class="touch-btn py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm font-semibold transition-colors">
+      <div class="p-4 flex items-center gap-2.5">
+        <button id="exitConfirmNoBtn" type="button" class="touch-btn flex-1 py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm font-semibold transition-colors">
           No
         </button>
-        <button id="exitConfirmYesBtn" type="button" class="touch-btn py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold shadow-sm transition-colors">
+        <button id="exitConfirmYesBtn" type="button" class="touch-btn flex-1 py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-bold shadow-sm transition-colors">
           Yes
         </button>
       </div>
@@ -744,67 +739,18 @@
     const exitConfirmYesBtn = document.getElementById('exitConfirmYesBtn');
     const exitConfirmNoBtn = document.getElementById('exitConfirmNoBtn');
 
-    if (canNativeShare) {
-      shareNativeBtn.classList.remove('hidden');
-    }
+    // 自訂相簿瀏覽 DOM
+    const galleryModal = document.getElementById('galleryModal');
+    const galleryBackBtn = document.getElementById('galleryBackBtn');
+    const galleryAddMoreBtn = document.getElementById('galleryAddMoreBtn');
+    const galleryGrid = document.getElementById('galleryGrid');
+    const galleryEmpty = document.getElementById('galleryEmpty');
+    const galleryEmptyPickBtn = document.getElementById('galleryEmptyPickBtn');
+    const galleryFooter = document.getElementById('galleryFooter');
+    const gallerySelectedCount = document.getElementById('gallerySelectedCount');
+    const galleryConfirmBtn = document.getElementById('galleryConfirmBtn');
+    const galleryFileInput = document.getElementById('galleryFileInput');
 
-    // =========================================================================
-    // 手機返回鍵統一管理：
-    // 1. 任何設定/功能視窗（相機、裁切、分享）按返回鍵皆返回主畫面，不離開網站
-    // 2. 在主畫面按返回鍵時，跳出「Do you want to exit?」(Yes / No) 確認視窗
-    // =========================================================================
-    let isExitingWebsite = false;
-
-    function initBackKeyGuard() {
-      history.replaceState({ pdfmergeNav: 'base' }, '');
-      history.pushState({ pdfmergeNav: 'guard' }, '');
-    }
-
-    function openExitConfirmModal() {
-      exitConfirmModal.classList.remove('hidden');
-    }
-
-    function closeExitConfirmModal() {
-      exitConfirmModal.classList.add('hidden');
-    }
-
-    initBackKeyGuard();
-
-    window.addEventListener('popstate', () => {
-      if (isExitingWebsite) return;
-
-      if (!exitConfirmModal.classList.contains('hidden')) {
-        closeExitConfirmModal();
-        history.pushState({ pdfmergeNav: 'guard' }, '');
-      } else if (!liveCameraModal.classList.contains('hidden')) {
-        closeLiveCameraModal();
-        history.pushState({ pdfmergeNav: 'guard' }, '');
-      } else if (!cropModal.classList.contains('hidden')) {
-        closeCropModal();
-        history.pushState({ pdfmergeNav: 'guard' }, '');
-      } else if (!shareModal.classList.contains('hidden')) {
-        closeShareModal();
-        history.pushState({ pdfmergeNav: 'guard' }, '');
-      } else {
-        openExitConfirmModal();
-        history.pushState({ pdfmergeNav: 'guard' }, '');
-      }
-    });
-
-    exitConfirmNoBtn.addEventListener('click', closeExitConfirmModal);
-
-    exitConfirmModal.addEventListener('click', (e) => {
-      if (e.target === exitConfirmModal) closeExitConfirmModal();
-    });
-
-    exitConfirmYesBtn.addEventListener('click', () => {
-      isExitingWebsite = true;
-      closeExitConfirmModal();
-      history.go(-2);
-      setTimeout(() => {
-        window.close();
-      }, 250);
-    });
 
     // =========================================================================
     // 深淺色模式切換（預設深色）
@@ -823,6 +769,178 @@
     });
 
     syncThemeUI();
+
+    // =========================================================================
+    // 手機返回鍵統一管理（簡化版，穩定可重現）
+    // 規則：
+    //  - 任一功能畫面開啟時按返回 → 關閉該畫面，回到主畫面
+    //  - 主畫面按返回 → 每次都顯示 Yes/No 離開確認
+    //  - 按 Yes → 真正離開頁面（不能只靠 history.back，因陷阱層都是同一 URL）
+    // =========================================================================
+    let historyLayer = 'main'; // 'main' | 'camera' | 'crop' | 'share' | 'gallery'
+    let exitConfirmOpen = false;
+    let allowPageUnload = false;
+    let ignoreNextPop = false;
+
+    // 相簿暫存（僅在 gallery modal 內選擇，確認後才加入主列表）
+    let galleryItems = []; // { id, name, dataUrl, file? }
+    let gallerySelectedIds = []; // 選取順序
+
+    // 推一層攔截，讓下一次系統返回觸發 popstate
+    function armBackTrap() {
+      if (allowPageUnload) return;
+      try {
+        history.pushState({ pdfmerge: Date.now() }, '', location.href);
+      } catch (_) {}
+      historyLayer = 'main';
+    }
+
+    // 開啟功能畫面時推一層（返回時關閉該畫面）
+    function pushHistoryLayer(layer) {
+      if (allowPageUnload) return;
+      try {
+        history.pushState({ pdfmergeLayer: layer }, '', location.href);
+      } catch (_) {}
+      historyLayer = layer;
+    }
+
+    function hideExitConfirm() {
+      exitConfirmOpen = false;
+      exitConfirmModal.classList.add('hidden');
+    }
+
+    function showExitConfirm() {
+      exitConfirmOpen = true;
+      exitConfirmModal.classList.remove('hidden');
+    }
+
+    function isAnyModalOpen() {
+      return !liveCameraModal.classList.contains('hidden') ||
+        !cropModal.classList.contains('hidden') ||
+        (shareModal && !shareModal.classList.contains('hidden')) ||
+        !galleryModal.classList.contains('hidden') ||
+        exitConfirmOpen;
+    }
+
+    // 僅隱藏 UI（給 popstate / 關閉用）
+    function hideLiveCameraUIOnly() {
+      stopLiveCameraStream();
+      liveCameraModal.classList.add('hidden');
+      if (typeof liveSessionShots !== 'undefined' && liveSessionShots > 0) {
+        showStatus(`已完成連續拍攝 ${liveSessionShots} 張照片。`, 'success');
+      }
+    }
+
+    function hideCropUIOnly() {
+      cropModal.classList.add('hidden');
+      activeCropId = null;
+      activeCropImg = null;
+      dragMode = null;
+    }
+
+    function hideShareUIOnly() {
+      if (shareModal) shareModal.classList.add('hidden');
+    }
+
+    function hideGalleryUIOnly() {
+      galleryModal.classList.add('hidden');
+    }
+
+    // UI 按鈕關閉功能畫面：history.back 觸發 popstate 統一處理
+    function closeModalByLayer(layer, fromPopstate) {
+      if (layer === 'camera') hideLiveCameraUIOnly();
+      else if (layer === 'crop') hideCropUIOnly();
+      else if (layer === 'share') hideShareUIOnly();
+      else if (layer === 'gallery') hideGalleryUIOnly();
+
+      historyLayer = 'main';
+
+      if (!fromPopstate) {
+        ignoreNextPop = true;
+        try { history.back(); } catch (_) {}
+        setTimeout(() => {
+          ignoreNextPop = false;
+          armBackTrap();
+        }, 30);
+      } else {
+        armBackTrap();
+      }
+    }
+
+    window.addEventListener('popstate', () => {
+      if (allowPageUnload) return;
+      if (ignoreNextPop) return;
+
+      // 1) 功能畫面 → 關閉並回到主畫面
+      if (!liveCameraModal.classList.contains('hidden')) {
+        hideLiveCameraUIOnly();
+        armBackTrap();
+        return;
+      }
+      if (!cropModal.classList.contains('hidden')) {
+        hideCropUIOnly();
+        armBackTrap();
+        return;
+      }
+      if ((shareModal && !shareModal.classList.contains('hidden'))) {
+        hideShareUIOnly();
+        armBackTrap();
+        return;
+      }
+      if (!galleryModal.classList.contains('hidden')) {
+        hideGalleryUIOnly();
+        armBackTrap();
+        return;
+      }
+
+      // 2) 離開確認已開著再按返回 → 當作 No（取消離開）
+      if (exitConfirmOpen) {
+        hideExitConfirm();
+        armBackTrap();
+        return;
+      }
+
+      // 3) 主畫面返回 → 每次都彈出確認，並立刻再推一層攔截（留在本頁）
+      showExitConfirm();
+      armBackTrap();
+    });
+
+    // 初始化：推一層攔截，之後每次主畫面返回都能觸發
+    armBackTrap();
+
+    exitConfirmNoBtn.addEventListener('click', () => {
+      hideExitConfirm();
+      armBackTrap();
+    });
+
+    exitConfirmYesBtn.addEventListener('click', () => {
+      // 真正離開：不能只靠 history.back（陷阱層都是同一個 URL，退不出去）
+      allowPageUnload = true;
+      hideExitConfirm();
+
+      let left = false;
+      try {
+        const ref = document.referrer;
+        if (ref && ref !== location.href && !String(ref).startsWith('about:')) {
+          location.replace(ref);
+          left = true;
+        }
+      } catch (_) {}
+
+      if (!left) {
+        try { window.close(); } catch (_) {}
+      }
+
+      // 仍在本頁：開空白頁等同離開本工具
+      setTimeout(() => {
+        if (!allowPageUnload) return;
+        try {
+          location.replace('about:blank');
+        } catch (_) {
+          try { location.href = 'about:blank'; } catch (__) {}
+        }
+      }, 100);
+    });
 
     // =========================================================================
     // 連續拍照相機引擎（預設開補光燈恆亮不閃爍 + 嚴格 A4 取景框 + 最高畫素主鏡頭 + 點擊對焦）
@@ -1004,6 +1122,7 @@
             if (hasTorch(track) || deviceId) {
               liveSwitchCamBtn.classList.toggle('hidden', hasTorch(track));
               liveCameraModal.classList.remove('hidden');
+              pushHistoryLayer('camera');
               requestAnimationFrame(syncLiveA4Frame);
               updateLiveCameraCounter();
               await configureTrackFocusAndControls(track);
@@ -1068,6 +1187,7 @@
         }
 
         liveCameraModal.classList.remove('hidden');
+        pushHistoryLayer('camera');
         requestAnimationFrame(syncLiveA4Frame);
         updateLiveCameraCounter();
         await configureTrackFocusAndControls(bestTrack);
@@ -1075,6 +1195,9 @@
         console.warn('無法開啟內建即時相機，退回系統相機:', err);
         stopLiveCameraStream();
         liveCameraModal.classList.add('hidden');
+        if (historyLayer === 'camera') {
+          historyLayer = 'main';
+        }
         cameraInput.click();
       }
     }
@@ -1173,11 +1296,7 @@
     }
 
     function closeLiveCameraModal() {
-      stopLiveCameraStream();
-      liveCameraModal.classList.add('hidden');
-      if (liveSessionShots > 0) {
-        showStatus(`已完成連續拍攝 ${liveSessionShots} 張照片。`, 'success');
-      }
+      closeModalByLayer('camera', false);
     }
 
     function cropImageToA4Ratio(img) {
@@ -1395,17 +1514,9 @@
     // =========================================================================
     function syncPageNumberUI() {
       pageNumberToggle.setAttribute('aria-checked', String(showPageNumbers));
-      if (showPageNumbers) {
-        pageNumberToggle.className = 'touch-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/40 transition-all shrink-0';
-        pageNumTrack.className = 'relative inline-flex h-4 w-7 shrink-0 items-center rounded-full bg-emerald-500 transition-colors duration-200';
-        pageNumKnob.className = 'inline-block h-3 w-3 transform rounded-full bg-white shadow transition-transform duration-200 translate-x-3.5';
-        pageNumLabel.className = 'text-xs font-bold text-emerald-700 dark:text-emerald-300';
-      } else {
-        pageNumberToggle.className = 'touch-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 transition-all shrink-0';
-        pageNumTrack.className = 'relative inline-flex h-4 w-7 shrink-0 items-center rounded-full bg-slate-300 dark:bg-slate-600 transition-colors duration-200';
-        pageNumKnob.className = 'inline-block h-3 w-3 transform rounded-full bg-white shadow transition-transform duration-200 translate-x-0.5';
-        pageNumLabel.className = 'text-xs font-bold text-slate-500 dark:text-slate-400';
-      }
+      pageNumberToggle.className = showPageNumbers
+        ? 'touch-btn px-2.5 py-1 rounded-xl border border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/40 text-xs font-semibold text-emerald-700 dark:text-emerald-300 transition-all shrink-0'
+        : 'touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 transition-all shrink-0';
     }
 
     pageNumberToggle.addEventListener('click', (e) => {
@@ -1418,17 +1529,9 @@
 
     function syncAutoCropUI() {
       autoCropToggle.setAttribute('aria-checked', String(autoCropEnabled));
-      if (autoCropEnabled) {
-        autoCropToggle.className = 'touch-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/40 transition-all shrink-0';
-        autoCropTrack.className = 'relative inline-flex h-4 w-7 shrink-0 items-center rounded-full bg-emerald-500 transition-colors duration-200';
-        autoCropKnob.className = 'inline-block h-3 w-3 transform rounded-full bg-white shadow transition-transform duration-200 translate-x-3.5';
-        autoCropLabel.className = 'text-xs font-bold text-emerald-700 dark:text-emerald-300';
-      } else {
-        autoCropToggle.className = 'touch-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 transition-all shrink-0';
-        autoCropTrack.className = 'relative inline-flex h-4 w-7 shrink-0 items-center rounded-full bg-slate-300 dark:bg-slate-600 transition-colors duration-200';
-        autoCropKnob.className = 'inline-block h-3 w-3 transform rounded-full bg-white shadow transition-transform duration-200 translate-x-0.5';
-        autoCropLabel.className = 'text-xs font-bold text-slate-500 dark:text-slate-400';
-      }
+      autoCropToggle.className = autoCropEnabled
+        ? 'touch-btn px-2.5 py-1 rounded-xl border border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/40 text-xs font-semibold text-emerald-700 dark:text-emerald-300 transition-all shrink-0'
+        : 'touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 transition-all shrink-0';
     }
 
     autoCropToggle.addEventListener('click', (e) => {
@@ -1440,9 +1543,8 @@
     function syncFilterButtonUI() {
       const isBW = globalScanFilter === 'bw';
       cycleFilterBtn.textContent = isBW ? '黑白' : '原圖';
-      cycleFilterBtn.className = isBW
-        ? 'touch-btn px-2.5 py-1 rounded-xl border border-indigo-500 bg-indigo-600 text-white text-xs font-semibold shadow-xs transition-all shrink-0'
-        : 'touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0';
+      // 黑白／原圖不使用高亮樣式
+      cycleFilterBtn.className = 'touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0';
     }
 
     cycleFilterBtn.addEventListener('click', (e) => {
@@ -1450,6 +1552,12 @@
       const nextFilter = globalScanFilter === 'bw' ? 'none' : 'bw';
       reprocessAllImages(nextFilter);
     });
+
+    const paperSizeOptions = [
+      { value: 'a4', label: 'A4' },
+      { value: 'f4', label: 'F4' },
+      { value: 'fit', label: 'Fit' }
+    ];
 
     function syncCycleButtonsUI() {
       const isFit = pageSizeSelect.value === 'fit';
@@ -1467,6 +1575,11 @@
 
       const qualObj = qualityOptions.find((q) => q.value === selectedQuality) || qualityOptions[0];
       cycleQualityBtn.textContent = qualObj.label;
+
+      const paperObj = paperSizeOptions.find((p) => p.value === pageSizeSelect.value) || paperSizeOptions[0];
+      if (typeof cyclePaperBtn !== 'undefined' && cyclePaperBtn) {
+        cyclePaperBtn.textContent = paperObj.label;
+      }
 
       cycleOrientationBtn.classList.toggle('hidden', isFit);
       cycleMarginBtn.classList.toggle('hidden', isFit);
@@ -1502,6 +1615,18 @@
       syncCycleButtonsUI();
       invalidatePdfCache();
     });
+
+    const cyclePaperBtn = document.getElementById('cyclePaperBtn');
+    if (cyclePaperBtn) {
+      cyclePaperBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const idx = paperSizeOptions.findIndex((p) => p.value === pageSizeSelect.value);
+        const next = paperSizeOptions[(idx + 1) % paperSizeOptions.length].value;
+        pageSizeSelect.value = next;
+        syncCycleButtonsUI();
+        invalidatePdfCache();
+      });
+    }
 
     function syncAdjustLabels() {
       brightnessVal.textContent = globalBrightness > 0 ? `+${globalBrightness}%` : `${globalBrightness}%`;
@@ -2026,7 +2151,7 @@
     }
 
     // =========================================================================
-    // 互動式矩形裁切視窗
+    // 互動式矩形裁切視窗（支援手機返回鍵關閉裁切預覽而不離開網站）
     // =========================================================================
     let activeCropId = null;
     let activeCropImg = null;
@@ -2147,6 +2272,7 @@
       syncCropFilterButtons();
 
       cropModal.classList.remove('hidden');
+      pushHistoryLayer('crop');
 
       activeCropImg = await loadImageElement(item.originalDataUrl);
 
@@ -2160,11 +2286,8 @@
       requestAnimationFrame(drawCropEditor);
     }
 
-    function closeCropModal() {
-      cropModal.classList.add('hidden');
-      activeCropId = null;
-      activeCropImg = null;
-      dragMode = null;
+    function closeCropModal(fromPopstate = false) {
+      closeModalByLayer('crop', fromPopstate);
     }
 
     function getPointerNormPos(e) {
@@ -2264,19 +2387,20 @@
       if (!liveCameraModal.classList.contains('hidden')) syncLiveA4Frame();
     });
 
-    closeCropModalBtn.addEventListener('click', closeCropModal);
+    closeCropModalBtn.addEventListener('click', () => closeCropModal(false));
 
-    // Esc 鍵關閉離開確認、相機、裁切或分享視窗
+    // Esc 鍵關閉相機、裁切、分享、相簿或離開確認視窗
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
-      if (!exitConfirmModal.classList.contains('hidden')) {
-        closeExitConfirmModal();
+      if (exitConfirmOpen) {
+        hideExitConfirm();
+        armBackTrap();
       } else if (!liveCameraModal.classList.contains('hidden')) {
         closeLiveCameraModal();
       } else if (!cropModal.classList.contains('hidden')) {
-        closeCropModal();
-      } else if (!shareModal.classList.contains('hidden')) {
-        closeShareModal();
+        closeCropModal(false);
+      } else if (!galleryModal.classList.contains('hidden')) {
+        closeGalleryModal();
       }
     });
 
@@ -2329,7 +2453,7 @@
 
       invalidatePdfCache();
       renderGrid();
-      closeCropModal();
+      closeCropModal(false);
       showStatus('已更新矩形裁切與掃描效果。', 'success');
     });
 
@@ -2366,32 +2490,306 @@
     }
 
     // =========================================================================
+    // 自訂相簿瀏覽（格線 + 編號選取，類似系統相簿 UI）
+    // =========================================================================
+    function openGalleryModal() {
+      galleryModal.classList.remove('hidden');
+      pushHistoryLayer('gallery');
+      renderGalleryGrid();
+    }
+
+    function closeGalleryModal() {
+      closeModalByLayer('gallery', false);
+    }
+
+    // 必須在同一個使用者手勢內同步呼叫 click()，不可 setTimeout，否則手機無法開啟相簿
+    // 每次動態建立「無 capture」的 input，避免系統選單出現相機／偏向拍照
+    function pickGalleryPhotos() {
+      try {
+        // 確保既有 input 也沒有 capture
+        if (galleryFileInput) {
+          galleryFileInput.removeAttribute('capture');
+          galleryFileInput.setAttribute(
+            'accept',
+            'image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif'
+          );
+          galleryFileInput.multiple = true;
+        }
+
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.multiple = true;
+        // 不設定 capture → 系統不應優先／強制開啟相機
+        input.accept = 'image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif';
+        input.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none;z-index:-1;';
+        input.setAttribute('aria-hidden', 'true');
+        input.tabIndex = -1;
+
+        const cleanup = () => {
+          try { input.remove(); } catch (_) {}
+        };
+
+        input.addEventListener('change', async () => {
+          try {
+            if (input.files && input.files.length > 0) {
+              if (galleryModal.classList.contains('hidden')) {
+                openGalleryModal();
+              }
+              await addFilesToGallery(input.files);
+            }
+          } finally {
+            cleanup();
+          }
+        });
+
+        // 取消選擇時也清掉節點（部分瀏覽器不會觸發 change）
+        input.addEventListener('cancel', cleanup);
+        setTimeout(cleanup, 120000);
+
+        document.body.appendChild(input);
+        input.click();
+      } catch (err) {
+        console.error('無法開啟相簿選擇:', err);
+        // 後備：用頁面上的 galleryFileInput
+        try {
+          if (galleryFileInput) {
+            galleryFileInput.removeAttribute('capture');
+            galleryFileInput.value = '';
+            galleryFileInput.click();
+          }
+        } catch (err2) {
+          showStatus('無法開啟相簿，請再試一次。', 'error');
+        }
+      }
+    }
+
+    function renderGalleryGrid() {
+      const hasItems = galleryItems.length > 0;
+      galleryEmpty.classList.toggle('hidden', hasItems);
+      galleryFooter.classList.toggle('hidden', !hasItems);
+      galleryGrid.innerHTML = '';
+
+      galleryItems.forEach((item) => {
+        const selIdx = gallerySelectedIds.indexOf(item.id);
+        const isSelected = selIdx !== -1;
+        const cell = document.createElement('button');
+        cell.type = 'button';
+        cell.dataset.galleryId = item.id;
+        cell.className = 'relative aspect-square overflow-hidden bg-slate-200 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500';
+        cell.innerHTML = `
+          <img src="${item.dataUrl}" alt="" class="w-full h-full object-cover select-none pointer-events-none" draggable="false" />
+          <span class="absolute top-1.5 left-1.5 w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold shadow-sm ${
+            isSelected
+              ? 'bg-indigo-600 text-white'
+              : 'bg-black/25 border-2 border-white/90 text-transparent'
+          }">${isSelected ? (selIdx + 1) : ''}</span>
+        `;
+        cell.addEventListener('click', () => toggleGallerySelect(item.id));
+        galleryGrid.appendChild(cell);
+      });
+
+      const n = gallerySelectedIds.length;
+      gallerySelectedCount.textContent = String(n);
+      galleryConfirmBtn.disabled = n === 0;
+    }
+
+    function toggleGallerySelect(id) {
+      const idx = gallerySelectedIds.indexOf(id);
+      if (idx === -1) {
+        gallerySelectedIds.push(id);
+      } else {
+        gallerySelectedIds.splice(idx, 1);
+      }
+      renderGalleryGrid();
+    }
+
+    async function addFilesToGallery(fileList) {
+      const raw = Array.from(fileList || []);
+      if (raw.length === 0) return;
+
+      // 寬鬆過濾：有 image MIME、副檔名是圖片、或 type 空白（部分手機相簿）
+      const files = raw.filter((f) => {
+        const t = (f.type || '').toLowerCase();
+        const n = (f.name || '').toLowerCase();
+        if (t.startsWith('image/')) return true;
+        if (!t && f.size > 0) return true;
+        return /\.(jpe?g|png|webp|gif|bmp|heic|heif|tif|tiff)$/i.test(n);
+      });
+
+      if (files.length === 0) {
+        showStatus('請選擇有效的圖片檔案（JPG / PNG / HEIC 等）。', 'error');
+        return;
+      }
+
+      showStatus(`正在載入 ${files.length} 張照片到相簿...`, 'info');
+
+      let ok = 0;
+      for (const file of files) {
+        try {
+          const dataUrl = await readFileAsDataURL(file);
+          if (!dataUrl || typeof dataUrl !== 'string') continue;
+          const id = 'gal_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8);
+          galleryItems.push({
+            id,
+            name: file.name || `照片_${galleryItems.length + 1}.jpg`,
+            dataUrl
+          });
+          gallerySelectedIds.push(id);
+          ok++;
+        } catch (err) {
+          console.error('載入相簿圖片失敗:', err);
+        }
+      }
+
+      renderGalleryGrid();
+
+      if (ok > 0) {
+        showStatus(`已載入 ${ok} 張，請勾選後按「確認加入」。`, 'success');
+      } else {
+        showStatus('無法讀取所選圖片，請再試一次。', 'error');
+      }
+    }
+
+    async function confirmGallerySelection() {
+      if (gallerySelectedIds.length === 0) return;
+
+      const selected = gallerySelectedIds
+        .map((id) => galleryItems.find((g) => g.id === id))
+        .filter(Boolean);
+
+      // 轉成 File-like 流程：直接走既有 handleFiles 邏輯需要 File，這裡改為自行加入
+      const wasEmpty = images.length === 0;
+      showStatus(
+        autoCropEnabled
+          ? `正在載入並自動矩形裁切 ${selected.length} 張圖片...`
+          : `正在載入 ${selected.length} 張圖片...`,
+        'info'
+      );
+
+      let croppedCount = 0;
+      for (const item of selected) {
+        try {
+          const originalDataUrl = item.dataUrl;
+          const imgEl = await loadImageElement(originalDataUrl);
+
+          let cropRect = null;
+          let isCropped = false;
+          if (autoCropEnabled) {
+            const detected = detectDocumentRect(imgEl);
+            if (detected) {
+              cropRect = detected;
+              isCropped = true;
+              croppedCount++;
+            }
+          }
+
+          const processed = processImageWithRectAndFilter(
+            imgEl,
+            cropRect,
+            globalScanFilter,
+            globalBrightness,
+            globalSharpness
+          );
+
+          images.push({
+            id: 'img_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8),
+            name: item.name,
+            originalDataUrl,
+            dataUrl: processed ? processed.dataUrl : originalDataUrl,
+            rotation: 0,
+            width: processed ? processed.width : imgEl.naturalWidth,
+            height: processed ? processed.height : imgEl.naturalHeight,
+            cropRect,
+            isCropped,
+            scanFilter: globalScanFilter,
+            brightnessOffset: 0
+          });
+        } catch (err) {
+          console.error('加入圖片失敗:', err);
+        }
+      }
+
+      // 清空相簿暫存並關閉
+      galleryItems = [];
+      gallerySelectedIds = [];
+      closeGalleryModal();
+      invalidatePdfCache();
+      renderGrid();
+
+      if (wasEmpty && images.length > 0) {
+        detectFirstLineLanguage(images[0].dataUrl);
+      }
+
+      if (autoCropEnabled && croppedCount > 0) {
+        showStatus(`已加入 ${selected.length} 張圖片（自動矩形裁切 ${croppedCount} 張）。`, 'success');
+      } else {
+        showStatus(`已加入 ${selected.length} 張圖片。`, 'success');
+      }
+    }
+
+    galleryBackBtn.addEventListener('click', closeGalleryModal);
+    galleryAddMoreBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      pickGalleryPhotos();
+    });
+    galleryEmptyPickBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      pickGalleryPhotos();
+    });
+    galleryConfirmBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      confirmGallerySelection();
+    });
+
+    galleryFileInput.addEventListener('change', async (e) => {
+      const files = e.target.files;
+      if (!files || files.length === 0) return;
+      // 確保相簿畫面已開啟
+      if (galleryModal.classList.contains('hidden')) {
+        openGalleryModal();
+      }
+      await addFilesToGallery(files);
+      try { galleryFileInput.value = ''; } catch (_) {}
+    });
+
+    // =========================================================================
     // 檔案上傳與拍照事件
     // =========================================================================
     browseBtn.addEventListener('click', (e) => {
+      e.preventDefault();
       e.stopPropagation();
-      fileInput.click();
+      // 同一個點擊手勢內：先開相簿 UI，再同步觸發系統選圖
+      openGalleryModal();
+      pickGalleryPhotos();
     });
     cameraBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       openLiveCameraModal();
     });
-    addMoreBtn.addEventListener('click', () => fileInput.click());
+    addMoreBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      openGalleryModal();
+      pickGalleryPhotos();
+    });
 
     dropZone.addEventListener('click', (e) => {
       if (!e.target.closest('button') && !e.target.closest('.no-drop-click')) {
-        fileInput.click();
+        openGalleryModal();
+        pickGalleryPhotos();
       }
     });
 
+    // 保留舊 fileInput 供相容（若有外部觸發）
     fileInput.addEventListener('change', (e) => {
       handleFiles(e.target.files);
-      fileInput.value = '';
+      try { fileInput.value = ''; } catch (_) {}
     });
 
     cameraInput.addEventListener('change', (e) => {
       handleFiles(e.target.files);
-      cameraInput.value = '';
+      try { cameraInput.value = ''; } catch (_) {}
     });
 
     dropZone.addEventListener('dragover', (e) => {
@@ -2428,8 +2826,7 @@
     // =========================================================================
     function invalidatePdfCache() {
       lastGeneratedBlob = null;
-      mobileShareBtn.disabled = images.length === 0 || isConverting;
-      desktopShareBtn.disabled = images.length === 0 || isConverting;
+      // share removed
     }
 
     function readFileAsDataURL(file) {
@@ -2527,8 +2924,7 @@
       convertBtn.disabled = !hasImages || isConverting;
       headerConvertBtn.disabled = !hasImages || isConverting;
       mobileConvertBtn.disabled = !hasImages || isConverting;
-      mobileShareBtn.disabled = !hasImages || isConverting;
-      desktopShareBtn.disabled = !hasImages || isConverting;
+      // share removed
 
       if (hasImages) {
         headerCountBadge.textContent = totalPdfPages;
@@ -2816,10 +3212,12 @@
           doc.addImage(rendered.dataUrl, 'JPEG', 0, 0, pageW, pageH, undefined, 'FAST');
         } else {
           const orient = selectedOrientation === 'landscape' ? 'l' : 'p';
+          // A4 = 210×297；F4 = 210×330（常見香港／亞洲用紙）
+          const formatSpec = pageSize === 'f4' ? [210, 330] : pageSize;
           if (!doc) {
-            doc = new jsPDF({ orientation: orient, unit: 'mm', format: pageSize, compress: true });
+            doc = new jsPDF({ orientation: orient, unit: 'mm', format: formatSpec, compress: true });
           } else {
-            doc.addPage(pageSize, orient);
+            doc.addPage(formatSpec, orient);
           }
 
           pageW = doc.internal.pageSize.getWidth();
@@ -2910,129 +3308,6 @@
     // =========================================================================
     // 分享功能（WhatsApp / Google Drive / 系統原生分享）
     // =========================================================================
-    function openShareModal() {
-      if (images.length === 0 || isConverting) return;
-      shareModal.classList.remove('hidden');
-    }
-
-    function closeShareModal() {
-      shareModal.classList.add('hidden');
-    }
-
-    closeShareModalBtn.addEventListener('click', closeShareModal);
-    shareModal.addEventListener('click', (e) => {
-      if (e.target === shareModal) closeShareModal();
-    });
-
-    async function tryNativeFileShare(blob, filename, shareText) {
-      if (!canNativeShare) return false;
-      const file = new File([blob], filename, { type: 'application/pdf' });
-      if (navigator.canShare && !navigator.canShare({ files: [file] })) {
-        return false;
-      }
-      await navigator.share({
-        title: filename,
-        text: shareText,
-        files: [file]
-      });
-      return true;
-    }
-
-    async function executeShare(target) {
-      if (images.length === 0 || isConverting) return;
-      isConverting = true;
-      updatePdfPageCount();
-      closeShareModal();
-
-      let targetPopup = null;
-      if (!isMobileDevice && (target === 'drive' || target === 'whatsapp')) {
-        targetPopup = window.open('about:blank', '_blank');
-      }
-
-      try {
-        const { blob, filename } = await ensurePdfReady();
-
-        if (target === 'download') {
-          triggerDownload(blob, filename);
-          showStatus(`已下載「${filename}」。`, 'success');
-          return;
-        }
-
-        if (target === 'native') {
-          const shared = await tryNativeFileShare(blob, filename, `分享 PDF：${filename}`);
-          if (shared) {
-            showStatus('已開啟系統分享選單。', 'success');
-          } else {
-            triggerDownload(blob, filename);
-            showStatus('此瀏覽器不支援直接分享檔案，已自動下載 PDF。', 'info');
-          }
-          return;
-        }
-
-        if (target === 'whatsapp') {
-          if (isMobileDevice) {
-            const shared = await tryNativeFileShare(blob, filename, `請於選單選擇 WhatsApp 傳送「${filename}」`);
-            if (shared) {
-              showStatus('已透過系統選單分享至 WhatsApp。', 'success');
-              return;
-            }
-          }
-          triggerDownload(blob, filename);
-          const waUrl = isMobileDevice
-            ? `https://wa.me/?text=${encodeURIComponent(`已建立 PDF 檔案：${filename}`)}`
-            : 'https://web.whatsapp.com/';
-          if (targetPopup && !targetPopup.closed) {
-            targetPopup.location.href = waUrl;
-          } else {
-            window.open(waUrl, '_blank', 'noopener,noreferrer');
-          }
-          showStatus(`已下載「${filename}」並開啟 WhatsApp，請將檔案拖曳或附加傳送。`, 'success');
-          return;
-        }
-
-        if (target === 'drive') {
-          if (isMobileDevice) {
-            const shared = await tryNativeFileShare(blob, filename, `請於選單選擇 Google Drive 儲存「${filename}」`);
-            if (shared) {
-              showStatus('已透過系統選單儲存至 Google Drive。', 'success');
-              return;
-            }
-          }
-          triggerDownload(blob, filename);
-          const driveUrl = 'https://drive.google.com/drive/my-drive';
-          if (targetPopup && !targetPopup.closed) {
-            targetPopup.location.href = driveUrl;
-          } else {
-            window.open(driveUrl, '_blank', 'noopener,noreferrer');
-          }
-          showStatus(`已下載「${filename}」並開啟 Google Drive，請將檔案拖曳至頁面內上傳。`, 'success');
-        }
-      } catch (err) {
-        if (targetPopup && !targetPopup.closed) {
-          targetPopup.close();
-        }
-        if (err && err.name !== 'AbortError') {
-          console.error('分享失敗:', err);
-          showStatus('分享失敗，請改用直接下載功能。', 'error');
-        }
-      } finally {
-        isConverting = false;
-        updatePdfPageCount();
-      }
-    }
-
-    convertBtn.addEventListener('click', handleConvertAndDownload);
-    headerConvertBtn.addEventListener('click', handleConvertAndDownload);
-    mobileConvertBtn.addEventListener('click', handleConvertAndDownload);
-
-    mobileShareBtn.addEventListener('click', openShareModal);
-    desktopShareBtn.addEventListener('click', openShareModal);
-
-    shareWhatsAppBtn.addEventListener('click', () => executeShare('whatsapp'));
-    shareDriveBtn.addEventListener('click', () => executeShare('drive'));
-    shareNativeBtn.addEventListener('click', () => executeShare('native'));
-    shareDownloadBtn.addEventListener('click', () => executeShare('download'));
-
     // =========================================================================
     // 狀態提示列
     // =========================================================================
