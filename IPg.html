@@ -170,8 +170,9 @@
 
         <!-- 精簡上傳與掃描控制區 -->
         <div id="dropZone" class="border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-2xl p-3.5 sm:p-5 text-center transition-all hover:border-indigo-400 dark:hover:border-indigo-500 cursor-pointer">
-          <input id="fileInput" type="file" accept="image/*" multiple class="hidden" />
+          <input id="fileInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.gif,.heic,.heif" multiple class="hidden" />
           <input id="cameraInput" type="file" accept="image/*" capture="environment" class="hidden" />
+          <input id="galleryFileInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.gif,.heic,.heif" multiple class="hidden" />
 
           <h2 class="text-base sm:text-lg font-bold text-slate-800 dark:text-slate-100">加入或拍攝掃描文件</h2>
 
@@ -549,6 +550,59 @@
     </div>
   </div>
 
+  <!-- 自訂相簿瀏覽選擇視窗（手機：相簿風格格線，非系統檔案總管） -->
+  <div id="galleryModal" class="hidden fixed inset-0 z-50 bg-white dark:bg-slate-950 flex flex-col">
+    <!-- 頂部導覽 -->
+    <div class="px-3 sm:px-4 h-12 sm:h-14 flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 shrink-0 bg-white dark:bg-slate-950">
+      <button id="galleryBackBtn" type="button" class="touch-btn w-10 h-10 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="返回">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+        </svg>
+      </button>
+      <div class="flex-1 min-w-0 text-center">
+        <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white truncate">所有圖片</h2>
+      </div>
+      <button id="galleryAddMoreBtn" type="button" class="touch-btn px-2.5 py-1.5 rounded-lg text-indigo-600 dark:text-indigo-400 text-xs font-bold hover:bg-indigo-50 dark:hover:bg-indigo-950/50 shrink-0">
+        加入
+      </button>
+    </div>
+
+    <!-- 相簿格線 -->
+    <div id="galleryScroll" class="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-slate-50 dark:bg-slate-950">
+      <div id="galleryGrid" class="grid grid-cols-3 gap-0.5 sm:gap-1 p-0.5 sm:p-1"></div>
+
+      <!-- 空狀態 -->
+      <div id="galleryEmpty" class="flex flex-col items-center justify-center px-6 py-16 text-center">
+        <div class="w-16 h-16 rounded-2xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-500 flex items-center justify-center mb-4">
+          <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+        </div>
+        <p class="text-sm font-semibold text-slate-700 dark:text-slate-200">從相簿載入照片</p>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1.5 max-w-xs">點擊下方按鈕選擇多張圖片，將以相簿格線預覽並勾選後再加入。</p>
+        <button id="galleryEmptyPickBtn" type="button" class="touch-btn mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+          <span>選擇圖片</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 底部確認列 -->
+    <div id="galleryFooter" class="hidden shrink-0 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-4 py-3" style="padding-bottom: max(0.75rem, env(safe-area-inset-bottom));">
+      <div class="max-w-lg mx-auto flex items-center gap-3">
+        <div class="min-w-0 flex-1">
+          <p class="text-sm font-bold text-slate-900 dark:text-white">已選 <span id="gallerySelectedCount">0</span> 張</p>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">點擊縮圖可取消或重新排序選取</p>
+        </div>
+        <button id="galleryConfirmBtn" type="button" disabled class="touch-btn shrink-0 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 dark:disabled:bg-slate-700 disabled:text-slate-500 text-white text-sm font-bold shadow-sm transition-colors">
+          確認加入
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- 離開網站確認視窗（手機返回鍵於主畫面時顯示） -->
   <div id="exitConfirmModal" class="hidden fixed inset-0 z-[60] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white dark:bg-slate-900 w-full max-w-sm rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden animate-fade-in">
@@ -742,6 +796,18 @@
     const exitConfirmYesBtn = document.getElementById('exitConfirmYesBtn');
     const exitConfirmNoBtn = document.getElementById('exitConfirmNoBtn');
 
+    // 自訂相簿瀏覽 DOM
+    const galleryModal = document.getElementById('galleryModal');
+    const galleryBackBtn = document.getElementById('galleryBackBtn');
+    const galleryAddMoreBtn = document.getElementById('galleryAddMoreBtn');
+    const galleryGrid = document.getElementById('galleryGrid');
+    const galleryEmpty = document.getElementById('galleryEmpty');
+    const galleryEmptyPickBtn = document.getElementById('galleryEmptyPickBtn');
+    const galleryFooter = document.getElementById('galleryFooter');
+    const gallerySelectedCount = document.getElementById('gallerySelectedCount');
+    const galleryConfirmBtn = document.getElementById('galleryConfirmBtn');
+    const galleryFileInput = document.getElementById('galleryFileInput');
+
     if (canNativeShare) {
       shareNativeBtn.classList.remove('hidden');
     }
@@ -767,11 +833,15 @@
     // =========================================================================
     // 手機返回鍵統一管理（任何設定／功能畫面返回主畫面；主畫面則詢問是否離開）
     // =========================================================================
-    // layer: 'main' | 'camera' | 'crop' | 'share' | 'exit'
+    // layer: 'main' | 'camera' | 'crop' | 'share' | 'gallery' | 'exit'
     let historyLayer = 'main';
     let historySuppressPop = false;
     let exitConfirmOpen = false;
     let allowPageUnload = false;
+
+    // 相簿暫存（僅在 gallery modal 內選擇，確認後才加入主列表）
+    let galleryItems = []; // { id, name, dataUrl, file? }
+    let gallerySelectedIds = []; // 選取順序
 
     function pushHistoryLayer(layer) {
       history.pushState({ pdfmergeLayer: layer }, '', location.href);
@@ -812,6 +882,7 @@
       return !liveCameraModal.classList.contains('hidden') ||
         !cropModal.classList.contains('hidden') ||
         !shareModal.classList.contains('hidden') ||
+        !galleryModal.classList.contains('hidden') ||
         exitConfirmOpen;
     }
 
@@ -835,6 +906,10 @@
       shareModal.classList.add('hidden');
     }
 
+    function hideGalleryUIOnly() {
+      galleryModal.classList.add('hidden');
+    }
+
     function closeModalByLayer(layer, fromPopstate) {
       const wasThisLayer = historyLayer === layer;
       let didClose = false;
@@ -847,6 +922,9 @@
         didClose = true;
       } else if (layer === 'share' && !shareModal.classList.contains('hidden')) {
         hideShareUIOnly();
+        didClose = true;
+      } else if (layer === 'gallery' && !galleryModal.classList.contains('hidden')) {
+        hideGalleryUIOnly();
         didClose = true;
       } else if (layer === 'exit' && exitConfirmOpen) {
         hideExitConfirm();
@@ -888,6 +966,12 @@
       }
       if (!shareModal.classList.contains('hidden')) {
         hideShareUIOnly();
+        historyLayer = 'main';
+        armMainBackTrap();
+        return;
+      }
+      if (!galleryModal.classList.contains('hidden')) {
+        hideGalleryUIOnly();
         historyLayer = 'main';
         armMainBackTrap();
         return;
@@ -2383,7 +2467,7 @@
 
     closeCropModalBtn.addEventListener('click', () => closeCropModal(false));
 
-    // Esc 鍵關閉相機、裁切、分享或離開確認視窗
+    // Esc 鍵關閉相機、裁切、分享、相簿或離開確認視窗
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       if (exitConfirmOpen) {
@@ -2395,6 +2479,8 @@
         closeCropModal(false);
       } else if (!shareModal.classList.contains('hidden')) {
         closeShareModal();
+      } else if (!galleryModal.classList.contains('hidden')) {
+        closeGalleryModal();
       }
     });
 
@@ -2484,24 +2570,195 @@
     }
 
     // =========================================================================
+    // 自訂相簿瀏覽（格線 + 編號選取，類似系統相簿 UI）
+    // =========================================================================
+    function openGalleryModal(autoPick) {
+      galleryModal.classList.remove('hidden');
+      pushHistoryLayer('gallery');
+      renderGalleryGrid();
+      // 首次開啟且尚無照片時，自動觸發選擇（僅載入到相簿 UI，不直接加入主列表）
+      if (autoPick && galleryItems.length === 0) {
+        setTimeout(() => galleryFileInput.click(), 180);
+      }
+    }
+
+    function closeGalleryModal() {
+      closeModalByLayer('gallery', false);
+    }
+
+    function renderGalleryGrid() {
+      const hasItems = galleryItems.length > 0;
+      galleryEmpty.classList.toggle('hidden', hasItems);
+      galleryFooter.classList.toggle('hidden', !hasItems);
+      galleryGrid.innerHTML = '';
+
+      galleryItems.forEach((item) => {
+        const selIdx = gallerySelectedIds.indexOf(item.id);
+        const isSelected = selIdx !== -1;
+        const cell = document.createElement('button');
+        cell.type = 'button';
+        cell.dataset.galleryId = item.id;
+        cell.className = 'relative aspect-square overflow-hidden bg-slate-200 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500';
+        cell.innerHTML = `
+          <img src="${item.dataUrl}" alt="" class="w-full h-full object-cover select-none pointer-events-none" draggable="false" />
+          <span class="absolute top-1.5 left-1.5 w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold shadow-sm ${
+            isSelected
+              ? 'bg-indigo-600 text-white'
+              : 'bg-black/25 border-2 border-white/90 text-transparent'
+          }">${isSelected ? (selIdx + 1) : ''}</span>
+        `;
+        cell.addEventListener('click', () => toggleGallerySelect(item.id));
+        galleryGrid.appendChild(cell);
+      });
+
+      const n = gallerySelectedIds.length;
+      gallerySelectedCount.textContent = String(n);
+      galleryConfirmBtn.disabled = n === 0;
+    }
+
+    function toggleGallerySelect(id) {
+      const idx = gallerySelectedIds.indexOf(id);
+      if (idx === -1) {
+        gallerySelectedIds.push(id);
+      } else {
+        gallerySelectedIds.splice(idx, 1);
+      }
+      renderGalleryGrid();
+    }
+
+    async function addFilesToGallery(fileList) {
+      const files = Array.from(fileList || []).filter((f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|heic|heif)$/i.test(f.name || ''));
+      if (files.length === 0) {
+        showStatus('請選擇有效的圖片檔案。', 'error');
+        return;
+      }
+
+      for (const file of files) {
+        try {
+          const dataUrl = await readFileAsDataURL(file);
+          const id = 'gal_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8);
+          galleryItems.push({
+            id,
+            name: file.name || `照片_${galleryItems.length + 1}.jpg`,
+            dataUrl
+          });
+          // 新加入的預設勾選
+          gallerySelectedIds.push(id);
+        } catch (err) {
+          console.error('載入相簿圖片失敗:', err);
+        }
+      }
+      renderGalleryGrid();
+    }
+
+    async function confirmGallerySelection() {
+      if (gallerySelectedIds.length === 0) return;
+
+      const selected = gallerySelectedIds
+        .map((id) => galleryItems.find((g) => g.id === id))
+        .filter(Boolean);
+
+      // 轉成 File-like 流程：直接走既有 handleFiles 邏輯需要 File，這裡改為自行加入
+      const wasEmpty = images.length === 0;
+      showStatus(
+        autoCropEnabled
+          ? `正在載入並自動矩形裁切 ${selected.length} 張圖片...`
+          : `正在載入 ${selected.length} 張圖片...`,
+        'info'
+      );
+
+      let croppedCount = 0;
+      for (const item of selected) {
+        try {
+          const originalDataUrl = item.dataUrl;
+          const imgEl = await loadImageElement(originalDataUrl);
+
+          let cropRect = null;
+          let isCropped = false;
+          if (autoCropEnabled) {
+            const detected = detectDocumentRect(imgEl);
+            if (detected) {
+              cropRect = detected;
+              isCropped = true;
+              croppedCount++;
+            }
+          }
+
+          const processed = processImageWithRectAndFilter(
+            imgEl,
+            cropRect,
+            globalScanFilter,
+            globalBrightness,
+            globalSharpness
+          );
+
+          images.push({
+            id: 'img_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8),
+            name: item.name,
+            originalDataUrl,
+            dataUrl: processed ? processed.dataUrl : originalDataUrl,
+            rotation: 0,
+            width: processed ? processed.width : imgEl.naturalWidth,
+            height: processed ? processed.height : imgEl.naturalHeight,
+            cropRect,
+            isCropped,
+            scanFilter: globalScanFilter,
+            brightnessOffset: 0
+          });
+        } catch (err) {
+          console.error('加入圖片失敗:', err);
+        }
+      }
+
+      // 清空相簿暫存並關閉
+      galleryItems = [];
+      gallerySelectedIds = [];
+      closeGalleryModal();
+      invalidatePdfCache();
+      renderGrid();
+
+      if (wasEmpty && images.length > 0) {
+        detectFirstLineLanguage(images[0].dataUrl);
+      }
+
+      if (autoCropEnabled && croppedCount > 0) {
+        showStatus(`已加入 ${selected.length} 張圖片（自動矩形裁切 ${croppedCount} 張）。`, 'success');
+      } else {
+        showStatus(`已加入 ${selected.length} 張圖片。`, 'success');
+      }
+    }
+
+    galleryBackBtn.addEventListener('click', closeGalleryModal);
+    galleryAddMoreBtn.addEventListener('click', () => galleryFileInput.click());
+    galleryEmptyPickBtn.addEventListener('click', () => galleryFileInput.click());
+    galleryConfirmBtn.addEventListener('click', () => confirmGallerySelection());
+
+    galleryFileInput.addEventListener('change', (e) => {
+      addFilesToGallery(e.target.files);
+      galleryFileInput.value = '';
+    });
+
+    // =========================================================================
     // 檔案上傳與拍照事件
     // =========================================================================
     browseBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      fileInput.click();
+      // 手機／觸控裝置：開啟自訂相簿 UI；桌面仍可用拖放，點擊也進相簿
+      openGalleryModal(true);
     });
     cameraBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       openLiveCameraModal();
     });
-    addMoreBtn.addEventListener('click', () => fileInput.click());
+    addMoreBtn.addEventListener('click', () => openGalleryModal(true));
 
     dropZone.addEventListener('click', (e) => {
       if (!e.target.closest('button') && !e.target.closest('.no-drop-click')) {
-        fileInput.click();
+        openGalleryModal(true);
       }
     });
 
+    // 保留舊 fileInput 供相容（若有外部觸發）
     fileInput.addEventListener('change', (e) => {
       handleFiles(e.target.files);
       fileInput.value = '';
