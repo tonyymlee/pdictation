@@ -219,12 +219,12 @@
             <!-- Row 1: 全部切換按鈕 -->
             <div class="flex flex-wrap items-center justify-center gap-1.5">
               <!-- 頁碼（無開關圖示，僅高亮） -->
-              <button id="pageNumberToggle" type="button" role="switch" aria-checked="true" title="點擊開關右下角頁碼" class="touch-btn px-2.5 py-1 rounded-xl border border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/40 text-xs font-semibold text-emerald-700 dark:text-emerald-300 transition-all shrink-0">
+              <button id="pageNumberToggle" type="button" role="switch" aria-checked="true" title="點擊開關右下角頁碼" class="touch-btn px-2.5 py-1 rounded-xl border border-emerald-600 bg-emerald-600 text-xs font-semibold text-white transition-all shrink-0">
                 頁碼
               </button>
 
               <!-- 裁切（無開關圖示，僅高亮） -->
-              <button id="autoCropToggle" type="button" role="switch" aria-checked="true" title="點擊開關自動矩形裁切" class="touch-btn px-2.5 py-1 rounded-xl border border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/40 text-xs font-semibold text-emerald-700 dark:text-emerald-300 transition-all shrink-0">
+              <button id="autoCropToggle" type="button" role="switch" aria-checked="true" title="點擊開關自動矩形裁切" class="touch-btn px-2.5 py-1 rounded-xl border border-emerald-600 bg-emerald-600 text-xs font-semibold text-white transition-all shrink-0">
                 裁切
               </button>
 
@@ -293,6 +293,28 @@
                 <input id="pdfFilename" type="text" value="P4X_" placeholder="P4X_" class="touch-btn w-full pl-3 pr-11 py-1.5 text-sm border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
                 <span class="absolute right-3 text-xs font-semibold text-slate-400 dark:text-slate-500">.pdf</span>
               </div>
+
+              <!-- 偵測為中文後顯示 -->
+              <div id="filenameZhShortcuts" class="hidden mt-2 flex flex-wrap gap-1.5">
+                <button type="button" data-fn-zh="中默" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">中默</button>
+                <button type="button" data-fn-zh="寫工" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">寫工</button>
+                <button type="button" data-fn-zh="温工" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">温工</button>
+                <button type="button" data-fn-zh="實工" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">實工</button>
+                <button type="button" data-fn-zh="小練筆" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">小練筆</button>
+                <button type="button" data-fn-zh="閱工" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">閱工</button>
+              </div>
+
+              <!-- 偵測為英文後顯示 -->
+              <div id="filenameEnShortcuts" class="hidden mt-2 flex flex-wrap gap-1.5">
+                <button type="button" data-fn-en="Dict" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">Dict</button>
+                <button type="button" data-fn-en="GB" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">GB</button>
+                <button type="button" data-fn-en="proof" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">proof</button>
+                <button type="button" data-fn-en="RSTB" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">RSTB</button>
+                <button type="button" data-fn-en="RWS" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">RWS</button>
+                <button type="button" data-fn-en="WB" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">WB</button>
+                <button type="button" data-fn-en="Cloze" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">Cloze</button>
+                <button type="button" data-fn-en="Reader" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">Reader</button>
+              </div>
             </div>
           </div>
         </div>
@@ -327,7 +349,6 @@
       <div id="settingsSection" class="lg:col-span-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4 lg:sticky lg:top-24 transition-colors">
         <div class="border-b border-slate-100 dark:border-slate-800 pb-3">
           <h3 class="text-base font-bold text-slate-900 dark:text-white">PDF 輸出</h3>
-          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">選擇頁面尺寸並下載或分享。</p>
         </div>
 
         <!-- 頁面尺寸由上方控制列 A4/F4/Fit 切換（保留隱藏 select 供內部同步） -->
@@ -336,7 +357,6 @@
           <option value="f4">F4</option>
           <option value="fit">Fit</option>
         </select>
-        <p class="text-xs text-slate-500 dark:text-slate-400">紙張尺寸請於上方控制列切換：<span class="font-semibold text-slate-700 dark:text-slate-300">A4 ↔ F4 ↔ Fit</span></p>
 
         <!-- 電腦版操作按鈕 -->
         <div class="hidden lg:block pt-1 space-y-2">
@@ -1432,14 +1452,76 @@
     });
 
     // =========================================================================
-    // 首頁上半部中/英文偵測（依學年自動設定 P4C_ / P4E_ 等）
+    // 首頁上半部中/英文偵測（依學年自動設定 P4C_ / P4E_ 等）+ 作業類型快捷按鈕
     // =========================================================================
+    const filenameZhShortcuts = document.getElementById('filenameZhShortcuts');
+    const filenameEnShortcuts = document.getElementById('filenameEnShortcuts');
+    let detectedFilenameLang = null; // 'C' | 'E' | null
+
+    function hideFilenameShortcuts() {
+      if (filenameZhShortcuts) filenameZhShortcuts.classList.add('hidden');
+      if (filenameEnShortcuts) filenameEnShortcuts.classList.add('hidden');
+    }
+
+    function showFilenameShortcuts(lang) {
+      detectedFilenameLang = lang;
+      hideFilenameShortcuts();
+      if (lang === 'C' && filenameZhShortcuts) {
+        filenameZhShortcuts.classList.remove('hidden');
+      } else if (lang === 'E' && filenameEnShortcuts) {
+        filenameEnShortcuts.classList.remove('hidden');
+      }
+    }
+
+    function applyFilenameShortcut(lang, label) {
+      if (lang === 'C') {
+        // e.g. P4C中默
+        pdfFilenameInput.value = `${gradePrefix}C${label}`;
+      } else {
+        // e.g. P4EGB_
+        pdfFilenameInput.value = `${gradePrefix}E${label}_`;
+      }
+      filenameManuallyEdited = true;
+      showFilenameShortcuts(lang);
+      invalidatePdfCache();
+      const wrap = lang === 'C' ? filenameZhShortcuts : filenameEnShortcuts;
+      if (wrap) {
+        wrap.querySelectorAll('.fn-shortcut-btn').forEach((btn) => {
+          const key = lang === 'C' ? btn.getAttribute('data-fn-zh') : btn.getAttribute('data-fn-en');
+          const active = key === label;
+          btn.className = active
+            ? 'fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-indigo-500 bg-indigo-600 text-[11px] font-semibold text-white'
+            : 'fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200';
+        });
+      }
+    }
+
+    if (filenameZhShortcuts) {
+      filenameZhShortcuts.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-fn-zh]');
+        if (!btn) return;
+        e.preventDefault();
+        e.stopPropagation();
+        applyFilenameShortcut('C', btn.getAttribute('data-fn-zh'));
+      });
+    }
+    if (filenameEnShortcuts) {
+      filenameEnShortcuts.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-fn-en]');
+        if (!btn) return;
+        e.preventDefault();
+        e.stopPropagation();
+        applyFilenameShortcut('E', btn.getAttribute('data-fn-en'));
+      });
+    }
+
     async function detectFirstLineLanguage(dataUrl) {
       if (typeof Tesseract === 'undefined') return;
       if (filenameManuallyEdited) return;
 
       ocrDetectBadge.textContent = '偵測語言中...';
       ocrDetectBadge.classList.remove('hidden');
+      hideFilenameShortcuts();
 
       try {
         const img = await loadImageElement(dataUrl);
@@ -1467,7 +1549,7 @@
 
         const enWords = rawText.match(/[A-Za-z]{3,}/g) || [];
         const enLetterCount = enWords.reduce((sum, w) => sum + w.length, 0);
-        const zhChars = rawText.match(/[\u4e00-\u9fff]/g) || [];
+        const zhChars = rawText.match(/[一-鿿]/g) || [];
         const zhCount = zhChars.length;
 
         const currentVal = pdfFilenameInput.value.trim();
@@ -1478,21 +1560,26 @@
           if (enWords.length >= 3 && enLetterCount >= zhCount * 2) {
             pdfFilenameInput.value = `${gradePrefix}E_`;
             ocrDetectBadge.textContent = `偵測為英文 (${gradePrefix}E_)`;
+            showFilenameShortcuts('E');
             invalidatePdfCache();
           } else if (zhCount >= 3 && zhCount * 2 > enLetterCount) {
             pdfFilenameInput.value = `${gradePrefix}C_`;
             ocrDetectBadge.textContent = `偵測為中文 (${gradePrefix}C_)`;
+            showFilenameShortcuts('C');
             invalidatePdfCache();
           } else if (enLetterCount > zhCount) {
             pdfFilenameInput.value = `${gradePrefix}E_`;
             ocrDetectBadge.textContent = `偵測為英文 (${gradePrefix}E_)`;
+            showFilenameShortcuts('E');
             invalidatePdfCache();
           } else if (zhCount > 0) {
             pdfFilenameInput.value = `${gradePrefix}C_`;
             ocrDetectBadge.textContent = `偵測為中文 (${gradePrefix}C_)`;
+            showFilenameShortcuts('C');
             invalidatePdfCache();
           } else {
             ocrDetectBadge.classList.add('hidden');
+            hideFilenameShortcuts();
           }
         } else {
           ocrDetectBadge.classList.add('hidden');
@@ -1515,7 +1602,7 @@
     function syncPageNumberUI() {
       pageNumberToggle.setAttribute('aria-checked', String(showPageNumbers));
       pageNumberToggle.className = showPageNumbers
-        ? 'touch-btn px-2.5 py-1 rounded-xl border border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/40 text-xs font-semibold text-emerald-700 dark:text-emerald-300 transition-all shrink-0'
+        ? 'touch-btn px-2.5 py-1 rounded-xl border border-emerald-600 bg-emerald-600 text-xs font-semibold text-white transition-all shrink-0'
         : 'touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 transition-all shrink-0';
     }
 
@@ -1530,7 +1617,7 @@
     function syncAutoCropUI() {
       autoCropToggle.setAttribute('aria-checked', String(autoCropEnabled));
       autoCropToggle.className = autoCropEnabled
-        ? 'touch-btn px-2.5 py-1 rounded-xl border border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/40 text-xs font-semibold text-emerald-700 dark:text-emerald-300 transition-all shrink-0'
+        ? 'touch-btn px-2.5 py-1 rounded-xl border border-emerald-600 bg-emerald-600 text-xs font-semibold text-white transition-all shrink-0'
         : 'touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 transition-all shrink-0';
     }
 
@@ -2816,6 +2903,7 @@
       filenameManuallyEdited = false;
       pdfFilenameInput.value = defaultFilePrefix;
       ocrDetectBadge.classList.add('hidden');
+      hideFilenameShortcuts();
       invalidatePdfCache();
       renderGrid();
       showStatus('已清除所有圖片。', 'info');
