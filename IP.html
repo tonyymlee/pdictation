@@ -584,15 +584,24 @@
         <button type="button" id="drawClearBtn" class="touch-btn px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-600 bg-slate-800 text-rose-300">清除塗鴉</button>
       </div>
 
-      <!-- 筆色（畫筆用） -->
-      <div id="drawColorRow" class="max-w-xl mx-auto flex items-center justify-center gap-2 flex-wrap">
-        <span class="text-[10px] text-slate-400 shrink-0">顏色</span>
-        <button type="button" data-draw-color="#000000" class="draw-color-btn w-7 h-7 rounded-full border-2 border-white ring-2 ring-cyan-400" style="background:#000" title="黑"></button>
-        <button type="button" data-draw-color="#ef4444" class="draw-color-btn w-7 h-7 rounded-full border-2 border-slate-600" style="background:#ef4444" title="紅"></button>
-        <button type="button" data-draw-color="#3b82f6" class="draw-color-btn w-7 h-7 rounded-full border-2 border-slate-600" style="background:#3b82f6" title="藍"></button>
-        <button type="button" data-draw-color="#22c55e" class="draw-color-btn w-7 h-7 rounded-full border-2 border-slate-600" style="background:#22c55e" title="綠"></button>
-        <button type="button" data-draw-color="#80f0ff" class="draw-color-btn w-7 h-7 rounded-full border-2 border-slate-600" style="background:#80f0ff" title="青"></button>
-        <button type="button" data-draw-color="#f59e0b" class="draw-color-btn w-7 h-7 rounded-full border-2 border-slate-600" style="background:#f59e0b" title="橙"></button>
+      <!-- 筆色：色相滑桿 + 明度滑桿 + 取色器（可選任意色） -->
+      <div id="drawColorRow" class="max-w-xl mx-auto space-y-1.5">
+        <div class="flex items-center gap-2">
+          <span class="text-[10px] text-slate-400 shrink-0 w-8">顏色</span>
+          <span id="drawColorPreview" class="w-7 h-7 rounded-full border-2 border-white shadow shrink-0" style="background:#000000"></span>
+          <input id="drawColorPicker" type="color" value="#000000" class="w-9 h-8 rounded cursor-pointer bg-transparent border-0 p-0 shrink-0" title="開啟完整色盤" />
+          <span id="drawColorHex" class="text-[10px] font-mono text-slate-400 tabular-nums">#000000</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-[10px] text-slate-400 shrink-0 w-8">色相</span>
+          <input id="drawHueSlider" type="range" min="0" max="360" step="1" value="0" class="flex-1 h-2 rounded-lg cursor-pointer"
+            style="background:linear-gradient(to right,#ff0000,#ffff00,#00ff00,#00ffff,#0000ff,#ff00ff,#ff0000);appearance:none;-webkit-appearance:none;border-radius:999px;" />
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-[10px] text-slate-400 shrink-0 w-8">明度</span>
+          <input id="drawLightSlider" type="range" min="0" max="100" step="1" value="0" class="flex-1 h-1.5 rounded-lg bg-slate-700 cursor-pointer" />
+          <span id="drawLightVal" class="text-[11px] font-bold text-cyan-300 tabular-nums w-9 text-right">0%</span>
+        </div>
       </div>
 
       <!-- 粗細 -->
@@ -2790,14 +2799,37 @@
       if (drawColorRow) drawColorRow.style.pointerEvents = drawTool === 'pen' ? 'auto' : 'none';
     }
 
+    function hslToHex(h, s, l) {
+      s /= 100; l /= 100;
+      const c = (1 - Math.abs(2 * l - 1)) * s;
+      const x = c * (1 - Math.abs((h / 60) % 2 - 1));
+      const m = l - c / 2;
+      let r = 0, g = 0, b = 0;
+      if (h < 60) { r = c; g = x; }
+      else if (h < 120) { r = x; g = c; }
+      else if (h < 180) { g = c; b = x; }
+      else if (h < 240) { g = x; b = c; }
+      else if (h < 300) { r = x; b = c; }
+      else { r = c; b = x; }
+      const to = (n) => Math.round((n + m) * 255).toString(16).padStart(2, '0');
+      return `#${to(r)}${to(g)}${to(b)}`;
+    }
+
+    function updateDrawColorFromSliders() {
+      const h = Number(drawHueSlider && drawHueSlider.value) || 0;
+      const l = Number(drawLightSlider && drawLightSlider.value);
+      const light = Number.isFinite(l) ? l : 0;
+      // 明度 0 = 黑；中間用高彩度；100 = 白
+      const sat = light <= 0 || light >= 100 ? 0 : 100;
+      drawColor = hslToHex(h, sat, light);
+      if (drawColorPreview) drawColorPreview.style.background = drawColor;
+      if (drawColorHex) drawColorHex.textContent = drawColor;
+      if (drawColorPicker) drawColorPicker.value = drawColor;
+      if (drawLightVal) drawLightVal.textContent = `${light}%`;
+    }
+
     function syncDrawColorUI() {
-      document.querySelectorAll('.draw-color-btn').forEach((btn) => {
-        const on = btn.getAttribute('data-draw-color') === drawColor;
-        btn.classList.toggle('ring-2', on);
-        btn.classList.toggle('ring-cyan-400', on);
-        btn.classList.toggle('border-white', on);
-        btn.classList.toggle('border-slate-600', !on);
-      });
+      updateDrawColorFromSliders();
     }
 
     function pushDrawUndo() {
@@ -2925,14 +2957,30 @@
       });
     });
 
-    document.querySelectorAll('.draw-color-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        drawColor = btn.getAttribute('data-draw-color') || '#000000';
+    const drawHueSlider = document.getElementById('drawHueSlider');
+    const drawLightSlider = document.getElementById('drawLightSlider');
+    const drawLightVal = document.getElementById('drawLightVal');
+    const drawColorPicker = document.getElementById('drawColorPicker');
+    const drawColorPreview = document.getElementById('drawColorPreview');
+    const drawColorHex = document.getElementById('drawColorHex');
+
+    function onDrawColorSliderInput() {
+      drawTool = 'pen';
+      syncDrawToolUI();
+      updateDrawColorFromSliders();
+    }
+
+    if (drawHueSlider) drawHueSlider.addEventListener('input', onDrawColorSliderInput);
+    if (drawLightSlider) drawLightSlider.addEventListener('input', onDrawColorSliderInput);
+    if (drawColorPicker) {
+      drawColorPicker.addEventListener('input', () => {
+        drawColor = drawColorPicker.value || '#000000';
         drawTool = 'pen';
         syncDrawToolUI();
-        syncDrawColorUI();
+        if (drawColorPreview) drawColorPreview.style.background = drawColor;
+        if (drawColorHex) drawColorHex.textContent = drawColor;
       });
-    });
+    }
 
     if (drawBrushSize) {
       drawBrushSize.addEventListener('input', () => {
