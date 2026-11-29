@@ -23,6 +23,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap');
 
@@ -3602,25 +3603,54 @@
       updatePdfPageCount();
       const base = getJpgBaseName();
       const quality = selectedQuality || 0.85;
-      showStatus(`正在匯出 ${images.length} 張 JPG…`, 'info');
+      const total = images.length;
 
-      let ok = 0;
       try {
-        for (let i = 0; i < images.length; i++) {
-          showStatus(`正在匯出照片 ${i + 1} / ${images.length}…`, 'info');
+        // 只有 1 張：直接下載單一 JPG
+        if (total === 1) {
+          showStatus('正在匯出照片…', 'info');
+          const blob = await renderPageToJpegBlob(images[0], quality);
+          if (!blob || blob.size < 100) throw new Error('輸出空白');
+          downloadBlobAsFile(blob, `${base}.jpg`);
+          showStatus('已匯出 1 張照片。', 'success');
+          return;
+        }
+
+        // 多張：手機瀏覽器通常只允許一次下載 → 打包成一個 ZIP
+        if (typeof JSZip === 'undefined') {
+          showStatus('ZIP 元件未載入，改為逐張下載…', 'info');
+          let ok = 0;
+          for (let i = 0; i < total; i++) {
+            showStatus(`正在匯出照片 ${i + 1} / ${total}…`, 'info');
+            const blob = await renderPageToJpegBlob(images[i], quality);
+            if (!blob || blob.size < 100) continue;
+            downloadBlobAsFile(blob, `${base}_${i + 1}.jpg`);
+            ok++;
+            await new Promise((r) => setTimeout(r, 700));
+          }
+          showStatus(ok > 0 ? `已嘗試匯出 ${ok} 張（部分手機可能只保留最後一張）。` : '匯出失敗。', ok > 0 ? 'success' : 'error');
+          return;
+        }
+
+        showStatus(`正在打包 ${total} 張照片…`, 'info');
+        const zip = new JSZip();
+        for (let i = 0; i < total; i++) {
+          showStatus(`正在加入第 ${i + 1} / ${total} 張…`, 'info');
           const blob = await renderPageToJpegBlob(images[i], quality);
           if (!blob || blob.size < 100) {
             throw new Error(`第 ${i + 1} 頁輸出空白`);
           }
-          const name = images.length === 1 ? `${base}.jpg` : `${base}_${i + 1}.jpg`;
-          downloadBlobAsFile(blob, name);
-          ok++;
-          // 給手機瀏覽器時間處理多次下載
-          if (i < images.length - 1) {
-            await new Promise((r) => setTimeout(r, 500));
-          }
+          zip.file(`${base}_${i + 1}.jpg`, blob);
         }
-        showStatus(ok > 0 ? `已匯出 ${ok} 張照片到下載資料夾。` : '沒有成功匯出任何照片。', ok > 0 ? 'success' : 'error');
+
+        showStatus('正在產生 ZIP 檔…', 'info');
+        const zipBlob = await zip.generateAsync({
+          type: 'blob',
+          compression: 'DEFLATE',
+          compressionOptions: { level: 6 }
+        });
+        downloadBlobAsFile(zipBlob, `${base}.zip`);
+        showStatus(`已匯出 ${total} 張照片（ZIP 壓縮檔）。請解壓後即可看到全部照片。`, 'success');
       } catch (err) {
         console.error('匯出 JPG 失敗:', err);
         showStatus('匯出照片失敗，請再試一次。', 'error');
