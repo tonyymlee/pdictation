@@ -2986,7 +2986,7 @@
         commitAllTextBoxesToCanvas();
       }
 
-      const fontSize = Math.max(14, Math.round(drawBrush * 1.5));
+      let fontSize = Math.max(14, Math.round(drawBrush * 1.5));
       const wrap = document.createElement('div');
       wrap.className = 'draw-text-wrap';
       wrap.style.cssText = [
@@ -3024,11 +3024,12 @@
         '-webkit-user-select:text'
       ].join(';');
 
-      const handle = document.createElement('div');
-      handle.className = 'draw-text-handle';
-      handle.title = '拖曳移動';
-      handle.style.cssText = 'position:absolute;right:-11px;bottom:-11px;width:22px;height:22px;border-radius:999px;background:#3b82f6;border:2px solid #fff;cursor:grab;touch-action:none;';
-      handle.addEventListener('pointerdown', (e) => {
+      // 左上：拖曳移動
+      const moveHandle = document.createElement('div');
+      moveHandle.className = 'draw-text-move';
+      moveHandle.title = '拖曳移動';
+      moveHandle.style.cssText = 'position:absolute;left:-10px;top:-10px;width:20px;height:20px;border-radius:999px;background:#3b82f6;border:2px solid #fff;cursor:grab;touch-action:none;z-index:7;';
+      moveHandle.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         e.stopPropagation();
         const startX = e.clientX;
@@ -3047,8 +3048,45 @@
         window.addEventListener('pointerup', onUp);
       });
 
+      // 右下：拖曳縮放字級（像截圖的角落把手）
+      const resizeHandle = document.createElement('div');
+      resizeHandle.className = 'draw-text-handle';
+      resizeHandle.title = '拖曳調整大小';
+      resizeHandle.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5"><path d="M21 15v6h-6M21 21L14 14M3 9V3h6M3 3l7 7"/></svg>';
+      resizeHandle.style.cssText = 'position:absolute;right:-12px;bottom:-12px;width:24px;height:24px;border-radius:999px;background:#3b82f6;border:2px solid #fff;cursor:nwse-resize;touch-action:none;z-index:7;display:flex;align-items:center;justify-content:center;';
+      resizeHandle.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const startSize = parseFloat(box.style.fontSize) || fontSize;
+        const onMove = (ev) => {
+          // 向右下拖 = 放大；向左上 = 縮小
+          const delta = ((ev.clientX - startX) + (ev.clientY - startY)) / 2;
+          const next = Math.max(12, Math.min(120, Math.round(startSize + delta * 0.35)));
+          fontSize = next;
+          box.style.fontSize = `${next}px`;
+          if (drawBrushSize) {
+            // 粗細滑桿同步大約值
+            const approx = Math.round(next / 1.5);
+            if (approx >= 4 && approx <= 80) {
+              drawBrush = approx;
+              drawBrushSize.value = String(approx);
+              if (drawBrushSizeVal) drawBrushSizeVal.textContent = String(approx);
+            }
+          }
+        };
+        const onUp = () => {
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+      });
+
       wrap.appendChild(box);
-      wrap.appendChild(handle);
+      wrap.appendChild(moveHandle);
+      wrap.appendChild(resizeHandle);
       drawTextOverlay.appendChild(wrap);
       activeTextBox = box;
 
@@ -3065,8 +3103,8 @@
 
     function onDrawStart(e) {
       if (!drawCanvas || drawModal.classList.contains('hidden')) return;
-      // 點在文字框上則不處理畫布
-      if (e.target && e.target.closest && e.target.closest('.draw-text-box')) return;
+      // 點在文字框／把手上則不處理畫布
+      if (e.target && e.target.closest && e.target.closest('.draw-text-wrap')) return;
       e.preventDefault();
       const p = getDrawPos(e);
       if (drawTool === 'text') {
