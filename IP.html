@@ -3456,6 +3456,7 @@
       if (images.length === 0 || isConverting) return;
       isConverting = true;
       updatePdfPageCount();
+      showStatus('正在建立 PDF…', 'info');
 
       try {
         const { blob, filename } = await buildPdfBlob();
@@ -3470,22 +3471,26 @@
       }
     }
 
-    // =========================================================================
-    // 分享功能（WhatsApp / Google Drive / 系統原生分享）
-    // =========================================================================
+    // 建立 PDF 按鈕（手機底部 + 頂部 + 隱藏桌面按鈕）
+    if (convertBtn) convertBtn.addEventListener('click', handleConvertAndDownload);
+    if (headerConvertBtn) headerConvertBtn.addEventListener('click', handleConvertAndDownload);
+    if (mobileConvertBtn) mobileConvertBtn.addEventListener('click', handleConvertAndDownload);
+
     // =========================================================================
     // 狀態提示列
     // =========================================================================
     let statusTimer = null;
     function showStatus(text, type = 'info') {
+      if (!statusMessage) return;
       statusMessage.textContent = text;
       statusMessage.classList.remove('hidden');
+      const base = 'text-xs font-medium text-center py-2 px-3 rounded-xl fixed bottom-24 left-1/2 -translate-x-1/2 z-40 max-w-sm w-[90%] shadow-lg border ';
       if (type === 'error') {
-        statusMessage.className = 'text-xs font-medium text-center py-2 px-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800';
+        statusMessage.className = base + 'bg-rose-50 dark:bg-rose-950/90 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800';
       } else if (type === 'success') {
-        statusMessage.className = 'text-xs font-medium text-center py-2 px-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800';
+        statusMessage.className = base + 'bg-emerald-50 dark:bg-emerald-950/90 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800';
       } else {
-        statusMessage.className = 'text-xs font-medium text-center py-2 px-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800';
+        statusMessage.className = base + 'bg-indigo-50 dark:bg-indigo-950/90 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800';
       }
 
       if (statusTimer) clearTimeout(statusTimer);
