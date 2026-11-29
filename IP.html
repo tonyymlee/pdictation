@@ -285,9 +285,14 @@
 
             <!-- Row 3: 輸出檔案名稱（依學年日期自動帶入 P4~U4，並偵測中/英文） -->
             <div class="max-w-md mx-auto text-left pt-0.5">
-              <div class="flex items-center justify-between mb-1">
+              <div class="flex items-center justify-between mb-1 gap-2">
                 <label for="pdfFilename" class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">輸出檔案名稱</label>
-                <span id="ocrDetectBadge" class="hidden text-[10px] font-semibold text-emerald-600 dark:text-emerald-400"></span>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <span id="ocrDetectBadge" class="hidden text-[10px] font-semibold text-emerald-600 dark:text-emerald-400"></span>
+                  <button id="filenameLangCycleBtn" type="button" title="切換科目：中 / 英 / 數 / 人 / 科" class="touch-btn px-2.5 py-0.5 rounded-lg border border-indigo-400/70 bg-indigo-600 text-white text-[11px] font-bold tracking-wide shadow-sm">
+                    中
+                  </button>
+                </div>
               </div>
               <div class="relative flex items-center">
                 <input id="pdfFilename" type="text" value="P4X_" placeholder="P4X_" class="touch-btn w-full pl-3 pr-11 py-1.5 text-sm border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
@@ -320,7 +325,7 @@
               <div id="filenameMShortcuts" class="hidden mt-2 flex flex-wrap gap-1.5">
                 <button type="button" data-fn-code="M" data-fn-label="思訓" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">思訓</button>
                 <button type="button" data-fn-code="M" data-fn-label="小老工" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">小老工</button>
-                <button type="button" data-fn-code="M" data-fn-label="科工" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">科工</button>
+                <button type="button" data-fn-code="M" data-fn-label="課工" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">課工</button>
                 <button type="button" data-fn-code="M" data-fn-label="Exam" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">Exam</button>
               </div>
 
@@ -328,6 +333,12 @@
               <div id="filenameRenShortcuts" class="hidden mt-2 flex flex-wrap gap-1.5">
                 <button type="button" data-fn-code="人" data-fn-label="温工" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">温工</button>
                 <button type="button" data-fn-code="人" data-fn-label="Exam" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">Exam</button>
+              </div>
+
+              <!-- 手動輸入 / 切換 科 後顯示 -->
+              <div id="filenameKeShortcuts" class="hidden mt-2 flex flex-wrap gap-1.5">
+                <button type="button" data-fn-code="科" data-fn-label="科工" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">科工</button>
+                <button type="button" data-fn-code="科" data-fn-label="Exam" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">Exam</button>
               </div>
             </div>
           </div>
@@ -1472,13 +1483,25 @@
     const filenameEnShortcuts = document.getElementById('filenameEnShortcuts');
     const filenameMShortcuts = document.getElementById('filenameMShortcuts');
     const filenameRenShortcuts = document.getElementById('filenameRenShortcuts');
-    let detectedFilenameLang = null; // 'C' | 'E' | 'M' | '人' | null
+    const filenameKeShortcuts = document.getElementById('filenameKeShortcuts');
+    const filenameLangCycleBtn = document.getElementById('filenameLangCycleBtn');
+    let detectedFilenameLang = null; // 'C' | 'E' | 'M' | '人' | '科' | null
+
+    // 顯示標籤 ↔ 內部代碼
+    const filenameLangCycle = [
+      { code: 'C', label: '中' },
+      { code: 'E', label: '英' },
+      { code: 'M', label: '數' },
+      { code: '人', label: '人' },
+      { code: '科', label: '科' }
+    ];
 
     const filenameShortcutWraps = {
       C: filenameZhShortcuts,
       E: filenameEnShortcuts,
       M: filenameMShortcuts,
-      '人': filenameRenShortcuts
+      '人': filenameRenShortcuts,
+      '科': filenameKeShortcuts
     };
 
     function hideFilenameShortcuts() {
@@ -1487,11 +1510,18 @@
       });
     }
 
+    function syncLangCycleBtn(lang) {
+      if (!filenameLangCycleBtn) return;
+      const item = filenameLangCycle.find((x) => x.code === lang);
+      filenameLangCycleBtn.textContent = item ? item.label : '中';
+    }
+
     function showFilenameShortcuts(lang) {
       detectedFilenameLang = lang;
       hideFilenameShortcuts();
       const wrap = filenameShortcutWraps[lang];
       if (wrap) wrap.classList.remove('hidden');
+      syncLangCycleBtn(lang);
     }
 
     function applyFilenameShortcut(lang, label) {
@@ -1499,7 +1529,7 @@
         // e.g. P4EGB_
         pdfFilenameInput.value = `${gradePrefix}E${label}_`;
       } else {
-        // e.g. P4C中默 / P4M思訓 / P4人温工
+        // e.g. P4C中默 / P4M思訓 / P4人温工 / P4科科工
         pdfFilenameInput.value = `${gradePrefix}${lang}${label}`;
       }
       filenameManuallyEdited = true;
@@ -1516,7 +1546,32 @@
       }
     }
 
-    // 統一委派：四組快捷列
+    function setFilenameLang(lang, keepSuffix) {
+      // 切換科目：更新第 3 字元，必要時保留後面類型名稱
+      const val = (pdfFilenameInput.value || '').trim();
+      let suffix = '';
+      if (keepSuffix && val.length > 3) {
+        // 去掉舊的科目碼後的內容；英文結尾可能有 _
+        suffix = val.slice(3).replace(/_+$/, '');
+      }
+      if (lang === 'E') {
+        pdfFilenameInput.value = suffix ? `${gradePrefix}E${suffix}_` : `${gradePrefix}E_`;
+      } else {
+        pdfFilenameInput.value = suffix ? `${gradePrefix}${lang}${suffix}` : `${gradePrefix}${lang}_`;
+      }
+      filenameManuallyEdited = true;
+      showFilenameShortcuts(lang);
+      invalidatePdfCache();
+      // 重置快捷鈕高亮
+      const wrap = filenameShortcutWraps[lang];
+      if (wrap) {
+        wrap.querySelectorAll('.fn-shortcut-btn').forEach((btn) => {
+          btn.className = 'fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200';
+        });
+      }
+    }
+
+    // 統一委派：各組快捷列
     Object.entries(filenameShortcutWraps).forEach(([lang, wrap]) => {
       if (!wrap) return;
       wrap.addEventListener('click', (e) => {
@@ -1527,6 +1582,18 @@
         applyFilenameShortcut(lang, btn.getAttribute('data-fn-label'));
       });
     });
+
+    // 中 / 英 / 數 / 人 / 科 循環切換
+    if (filenameLangCycleBtn) {
+      filenameLangCycleBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const cur = detectedFilenameLang || 'C';
+        const idx = filenameLangCycle.findIndex((x) => x.code === cur);
+        const next = filenameLangCycle[(idx + 1) % filenameLangCycle.length];
+        setFilenameLang(next.code, false);
+      });
+    }
 
     async function detectFirstLineLanguage(dataUrl) {
       if (typeof Tesseract === 'undefined') return;
@@ -1605,9 +1672,10 @@
 
     function syncFilenameShortcutsFromInput() {
       const val = (pdfFilenameInput.value || '').trim();
-      // 第 3 個字元（索引 2）：P4C… / P4E… / P4M… / P4人…
+      // 第 3 個字元（索引 2）：P4C… / P4E… / P4M… / P4人… / P4科…
       if (val.length < 3) {
         hideFilenameShortcuts();
+        syncLangCycleBtn('C');
         return;
       }
       const ch = val.charAt(2);
@@ -1620,6 +1688,8 @@
         showFilenameShortcuts('M');
       } else if (ch === '人') {
         showFilenameShortcuts('人');
+      } else if (ch === '科') {
+        showFilenameShortcuts('科');
       } else {
         hideFilenameShortcuts();
       }
