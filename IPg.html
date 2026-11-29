@@ -557,6 +557,58 @@
     </div>
   </div>
 
+  <!-- 畫筆／橡皮擦編輯視窗 -->
+  <div id="drawModal" class="hidden fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-sm flex flex-col">
+    <div class="px-3 sm:px-4 py-2.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
+      <div class="min-w-0">
+        <h3 class="text-sm sm:text-base font-bold text-white truncate">畫筆 / 橡皮擦</h3>
+        <p class="text-[11px] text-slate-400 truncate">用手指塗抹；橡皮擦可塗白遮蓋不需要的部分</p>
+      </div>
+      <button id="closeDrawModalBtn" type="button" class="touch-btn w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center shrink-0" aria-label="關閉">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+
+    <div id="drawCanvasWrap" class="flex-1 min-h-0 flex items-center justify-center p-2 sm:p-4 overflow-hidden bg-slate-950">
+      <canvas id="drawCanvas" class="max-w-full max-h-full rounded-lg shadow-2xl touch-none" style="touch-action:none;cursor:crosshair;"></canvas>
+    </div>
+
+    <div class="px-3 sm:px-4 py-2.5 bg-slate-900 border-t border-slate-800 space-y-2.5 shrink-0" style="padding-bottom: max(0.75rem, env(safe-area-inset-bottom));">
+      <!-- 工具列 -->
+      <div class="max-w-xl mx-auto flex items-center gap-1.5 flex-wrap justify-center">
+        <button type="button" data-draw-tool="pen" id="drawToolPen" class="draw-tool-btn touch-btn px-3 py-1.5 rounded-xl text-xs font-bold border border-cyan-400 bg-cyan-400 text-slate-900">畫筆</button>
+        <button type="button" data-draw-tool="eraser" id="drawToolEraser" class="draw-tool-btn touch-btn px-3 py-1.5 rounded-xl text-xs font-bold border border-slate-600 bg-slate-800 text-slate-200">橡皮擦</button>
+        <button type="button" id="drawUndoBtn" class="touch-btn px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-600 bg-slate-800 text-slate-200">復原</button>
+        <button type="button" id="drawClearBtn" class="touch-btn px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-600 bg-slate-800 text-rose-300">清除塗鴉</button>
+      </div>
+
+      <!-- 筆色（畫筆用） -->
+      <div id="drawColorRow" class="max-w-xl mx-auto flex items-center justify-center gap-2 flex-wrap">
+        <span class="text-[10px] text-slate-400 shrink-0">顏色</span>
+        <button type="button" data-draw-color="#000000" class="draw-color-btn w-7 h-7 rounded-full border-2 border-white ring-2 ring-cyan-400" style="background:#000" title="黑"></button>
+        <button type="button" data-draw-color="#ef4444" class="draw-color-btn w-7 h-7 rounded-full border-2 border-slate-600" style="background:#ef4444" title="紅"></button>
+        <button type="button" data-draw-color="#3b82f6" class="draw-color-btn w-7 h-7 rounded-full border-2 border-slate-600" style="background:#3b82f6" title="藍"></button>
+        <button type="button" data-draw-color="#22c55e" class="draw-color-btn w-7 h-7 rounded-full border-2 border-slate-600" style="background:#22c55e" title="綠"></button>
+        <button type="button" data-draw-color="#80f0ff" class="draw-color-btn w-7 h-7 rounded-full border-2 border-slate-600" style="background:#80f0ff" title="青"></button>
+        <button type="button" data-draw-color="#f59e0b" class="draw-color-btn w-7 h-7 rounded-full border-2 border-slate-600" style="background:#f59e0b" title="橙"></button>
+      </div>
+
+      <!-- 粗細 -->
+      <div class="max-w-xl mx-auto flex items-center gap-2">
+        <span class="text-[10px] text-slate-400 shrink-0 w-8">粗細</span>
+        <input id="drawBrushSize" type="range" min="4" max="80" step="2" value="16" class="flex-1 h-1.5 rounded-lg bg-slate-700 cursor-pointer" />
+        <span id="drawBrushSizeVal" class="text-[11px] font-bold text-cyan-300 tabular-nums w-9 text-right">16</span>
+      </div>
+
+      <div class="max-w-xl mx-auto flex items-center gap-2">
+        <button id="drawCancelBtn" type="button" class="touch-btn px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700">取消</button>
+        <button id="drawApplyBtn" type="button" class="touch-btn flex-1 py-2.5 px-4 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-900 text-sm font-bold shadow-sm">套用到此頁</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 自訂相簿瀏覽選擇視窗（手機：相簿風格格線，非系統檔案總管） -->
   <div id="galleryModal" class="hidden fixed inset-0 z-50 bg-white dark:bg-slate-950 flex flex-col">
     <!-- 頂部導覽 -->
@@ -800,6 +852,19 @@
     const cropResetFullBtn = document.getElementById('cropResetFullBtn');
     const cropApplyBtn = document.getElementById('cropApplyBtn');
 
+    // 畫筆／橡皮擦 DOM
+    const drawModal = document.getElementById('drawModal');
+    const closeDrawModalBtn = document.getElementById('closeDrawModalBtn');
+    const drawCanvas = document.getElementById('drawCanvas');
+    const drawCanvasWrap = document.getElementById('drawCanvasWrap');
+    const drawBrushSize = document.getElementById('drawBrushSize');
+    const drawBrushSizeVal = document.getElementById('drawBrushSizeVal');
+    const drawUndoBtn = document.getElementById('drawUndoBtn');
+    const drawClearBtn = document.getElementById('drawClearBtn');
+    const drawCancelBtn = document.getElementById('drawCancelBtn');
+    const drawApplyBtn = document.getElementById('drawApplyBtn');
+    const drawColorRow = document.getElementById('drawColorRow');
+
     // 離開確認視窗 DOM
     const exitConfirmModal = document.getElementById('exitConfirmModal');
     const exitConfirmYesBtn = document.getElementById('exitConfirmYesBtn');
@@ -883,6 +948,7 @@
     function isAnyModalOpen() {
       return !liveCameraModal.classList.contains('hidden') ||
         !cropModal.classList.contains('hidden') ||
+        (drawModal && !drawModal.classList.contains('hidden')) ||
         (shareModal && !shareModal.classList.contains('hidden')) ||
         !galleryModal.classList.contains('hidden') ||
         exitConfirmOpen;
@@ -904,6 +970,12 @@
       dragMode = null;
     }
 
+    function hideDrawUIOnly() {
+      if (drawModal) drawModal.classList.add('hidden');
+      drawActiveId = null;
+      drawPainting = false;
+    }
+
     function hideShareUIOnly() {
       if (shareModal) shareModal.classList.add('hidden');
     }
@@ -916,6 +988,7 @@
     function closeModalByLayer(layer, fromPopstate) {
       if (layer === 'camera') hideLiveCameraUIOnly();
       else if (layer === 'crop') hideCropUIOnly();
+      else if (layer === 'draw') hideDrawUIOnly();
       else if (layer === 'share') hideShareUIOnly();
       else if (layer === 'gallery') hideGalleryUIOnly();
 
@@ -945,6 +1018,11 @@
       }
       if (!cropModal.classList.contains('hidden')) {
         hideCropUIOnly();
+        armBackTrap();
+        return;
+      }
+      if (drawModal && !drawModal.classList.contains('hidden')) {
+        hideDrawUIOnly();
         armBackTrap();
         return;
       }
@@ -2621,6 +2699,8 @@
         closeLiveCameraModal();
       } else if (!cropModal.classList.contains('hidden')) {
         closeCropModal(false);
+      } else if (drawModal && !drawModal.classList.contains('hidden')) {
+        closeDrawModal(false);
       } else if (!galleryModal.classList.contains('hidden')) {
         closeGalleryModal();
       }
@@ -2678,6 +2758,254 @@
       closeCropModal(false);
       showStatus('已更新矩形裁切與掃描效果。', 'success');
     });
+
+    // =========================================================================
+    // 畫筆／橡皮擦（塗白遮蓋、標記），套用後寫回該頁 dataUrl
+    // =========================================================================
+    let drawActiveId = null;
+    let drawBaseImg = null;
+    let drawTool = 'eraser'; // 預設橡皮擦（塗白）
+    let drawColor = '#000000';
+    let drawBrush = 16;
+    let drawPainting = false;
+    let drawLastX = 0;
+    let drawLastY = 0;
+    let drawUndoStack = [];
+    const DRAW_UNDO_MAX = 12;
+
+    function syncDrawToolUI() {
+      document.querySelectorAll('.draw-tool-btn').forEach((btn) => {
+        const on = btn.getAttribute('data-draw-tool') === drawTool;
+        if (btn.getAttribute('data-draw-tool') === 'pen') {
+          btn.className = on
+            ? 'draw-tool-btn touch-btn px-3 py-1.5 rounded-xl text-xs font-bold border border-cyan-400 bg-cyan-400 text-slate-900'
+            : 'draw-tool-btn touch-btn px-3 py-1.5 rounded-xl text-xs font-bold border border-slate-600 bg-slate-800 text-slate-200';
+        } else {
+          btn.className = on
+            ? 'draw-tool-btn touch-btn px-3 py-1.5 rounded-xl text-xs font-bold border border-cyan-400 bg-cyan-400 text-slate-900'
+            : 'draw-tool-btn touch-btn px-3 py-1.5 rounded-xl text-xs font-bold border border-slate-600 bg-slate-800 text-slate-200';
+        }
+      });
+      if (drawColorRow) drawColorRow.style.opacity = drawTool === 'pen' ? '1' : '0.35';
+      if (drawColorRow) drawColorRow.style.pointerEvents = drawTool === 'pen' ? 'auto' : 'none';
+    }
+
+    function syncDrawColorUI() {
+      document.querySelectorAll('.draw-color-btn').forEach((btn) => {
+        const on = btn.getAttribute('data-draw-color') === drawColor;
+        btn.classList.toggle('ring-2', on);
+        btn.classList.toggle('ring-cyan-400', on);
+        btn.classList.toggle('border-white', on);
+        btn.classList.toggle('border-slate-600', !on);
+      });
+    }
+
+    function pushDrawUndo() {
+      if (!drawCanvas) return;
+      try {
+        drawUndoStack.push(drawCanvas.toDataURL('image/jpeg', 0.92));
+        if (drawUndoStack.length > DRAW_UNDO_MAX) drawUndoStack.shift();
+      } catch (_) {}
+    }
+
+    function fitDrawCanvas() {
+      if (!drawBaseImg || !drawCanvas || !drawCanvasWrap) return;
+      const wrap = drawCanvasWrap.getBoundingClientRect();
+      const availW = Math.max(180, wrap.width - 12);
+      const availH = Math.max(180, wrap.height - 12);
+      const ratio = drawBaseImg.naturalWidth / drawBaseImg.naturalHeight;
+      let w = availW;
+      let h = w / ratio;
+      if (h > availH) {
+        h = availH;
+        w = h * ratio;
+      }
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      drawCanvas.style.width = `${Math.round(w)}px`;
+      drawCanvas.style.height = `${Math.round(h)}px`;
+      drawCanvas.width = Math.round(w * dpr);
+      drawCanvas.height = Math.round(h * dpr);
+      const ctx = drawCanvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(drawBaseImg, 0, 0, w, h);
+    }
+
+    async function openDrawModal(itemId) {
+      const item = images.find((i) => i.id === itemId);
+      if (!item || !drawModal) return;
+      drawActiveId = itemId;
+      drawTool = 'eraser';
+      drawBrush = Number(drawBrushSize && drawBrushSize.value) || 16;
+      drawUndoStack = [];
+      syncDrawToolUI();
+      syncDrawColorUI();
+      if (drawBrushSizeVal) drawBrushSizeVal.textContent = String(drawBrush);
+
+      drawBaseImg = await loadImageElement(item.dataUrl);
+      drawModal.classList.remove('hidden');
+      pushHistoryLayer('draw');
+      requestAnimationFrame(() => {
+        fitDrawCanvas();
+        pushDrawUndo();
+      });
+    }
+
+    function closeDrawModal(fromPopstate = false) {
+      closeModalByLayer('draw', fromPopstate);
+    }
+
+    function getDrawPos(e) {
+      const rect = drawCanvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      return {
+        x: clientX - rect.left,
+        y: clientY - rect.top
+      };
+    }
+
+    function drawStroke(x0, y0, x1, y1) {
+      const ctx = drawCanvas.getContext('2d');
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = drawBrush;
+      if (drawTool === 'eraser') {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.strokeStyle = '#ffffff';
+      } else {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.strokeStyle = drawColor;
+      }
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+    }
+
+    function onDrawStart(e) {
+      if (!drawCanvas || drawModal.classList.contains('hidden')) return;
+      e.preventDefault();
+      pushDrawUndo();
+      drawPainting = true;
+      const p = getDrawPos(e);
+      drawLastX = p.x;
+      drawLastY = p.y;
+      drawStroke(p.x, p.y, p.x + 0.01, p.y + 0.01);
+    }
+
+    function onDrawMove(e) {
+      if (!drawPainting) return;
+      e.preventDefault();
+      const p = getDrawPos(e);
+      drawStroke(drawLastX, drawLastY, p.x, p.y);
+      drawLastX = p.x;
+      drawLastY = p.y;
+    }
+
+    function onDrawEnd(e) {
+      if (!drawPainting) return;
+      e.preventDefault();
+      drawPainting = false;
+    }
+
+    if (drawCanvas) {
+      drawCanvas.addEventListener('pointerdown', onDrawStart);
+      drawCanvas.addEventListener('pointermove', onDrawMove);
+      drawCanvas.addEventListener('pointerup', onDrawEnd);
+      drawCanvas.addEventListener('pointercancel', onDrawEnd);
+      drawCanvas.addEventListener('pointerleave', onDrawEnd);
+    }
+
+    document.querySelectorAll('.draw-tool-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        drawTool = btn.getAttribute('data-draw-tool') || 'pen';
+        syncDrawToolUI();
+      });
+    });
+
+    document.querySelectorAll('.draw-color-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        drawColor = btn.getAttribute('data-draw-color') || '#000000';
+        drawTool = 'pen';
+        syncDrawToolUI();
+        syncDrawColorUI();
+      });
+    });
+
+    if (drawBrushSize) {
+      drawBrushSize.addEventListener('input', () => {
+        drawBrush = Number(drawBrushSize.value) || 16;
+        if (drawBrushSizeVal) drawBrushSizeVal.textContent = String(drawBrush);
+      });
+    }
+
+    if (drawUndoBtn) {
+      drawUndoBtn.addEventListener('click', () => {
+        if (drawUndoStack.length < 2) return;
+        drawUndoStack.pop();
+        const prev = drawUndoStack[drawUndoStack.length - 1];
+        const img = new Image();
+        img.onload = () => {
+          const rect = drawCanvas.getBoundingClientRect();
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const ctx = drawCanvas.getContext('2d');
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.drawImage(img, 0, 0, rect.width, rect.height);
+        };
+        img.src = prev;
+      });
+    }
+
+    if (drawClearBtn) {
+      drawClearBtn.addEventListener('click', () => {
+        if (!drawBaseImg) return;
+        pushDrawUndo();
+        fitDrawCanvas();
+      });
+    }
+
+    if (closeDrawModalBtn) closeDrawModalBtn.addEventListener('click', () => closeDrawModal(false));
+    if (drawCancelBtn) drawCancelBtn.addEventListener('click', () => closeDrawModal(false));
+
+    if (drawApplyBtn) {
+      drawApplyBtn.addEventListener('click', () => {
+        if (!drawActiveId || !drawCanvas) return;
+        const idx = images.findIndex((i) => i.id === drawActiveId);
+        if (idx === -1) return;
+        try {
+          // 以顯示解析度輸出；足夠預覽與一般掃描用途
+          const dataUrl = drawCanvas.toDataURL('image/jpeg', 0.92);
+          const w = drawCanvas.getBoundingClientRect().width;
+          const h = drawCanvas.getBoundingClientRect().height;
+          images[idx].dataUrl = dataUrl;
+          images[idx].width = Math.round(w);
+          images[idx].height = Math.round(h);
+          // 同步 original，避免之後重跑濾鏡覆蓋手繪
+          images[idx].originalDataUrl = dataUrl;
+          images[idx].cropRect = null;
+          images[idx].isCropped = false;
+          invalidatePdfCache();
+          renderGrid();
+          closeDrawModal(false);
+          showStatus('已套用畫筆／橡皮擦到此頁。', 'success');
+        } catch (err) {
+          console.error(err);
+          showStatus('套用失敗，請再試一次。', 'error');
+        }
+      });
+    }
+
+    window.addEventListener('resize', () => {
+      if (drawModal && !drawModal.classList.contains('hidden') && drawBaseImg) {
+        // 視窗改變時重繪基底（不保留未套用筆跡，避免錯位）
+        fitDrawCanvas();
+      }
+    });
+
 
     pageSizeSelect.addEventListener('change', () => {
       syncCycleButtonsUI();
@@ -3241,6 +3569,19 @@
             <div class="flex items-center gap-1 shrink-0">
               <button
                 type="button"
+                data-action="draw"
+                data-id="${item.id}"
+                class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-cyan-50 dark:bg-slate-800 dark:hover:bg-cyan-950/50 text-slate-600 hover:text-cyan-500 dark:text-slate-300 dark:hover:text-cyan-300 flex items-center justify-center transition-colors"
+                title="畫筆 / 橡皮擦"
+                aria-label="畫筆與橡皮擦"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                </svg>
+              </button>
+
+              <button
+                type="button"
                 data-action="crop"
                 data-id="${item.id}"
                 class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-emerald-50 dark:bg-slate-800 dark:hover:bg-emerald-950/70 text-slate-600 hover:text-emerald-600 dark:text-slate-300 dark:hover:text-emerald-400 flex items-center justify-center transition-colors"
@@ -3319,6 +3660,8 @@
         } catch (err) {
           console.error('調整單頁亮度失敗:', err);
         }
+      } else if (action === 'draw') {
+        openDrawModal(id);
       } else if (action === 'crop') {
         openCropModal(id);
       } else if (action === 'rotate') {
