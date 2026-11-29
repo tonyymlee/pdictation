@@ -519,8 +519,8 @@
     <div class="px-4 py-3 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
       <div class="min-w-0">
         <h3 class="text-sm sm:text-base font-bold text-white">調整矩形裁切框與掃描模式</h3>
-        <p id="cropPhotoInfo" class="text-[11px] text-cyan-300/90 truncate mt-0.5"></p>
-        <p class="text-[11px] text-slate-400">拖曳四個角點調整大小，或拖曳框內移動位置</p>
+        <p id="cropPageInfo" class="text-[11px] text-cyan-300/90 truncate mt-0.5"></p>
+        <p id="cropFileInfo" class="text-[11px] text-slate-400 truncate"></p>
       </div>
       <button id="closeCropModalBtn" type="button" class="touch-btn w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center" aria-label="關閉">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -563,8 +563,8 @@
     <div class="px-3 sm:px-4 py-2.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
       <div class="min-w-0">
         <h3 class="text-sm sm:text-base font-bold text-white truncate">畫筆 / 橡皮擦</h3>
-        <p id="drawPhotoInfo" class="text-[11px] text-cyan-300/90 truncate mt-0.5"></p>
-        <p class="text-[11px] text-slate-400 truncate">用手指塗抹；橡皮擦可塗白遮蓋不需要的部分</p>
+        <p id="drawPageInfo" class="text-[11px] text-cyan-300/90 truncate mt-0.5"></p>
+        <p id="drawFileInfo" class="text-[11px] text-slate-400 truncate"></p>
       </div>
       <button id="closeDrawModalBtn" type="button" class="touch-btn w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center shrink-0" aria-label="關閉">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -2586,23 +2586,29 @@
       });
     }
 
-    function formatPhotoEditInfo(itemId) {
+    function setPhotoEditInfo(pageElId, fileElId, itemId) {
       const idx = images.findIndex((i) => i.id === itemId);
-      if (idx === -1) return '';
+      const pageEl = document.getElementById(pageElId);
+      const fileEl = document.getElementById(fileElId);
+      if (idx === -1) {
+        if (pageEl) pageEl.textContent = '';
+        if (fileEl) fileEl.textContent = '';
+        return;
+      }
       const item = images[idx];
-      const page = idx + 1;
-      const total = images.length;
-      const name = (item.name || '未命名').trim();
-      const size = (item.width && item.height) ? ` · ${item.width}×${item.height}` : '';
-      return `第 ${page} / ${total} 頁 · ${name}${size}`;
+      if (pageEl) pageEl.textContent = `第 ${idx + 1} / ${images.length} 頁`;
+      if (fileEl) {
+        const name = (item.name || '未命名').trim();
+        const size = (item.width && item.height) ? ` · ${item.width}×${item.height}` : '';
+        fileEl.textContent = `${name}${size}`;
+      }
     }
 
     async function openCropModal(itemId) {
       const item = images.find((i) => i.id === itemId);
       if (!item) return;
 
-      const cropPhotoInfo = document.getElementById('cropPhotoInfo');
-      if (cropPhotoInfo) cropPhotoInfo.textContent = formatPhotoEditInfo(itemId);
+      setPhotoEditInfo('cropPageInfo', 'cropFileInfo', itemId);
 
       activeCropId = itemId;
       activeCropFilter = item.scanFilter || globalScanFilter;
@@ -2901,8 +2907,7 @@
     async function openDrawModal(itemId) {
       const item = images.find((i) => i.id === itemId);
       if (!item || !drawModal) return;
-      const drawPhotoInfo = document.getElementById('drawPhotoInfo');
-      if (drawPhotoInfo) drawPhotoInfo.textContent = formatPhotoEditInfo(itemId);
+      setPhotoEditInfo('drawPageInfo', 'drawFileInfo', itemId);
       drawActiveId = itemId;
       drawTool = 'eraser';
       drawBrush = Number(drawBrushSize && drawBrushSize.value) || 16;
