@@ -572,7 +572,10 @@
     </div>
 
     <div id="drawCanvasWrap" class="flex-1 min-h-0 flex items-center justify-center p-2 sm:p-4 overflow-hidden bg-slate-950">
-      <canvas id="drawCanvas" class="max-w-full max-h-full rounded-lg shadow-2xl touch-none" style="touch-action:none;cursor:crosshair;"></canvas>
+      <div id="drawStage" class="relative inline-block max-w-full max-h-full">
+        <canvas id="drawCanvas" class="block max-w-full max-h-full rounded-lg shadow-2xl touch-none" style="touch-action:none;cursor:crosshair;"></canvas>
+        <div id="drawTextOverlay" class="absolute inset-0 overflow-hidden pointer-events-none"></div>
+      </div>
     </div>
 
     <div class="px-3 sm:px-4 py-2.5 bg-slate-900 border-t border-slate-800 space-y-2.5 shrink-0" style="padding-bottom: max(0.75rem, env(safe-area-inset-bottom));">
@@ -585,10 +588,10 @@
         <button type="button" id="drawClearBtn" class="touch-btn px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-600 bg-slate-800 text-rose-300">清除塗鴉</button>
       </div>
 
-      <!-- 文字批註輸入（選文字工具時顯示） -->
-      <div id="drawTextRow" class="hidden max-w-xl mx-auto flex items-center gap-2">
-        <span class="text-[10px] text-slate-400 shrink-0">文字</span>
-        <input id="drawTextInput" type="text" maxlength="80" placeholder="輸入批註後點擊照片位置…" class="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-600 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-cyan-400" />
+      <!-- 文字批註提示 -->
+      <div id="drawTextRow" class="hidden max-w-xl mx-auto text-center">
+        <p class="text-[11px] text-cyan-300/90">點擊照片新增文字框 → 直接在框內打字 → 可拖曳移動</p>
+        <button type="button" id="drawTextCommitBtn" class="touch-btn mt-1.5 px-3 py-1 rounded-lg text-xs font-bold bg-slate-800 border border-cyan-500/50 text-cyan-300">完成目前文字框</button>
       </div>
 
       <!-- 筆色：色相滑桿 + 明度滑桿 + 取色器（可選任意色） -->
@@ -987,6 +990,8 @@
     }
 
     function hideDrawUIOnly() {
+      try { commitAllTextBoxesToCanvas(); } catch (_) {}
+      clearDrawTextOverlays();
       if (drawModal) drawModal.classList.add('hidden');
       drawActiveId = null;
       drawPainting = false;
@@ -2838,6 +2843,7 @@
       if (drawColorHex) drawColorHex.textContent = drawColor;
       if (drawColorPicker) drawColorPicker.value = drawColor;
       if (drawLightVal) drawLightVal.textContent = `${light}%`;
+      if (activeTextBox) activeTextBox.style.color = drawColor;
     }
 
     function syncDrawColorUI() {
@@ -2883,6 +2889,7 @@
       drawTool = 'eraser';
       drawBrush = Number(drawBrushSize && drawBrushSize.value) || 16;
       drawUndoStack = [];
+      clearDrawTextOverlays();
       syncDrawToolUI();
       syncDrawColorUI();
       if (drawBrushSizeVal) drawBrushSizeVal.textContent = String(drawBrush);
@@ -2928,39 +2935,148 @@
       ctx.stroke();
     }
 
-    function placeDrawText(x, y) {
-      const input = document.getElementById('drawTextInput');
-      const content = (input && input.value ? input.value : '').trim();
-      if (!content) {
-        showStatus('請先輸入批註文字，再點擊照片位置。', 'info');
-        if (input) input.focus();
-        return;
-      }
+    const drawTextOverlay = document.getElementById('drawTextOverlay');
+    const drawStage = document.getElementById('drawStage');
+    let activeTextBox = null;
+
+    function clearDrawTextOverlays() {
+      if (drawTextOverlay) drawTextOverlay.innerHTML = '';
+      activeTextBox = null;
+    }
+
+    function commitAllTextBoxesToCanvas() {
+      if (!drawCanvas || !drawTextOverlay) return;
+      const boxes = Array.from(drawTextOverlay.querySelectorAll('.draw-text-box'));
+      if (boxes.length === 0) return;
       pushDrawUndo();
+      const canvasRect = drawCanvas.getBoundingClientRect();
       const ctx = drawCanvas.getContext('2d');
-      const fontSize = Math.max(12, Math.round(drawBrush * 1.4));
-      ctx.save();
-      ctx.globalCompositeOperation = 'source-over';
-      ctx.font = `bold ${fontSize}px "Noto Sans TC", "Inter", sans-serif`;
-      ctx.textBaseline = 'top';
-      ctx.lineJoin = 'round';
-      // 白邊提升可讀性
-      ctx.lineWidth = Math.max(2, fontSize * 0.12);
-      ctx.strokeStyle = 'rgba(255,255,255,0.92)';
-      ctx.strokeText(content, x, y);
-      ctx.fillStyle = drawColor || '#000000';
-      ctx.fillText(content, x, y);
-      ctx.restore();
+      boxes.forEach((box) => {
+        const content = (box.innerText || '').replace(/\u00a0/g, ' ').trim();
+        if (!content) return;
+        const br = box.getBoundingClientRect();
+        const x = br.left - canvasRect.left + 8; // padding
+        const y = br.top - canvasRect.top + 6;
+        const fontSize = parseFloat(box.style.fontSize) || Math.max(12, Math.round(drawBrush * 1.4));
+        const color = box.style.color || drawColor || '#000000';
+        ctx.save();
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.font = `bold ${fontSize}px "Noto Sans TC", "Inter", sans-serif`;
+        ctx.textBaseline = 'top';
+        ctx.lineJoin = 'round';
+        const lines = content.split('\n');
+        const lineH = fontSize * 1.25;
+        lines.forEach((line, i) => {
+          const ly = y + i * lineH;
+          ctx.lineWidth = Math.max(2, fontSize * 0.12);
+          ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+          ctx.strokeText(line, x, ly);
+          ctx.fillStyle = color;
+          ctx.fillText(line, x, ly);
+        });
+        ctx.restore();
+      });
+      clearDrawTextOverlays();
+    }
+
+    function createTextBoxAt(x, y) {
+      if (!drawTextOverlay) return;
+      // 先提交上一個未完成的文字框
+      if (drawTextOverlay.querySelector('.draw-text-wrap')) {
+        commitAllTextBoxesToCanvas();
+      }
+
+      const fontSize = Math.max(14, Math.round(drawBrush * 1.5));
+      const wrap = document.createElement('div');
+      wrap.className = 'draw-text-wrap';
+      wrap.style.cssText = [
+        'position:absolute',
+        `left:${Math.max(0, x)}px`,
+        `top:${Math.max(0, y)}px`,
+        'pointer-events:auto',
+        'z-index:5'
+      ].join(';');
+
+      const box = document.createElement('div');
+      box.className = 'draw-text-box';
+      box.contentEditable = 'true';
+      box.spellcheck = false;
+      box.setAttribute('data-placeholder', '輸入文字');
+      box.style.cssText = [
+        `font-size:${fontSize}px`,
+        'font-weight:700',
+        'font-family:"Noto Sans TC",Inter,sans-serif',
+        `color:${drawColor || '#000000'}`,
+        'line-height:1.25',
+        'min-width:3em',
+        'min-height:1.2em',
+        'max-width:70vw',
+        'padding:6px 8px',
+        'margin:0',
+        'border:2px solid #3b82f6',
+        'border-radius:4px',
+        'background:rgba(255,255,255,0.2)',
+        'outline:none',
+        'white-space:pre-wrap',
+        'word-break:break-word',
+        'cursor:text',
+        'user-select:text',
+        '-webkit-user-select:text'
+      ].join(';');
+
+      const handle = document.createElement('div');
+      handle.className = 'draw-text-handle';
+      handle.title = '拖曳移動';
+      handle.style.cssText = 'position:absolute;right:-11px;bottom:-11px;width:22px;height:22px;border-radius:999px;background:#3b82f6;border:2px solid #fff;cursor:grab;touch-action:none;';
+      handle.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const origL = parseFloat(wrap.style.left) || 0;
+        const origT = parseFloat(wrap.style.top) || 0;
+        const onMove = (ev) => {
+          wrap.style.left = `${Math.max(0, origL + (ev.clientX - startX))}px`;
+          wrap.style.top = `${Math.max(0, origT + (ev.clientY - startY))}px`;
+        };
+        const onUp = () => {
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+      });
+
+      wrap.appendChild(box);
+      wrap.appendChild(handle);
+      drawTextOverlay.appendChild(wrap);
+      activeTextBox = box;
+
+      setTimeout(() => {
+        box.focus();
+        const sel = window.getSelection();
+        const range = document.createRange();
+        range.selectNodeContents(box);
+        range.collapse(false);
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }, 40);
     }
 
     function onDrawStart(e) {
       if (!drawCanvas || drawModal.classList.contains('hidden')) return;
+      // 點在文字框上則不處理畫布
+      if (e.target && e.target.closest && e.target.closest('.draw-text-box')) return;
       e.preventDefault();
       const p = getDrawPos(e);
       if (drawTool === 'text') {
-        placeDrawText(p.x, p.y);
+        createTextBoxAt(p.x, p.y);
         drawPainting = false;
         return;
+      }
+      // 切換其他工具前先把文字燒進畫布
+      if (drawTextOverlay && drawTextOverlay.querySelector('.draw-text-box')) {
+        commitAllTextBoxesToCanvas();
       }
       pushDrawUndo();
       drawPainting = true;
@@ -3028,6 +3144,18 @@
       drawBrushSize.addEventListener('input', () => {
         drawBrush = Number(drawBrushSize.value) || 16;
         if (drawBrushSizeVal) drawBrushSizeVal.textContent = String(drawBrush);
+        if (activeTextBox) {
+          activeTextBox.style.fontSize = `${Math.max(14, Math.round(drawBrush * 1.5))}px`;
+        }
+      });
+    }
+
+    // 完成目前文字框 → 燒進畫布
+    const drawTextCommitBtn = document.getElementById('drawTextCommitBtn');
+    if (drawTextCommitBtn) {
+      drawTextCommitBtn.addEventListener('click', () => {
+        commitAllTextBoxesToCanvas();
+        showStatus('文字已寫入照片。', 'success');
       });
     }
 
@@ -3053,6 +3181,7 @@
     if (drawClearBtn) {
       drawClearBtn.addEventListener('click', () => {
         if (!drawBaseImg) return;
+        clearDrawTextOverlays();
         pushDrawUndo();
         fitDrawCanvas();
       });
@@ -3067,6 +3196,7 @@
         const idx = images.findIndex((i) => i.id === drawActiveId);
         if (idx === -1) return;
         try {
+          commitAllTextBoxesToCanvas();
           // 以顯示解析度輸出；足夠預覽與一般掃描用途
           const dataUrl = drawCanvas.toDataURL('image/jpeg', 0.92);
           const w = drawCanvas.getBoundingClientRect().width;
