@@ -533,24 +533,16 @@
       <canvas id="cropCanvas" class="max-w-full max-h-full rounded-lg shadow-2xl cursor-crosshair"></canvas>
     </div>
 
-    <!-- 底部控制列 -->
-    <div class="px-4 py-3 bg-slate-900 border-t border-slate-800 space-y-3 shrink-0" style="padding-bottom: max(0.875rem, env(safe-area-inset-bottom));">
-      <!-- 單頁濾鏡微調 -->
-      <div class="max-w-xl mx-auto flex items-center justify-center gap-2">
-        <button type="button" data-filter="bw" class="crop-filter-btn flex-1 py-2 px-3 rounded-xl text-xs font-semibold border border-indigo-500 bg-indigo-600 text-white transition-all">黑白</button>
-        <button type="button" data-filter="none" class="crop-filter-btn flex-1 py-2 px-3 rounded-xl text-xs font-semibold border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700 transition-all">原圖</button>
-        <button type="button" data-filter="enhance" class="crop-filter-btn flex-1 py-2 px-3 rounded-xl text-xs font-semibold border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700 transition-all">增亮</button>
-      </div>
-
-      <!-- 操作按鈕 -->
+    <!-- 底部控制列：2 個切換鈕 + 套用 -->
+    <div class="px-4 py-3 bg-slate-900 border-t border-slate-800 shrink-0" style="padding-bottom: max(0.875rem, env(safe-area-inset-bottom));">
       <div class="max-w-xl mx-auto flex items-center gap-2">
-        <button id="cropAutoDetectBtn" type="button" class="touch-btn px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-slate-700 text-xs font-semibold shrink-0">
+        <button id="cropFilterCycleBtn" type="button" title="切換：黑白 ↔ 原圖 ↔ 增亮" class="touch-btn flex-1 py-2.5 px-3 rounded-xl text-xs font-bold border border-cyan-400/60 bg-slate-800 text-cyan-300 transition-all">
+          黑白
+        </button>
+        <button id="cropFrameCycleBtn" type="button" title="切換：自動偵測 ↔ 還原全圖" class="touch-btn flex-1 py-2.5 px-3 rounded-xl text-xs font-bold border border-slate-600 bg-slate-800 text-slate-200 transition-all">
           自動偵測
         </button>
-        <button id="cropResetFullBtn" type="button" class="touch-btn px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold shrink-0">
-          還原全圖
-        </button>
-        <button id="cropApplyBtn" type="button" class="touch-btn flex-1 py-2 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold shadow-sm">
+        <button id="cropApplyBtn" type="button" class="touch-btn flex-[1.2] py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold shadow-sm">
           套用裁切
         </button>
       </div>
@@ -867,8 +859,8 @@
     const closeCropModalBtn = document.getElementById('closeCropModalBtn');
     const cropCanvas = document.getElementById('cropCanvas');
     const cropCanvasWrap = document.getElementById('cropCanvasWrap');
-    const cropAutoDetectBtn = document.getElementById('cropAutoDetectBtn');
-    const cropResetFullBtn = document.getElementById('cropResetFullBtn');
+    const cropFilterCycleBtn = document.getElementById('cropFilterCycleBtn');
+    const cropFrameCycleBtn = document.getElementById('cropFrameCycleBtn');
     const cropApplyBtn = document.getElementById('cropApplyBtn');
 
     // 畫筆／橡皮擦 DOM
@@ -2482,21 +2474,48 @@
     let dragStartPos = null;
     let dragStartRect = null;
 
+    const cropFilterOrder = ['bw', 'none', 'enhance'];
+    const cropFilterLabels = { bw: '黑白', none: '原圖', enhance: '增亮' };
+    let cropFrameAction = 'auto'; // 'auto' | 'full'
+
     function syncCropFilterButtons() {
-      document.querySelectorAll('.crop-filter-btn').forEach((btn) => {
-        const isActive = btn.dataset.filter === activeCropFilter;
-        btn.className = isActive
-          ? 'crop-filter-btn flex-1 py-2 px-3 rounded-xl text-xs font-semibold border border-indigo-500 bg-indigo-600 text-white transition-all'
-          : 'crop-filter-btn flex-1 py-2 px-3 rounded-xl text-xs font-semibold border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700 transition-all';
+      if (cropFilterCycleBtn) {
+        cropFilterCycleBtn.textContent = cropFilterLabels[activeCropFilter] || '黑白';
+      }
+      if (cropFrameCycleBtn) {
+        cropFrameCycleBtn.textContent = cropFrameAction === 'auto' ? '自動偵測' : '還原全圖';
+      }
+    }
+
+    if (cropFilterCycleBtn) {
+      cropFilterCycleBtn.addEventListener('click', () => {
+        const i = cropFilterOrder.indexOf(activeCropFilter);
+        activeCropFilter = cropFilterOrder[(i + 1) % cropFilterOrder.length];
+        syncCropFilterButtons();
+        drawCropEditor(); // 即時預覽濾鏡
       });
     }
 
-    document.querySelectorAll('.crop-filter-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        activeCropFilter = btn.dataset.filter;
+    if (cropFrameCycleBtn) {
+      cropFrameCycleBtn.addEventListener('click', () => {
+        if (!activeCropImg) return;
+        if (cropFrameAction === 'auto') {
+          const detected = detectDocumentRect(activeCropImg);
+          if (detected) {
+            activeCropRect = detected;
+          } else {
+            activeCropRect = { left: 0, top: 0, right: 1, bottom: 1 };
+            showStatus('此圖片已是滿版或無明顯邊框，已保留全圖。', 'info');
+          }
+          cropFrameAction = 'full';
+        } else {
+          activeCropRect = { left: 0, top: 0, right: 1, bottom: 1 };
+          cropFrameAction = 'auto';
+        }
         syncCropFilterButtons();
+        drawCropEditor();
       });
-    });
+    }
 
     function drawCropEditor() {
       if (!activeCropImg || !activeCropRect) return;
@@ -2521,7 +2540,16 @@
       const ctx = cropCanvas.getContext('2d');
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
+      // 即時濾鏡預覽
+      if (activeCropFilter === 'bw') {
+        ctx.filter = 'grayscale(1) contrast(1.12) brightness(1.02)';
+      } else if (activeCropFilter === 'enhance') {
+        ctx.filter = 'brightness(1.18) contrast(1.12) saturate(1.05)';
+      } else {
+        ctx.filter = 'none';
+      }
       ctx.drawImage(activeCropImg, 0, 0, drawW, drawH);
+      ctx.filter = 'none';
 
       const x0 = activeCropRect.left * drawW;
       const y0 = activeCropRect.top * drawH;
@@ -2610,6 +2638,7 @@
 
       activeCropId = itemId;
       activeCropFilter = item.scanFilter || globalScanFilter;
+      cropFrameAction = 'auto';
       syncCropFilterButtons();
 
       cropModal.classList.remove('hidden');
@@ -2747,25 +2776,7 @@
       }
     });
 
-    cropAutoDetectBtn.addEventListener('click', () => {
-      if (!activeCropImg) return;
-      const detected = detectDocumentRect(activeCropImg);
-      if (detected) {
-        activeCropRect = detected;
-        drawCropEditor();
-      } else {
-        activeCropRect = { left: 0, top: 0, right: 1, bottom: 1 };
-        drawCropEditor();
-        showStatus('此圖片已是滿版文件或無明顯背景邊框，已保留全圖。', 'info');
-      }
-    });
-
-    cropResetFullBtn.addEventListener('click', () => {
-      activeCropRect = { left: 0, top: 0, right: 1, bottom: 1 };
-      drawCropEditor();
-    });
-
-    cropApplyBtn.addEventListener('click', () => {
+    if (cropApplyBtn) cropApplyBtn.addEventListener('click', () => {
       if (!activeCropId || !activeCropImg || !activeCropRect) return;
       const idx = images.findIndex((i) => i.id === activeCropId);
       if (idx === -1) return;
