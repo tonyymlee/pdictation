@@ -580,8 +580,15 @@
       <div class="max-w-xl mx-auto flex items-center gap-1.5 flex-wrap justify-center">
         <button type="button" data-draw-tool="pen" id="drawToolPen" class="draw-tool-btn touch-btn px-3 py-1.5 rounded-xl text-xs font-bold border border-cyan-400 bg-cyan-400 text-slate-900">畫筆</button>
         <button type="button" data-draw-tool="eraser" id="drawToolEraser" class="draw-tool-btn touch-btn px-3 py-1.5 rounded-xl text-xs font-bold border border-slate-600 bg-slate-800 text-slate-200">橡皮擦</button>
+        <button type="button" data-draw-tool="text" id="drawToolText" class="draw-tool-btn touch-btn px-3 py-1.5 rounded-xl text-xs font-bold border border-slate-600 bg-slate-800 text-slate-200">文字批註</button>
         <button type="button" id="drawUndoBtn" class="touch-btn px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-600 bg-slate-800 text-slate-200">復原</button>
         <button type="button" id="drawClearBtn" class="touch-btn px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-600 bg-slate-800 text-rose-300">清除塗鴉</button>
+      </div>
+
+      <!-- 文字批註輸入（選文字工具時顯示） -->
+      <div id="drawTextRow" class="hidden max-w-xl mx-auto flex items-center gap-2">
+        <span class="text-[10px] text-slate-400 shrink-0">文字</span>
+        <input id="drawTextInput" type="text" maxlength="80" placeholder="輸入批註後點擊照片位置…" class="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-600 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-cyan-400" />
       </div>
 
       <!-- 筆色：色相滑桿 + 明度滑桿 + 取色器（可選任意色） -->
@@ -2785,18 +2792,23 @@
     function syncDrawToolUI() {
       document.querySelectorAll('.draw-tool-btn').forEach((btn) => {
         const on = btn.getAttribute('data-draw-tool') === drawTool;
-        if (btn.getAttribute('data-draw-tool') === 'pen') {
-          btn.className = on
-            ? 'draw-tool-btn touch-btn px-3 py-1.5 rounded-xl text-xs font-bold border border-cyan-400 bg-cyan-400 text-slate-900'
-            : 'draw-tool-btn touch-btn px-3 py-1.5 rounded-xl text-xs font-bold border border-slate-600 bg-slate-800 text-slate-200';
-        } else {
-          btn.className = on
-            ? 'draw-tool-btn touch-btn px-3 py-1.5 rounded-xl text-xs font-bold border border-cyan-400 bg-cyan-400 text-slate-900'
-            : 'draw-tool-btn touch-btn px-3 py-1.5 rounded-xl text-xs font-bold border border-slate-600 bg-slate-800 text-slate-200';
-        }
+        btn.className = on
+          ? 'draw-tool-btn touch-btn px-3 py-1.5 rounded-xl text-xs font-bold border border-cyan-400 bg-cyan-400 text-slate-900'
+          : 'draw-tool-btn touch-btn px-3 py-1.5 rounded-xl text-xs font-bold border border-slate-600 bg-slate-800 text-slate-200';
       });
-      if (drawColorRow) drawColorRow.style.opacity = drawTool === 'pen' ? '1' : '0.35';
-      if (drawColorRow) drawColorRow.style.pointerEvents = drawTool === 'pen' ? 'auto' : 'none';
+      // 畫筆與文字可用顏色
+      const colorOn = drawTool === 'pen' || drawTool === 'text';
+      if (drawColorRow) {
+        drawColorRow.style.opacity = colorOn ? '1' : '0.35';
+        drawColorRow.style.pointerEvents = colorOn ? 'auto' : 'none';
+      }
+      const textRow = document.getElementById('drawTextRow');
+      if (textRow) {
+        textRow.classList.toggle('hidden', drawTool !== 'text');
+      }
+      if (drawCanvas) {
+        drawCanvas.style.cursor = drawTool === 'text' ? 'text' : 'crosshair';
+      }
     }
 
     function hslToHex(h, s, l) {
@@ -2916,12 +2928,42 @@
       ctx.stroke();
     }
 
+    function placeDrawText(x, y) {
+      const input = document.getElementById('drawTextInput');
+      const content = (input && input.value ? input.value : '').trim();
+      if (!content) {
+        showStatus('請先輸入批註文字，再點擊照片位置。', 'info');
+        if (input) input.focus();
+        return;
+      }
+      pushDrawUndo();
+      const ctx = drawCanvas.getContext('2d');
+      const fontSize = Math.max(12, Math.round(drawBrush * 1.4));
+      ctx.save();
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.font = `bold ${fontSize}px "Noto Sans TC", "Inter", sans-serif`;
+      ctx.textBaseline = 'top';
+      ctx.lineJoin = 'round';
+      // 白邊提升可讀性
+      ctx.lineWidth = Math.max(2, fontSize * 0.12);
+      ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+      ctx.strokeText(content, x, y);
+      ctx.fillStyle = drawColor || '#000000';
+      ctx.fillText(content, x, y);
+      ctx.restore();
+    }
+
     function onDrawStart(e) {
       if (!drawCanvas || drawModal.classList.contains('hidden')) return;
       e.preventDefault();
+      const p = getDrawPos(e);
+      if (drawTool === 'text') {
+        placeDrawText(p.x, p.y);
+        drawPainting = false;
+        return;
+      }
       pushDrawUndo();
       drawPainting = true;
-      const p = getDrawPos(e);
       drawLastX = p.x;
       drawLastY = p.y;
       drawStroke(p.x, p.y, p.x + 0.01, p.y + 0.01);
@@ -2965,7 +3007,7 @@
     const drawColorHex = document.getElementById('drawColorHex');
 
     function onDrawColorSliderInput() {
-      drawTool = 'pen';
+      if (drawTool !== 'text') drawTool = 'pen';
       syncDrawToolUI();
       updateDrawColorFromSliders();
     }
@@ -2975,7 +3017,7 @@
     if (drawColorPicker) {
       drawColorPicker.addEventListener('input', () => {
         drawColor = drawColorPicker.value || '#000000';
-        drawTool = 'pen';
+        if (drawTool !== 'text') drawTool = 'pen';
         syncDrawToolUI();
         if (drawColorPreview) drawColorPreview.style.background = drawColor;
         if (drawColorHex) drawColorHex.textContent = drawColor;
