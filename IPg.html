@@ -184,7 +184,7 @@
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-8 items-start">
 
       <!-- 左欄：上傳、精簡設定與頁面排列區 -->
-      <div class="lg:col-span-8 space-y-4">
+      <div class="lg:col-span-12 space-y-4">
 
         <!-- 精簡上傳與掃描控制區 -->
         <div id="dropZone" class="border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-2xl p-3.5 sm:p-5 text-center transition-all hover:border-indigo-400 dark:hover:border-indigo-500 cursor-pointer">
@@ -285,9 +285,14 @@
 
             <!-- Row 3: 輸出檔案名稱（依學年日期自動帶入 P4~U4，並偵測中/英文） -->
             <div class="max-w-md mx-auto text-left pt-0.5">
-              <div class="flex items-center justify-between mb-1">
+              <div class="flex items-center justify-between mb-1 gap-2">
                 <label for="pdfFilename" class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">輸出檔案名稱</label>
-                <span id="ocrDetectBadge" class="hidden text-[10px] font-semibold text-emerald-600 dark:text-emerald-400"></span>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <span id="ocrDetectBadge" class="hidden text-[10px] font-semibold text-emerald-600 dark:text-emerald-400"></span>
+                  <button id="filenameLangCycleBtn" type="button" title="切換科目：中 / 英 / 數 / 人 / 科" class="touch-btn px-2.5 py-0.5 rounded-lg border border-indigo-400/70 bg-indigo-600 text-white text-[11px] font-bold tracking-wide shadow-sm">
+                    中
+                  </button>
+                </div>
               </div>
               <div class="relative flex items-center">
                 <input id="pdfFilename" type="text" value="P4X_" placeholder="P4X_" class="touch-btn w-full pl-3 pr-11 py-1.5 text-sm border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
@@ -320,7 +325,7 @@
               <div id="filenameMShortcuts" class="hidden mt-2 flex flex-wrap gap-1.5">
                 <button type="button" data-fn-code="M" data-fn-label="思訓" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">思訓</button>
                 <button type="button" data-fn-code="M" data-fn-label="小老工" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">小老工</button>
-                <button type="button" data-fn-code="M" data-fn-label="科工" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">科工</button>
+                <button type="button" data-fn-code="M" data-fn-label="課工" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">課工</button>
                 <button type="button" data-fn-code="M" data-fn-label="Exam" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">Exam</button>
               </div>
 
@@ -328,6 +333,12 @@
               <div id="filenameRenShortcuts" class="hidden mt-2 flex flex-wrap gap-1.5">
                 <button type="button" data-fn-code="人" data-fn-label="温工" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">温工</button>
                 <button type="button" data-fn-code="人" data-fn-label="Exam" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">Exam</button>
+              </div>
+
+              <!-- 手動輸入 / 切換 科 後顯示 -->
+              <div id="filenameKeShortcuts" class="hidden mt-2 flex flex-wrap gap-1.5">
+                <button type="button" data-fn-code="科" data-fn-label="科工" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">科工</button>
+                <button type="button" data-fn-code="科" data-fn-label="Exam" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">Exam</button>
               </div>
             </div>
           </div>
@@ -359,47 +370,21 @@
         </div>
       </div>
 
-      <!-- 右欄：PDF 輸出與尺寸 -->
-      <div id="settingsSection" class="lg:col-span-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4 lg:sticky lg:top-24 transition-colors">
-        <div class="border-b border-slate-100 dark:border-slate-800 pb-3">
-          <h3 class="text-base font-bold text-slate-900 dark:text-white">PDF 輸出</h3>
-        </div>
-
-        <!-- 頁面尺寸由上方控制列 A4/F4/Fit 切換（保留隱藏 select 供內部同步） -->
-        <select id="pageSize" class="hidden" aria-hidden="true">
-          <option value="a4" selected>A4</option>
-          <option value="f4">F4</option>
-          <option value="fit">Fit</option>
-        </select>
-
-        <!-- 電腦版操作按鈕 -->
-        <div class="hidden lg:block pt-1 space-y-2">
-          <button id="convertBtn" type="button" disabled class="w-full py-3 px-4 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 disabled:cursor-not-allowed rounded-xl shadow-sm flex items-center justify-center gap-2 transition-all">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-            </svg>
-            <span id="convertBtnText">合併並下載 PDF</span>
-          </button>
-
-        </div>
-
-        <!-- 狀態提示 -->
-        <div id="statusMessage" class="hidden text-xs font-medium text-center py-2 px-3 rounded-xl"></div>
-      </div>
+      <!-- 隱藏：紙張尺寸 / 桌面轉換 / 狀態（UI 已移除 PDF 輸出區塊） -->
+      <select id="pageSize" class="hidden" aria-hidden="true">
+        <option value="a4" selected>A4</option>
+        <option value="f4">F4</option>
+        <option value="fit">Fit</option>
+      </select>
+      <button id="convertBtn" type="button" class="hidden" aria-hidden="true"></button>
+      <span id="convertBtnText" class="hidden"></span>
+      <div id="statusMessage" class="hidden text-xs font-medium text-center py-2 px-3 rounded-xl fixed bottom-24 left-1/2 -translate-x-1/2 z-40 max-w-sm w-[90%] shadow-lg"></div>
     </div>
   </main>
 
   <!-- 手機版底部固定操作列 -->
   <div class="lg:hidden fixed bottom-0 inset-x-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 px-3.5 py-2.5 z-30 shadow-[0_-4px_12px_rgba(15,23,42,0.06)] dark:shadow-[0_-4px_16px_rgba(0,0,0,0.4)] transition-colors" style="padding-bottom: max(0.625rem, env(safe-area-inset-bottom));">
     <div class="max-w-xl mx-auto flex items-center gap-2">
-      <button id="scrollSettingsBtn" type="button" class="touch-btn px-3.5 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 active:bg-slate-200 dark:active:bg-slate-700 rounded-xl flex items-center gap-1.5 shrink-0">
-        <svg class="w-4 h-4 text-slate-600 dark:text-slate-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-          <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-        </svg>
-        <span>尺寸</span>
-      </button>
-
       <button id="mobileConvertBtn" type="button" disabled class="touch-btn flex-1 py-2.5 px-4 text-sm font-semibold text-white bg-indigo-600 active:bg-indigo-700 disabled:bg-slate-300 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 disabled:cursor-not-allowed rounded-xl shadow-sm flex items-center justify-center gap-2 transition-all">
         <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
@@ -720,8 +705,7 @@
     const mobileCountBadge = document.getElementById('mobileCountBadge');
     const mobileShareBtn = document.getElementById('mobileShareBtn');
     const desktopShareBtn = document.getElementById('desktopShareBtn');
-    const scrollSettingsBtn = document.getElementById('scrollSettingsBtn');
-    const settingsSection = document.getElementById('settingsSection');
+    // settingsSection / scrollSettingsBtn 已移除
 
     const workspaceHeader = document.getElementById('workspaceHeader');
     const imageGrid = document.getElementById('imageGrid');
@@ -1472,13 +1456,25 @@
     const filenameEnShortcuts = document.getElementById('filenameEnShortcuts');
     const filenameMShortcuts = document.getElementById('filenameMShortcuts');
     const filenameRenShortcuts = document.getElementById('filenameRenShortcuts');
-    let detectedFilenameLang = null; // 'C' | 'E' | 'M' | '人' | null
+    const filenameKeShortcuts = document.getElementById('filenameKeShortcuts');
+    const filenameLangCycleBtn = document.getElementById('filenameLangCycleBtn');
+    let detectedFilenameLang = null; // 'C' | 'E' | 'M' | '人' | '科' | null
+
+    // 顯示標籤 ↔ 內部代碼
+    const filenameLangCycle = [
+      { code: 'C', label: '中' },
+      { code: 'E', label: '英' },
+      { code: 'M', label: '數' },
+      { code: '人', label: '人' },
+      { code: '科', label: '科' }
+    ];
 
     const filenameShortcutWraps = {
       C: filenameZhShortcuts,
       E: filenameEnShortcuts,
       M: filenameMShortcuts,
-      '人': filenameRenShortcuts
+      '人': filenameRenShortcuts,
+      '科': filenameKeShortcuts
     };
 
     function hideFilenameShortcuts() {
@@ -1487,11 +1483,18 @@
       });
     }
 
+    function syncLangCycleBtn(lang) {
+      if (!filenameLangCycleBtn) return;
+      const item = filenameLangCycle.find((x) => x.code === lang);
+      filenameLangCycleBtn.textContent = item ? item.label : '中';
+    }
+
     function showFilenameShortcuts(lang) {
       detectedFilenameLang = lang;
       hideFilenameShortcuts();
       const wrap = filenameShortcutWraps[lang];
       if (wrap) wrap.classList.remove('hidden');
+      syncLangCycleBtn(lang);
     }
 
     function applyFilenameShortcut(lang, label) {
@@ -1499,7 +1502,7 @@
         // e.g. P4EGB_
         pdfFilenameInput.value = `${gradePrefix}E${label}_`;
       } else {
-        // e.g. P4C中默 / P4M思訓 / P4人温工
+        // e.g. P4C中默 / P4M思訓 / P4人温工 / P4科科工
         pdfFilenameInput.value = `${gradePrefix}${lang}${label}`;
       }
       filenameManuallyEdited = true;
@@ -1516,7 +1519,32 @@
       }
     }
 
-    // 統一委派：四組快捷列
+    function setFilenameLang(lang, keepSuffix) {
+      // 切換科目：更新第 3 字元，必要時保留後面類型名稱
+      const val = (pdfFilenameInput.value || '').trim();
+      let suffix = '';
+      if (keepSuffix && val.length > 3) {
+        // 去掉舊的科目碼後的內容；英文結尾可能有 _
+        suffix = val.slice(3).replace(/_+$/, '');
+      }
+      if (lang === 'E') {
+        pdfFilenameInput.value = suffix ? `${gradePrefix}E${suffix}_` : `${gradePrefix}E_`;
+      } else {
+        pdfFilenameInput.value = suffix ? `${gradePrefix}${lang}${suffix}` : `${gradePrefix}${lang}_`;
+      }
+      filenameManuallyEdited = true;
+      showFilenameShortcuts(lang);
+      invalidatePdfCache();
+      // 重置快捷鈕高亮
+      const wrap = filenameShortcutWraps[lang];
+      if (wrap) {
+        wrap.querySelectorAll('.fn-shortcut-btn').forEach((btn) => {
+          btn.className = 'fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200';
+        });
+      }
+    }
+
+    // 統一委派：各組快捷列
     Object.entries(filenameShortcutWraps).forEach(([lang, wrap]) => {
       if (!wrap) return;
       wrap.addEventListener('click', (e) => {
@@ -1527,6 +1555,18 @@
         applyFilenameShortcut(lang, btn.getAttribute('data-fn-label'));
       });
     });
+
+    // 中 / 英 / 數 / 人 / 科 循環切換
+    if (filenameLangCycleBtn) {
+      filenameLangCycleBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const cur = detectedFilenameLang || 'C';
+        const idx = filenameLangCycle.findIndex((x) => x.code === cur);
+        const next = filenameLangCycle[(idx + 1) % filenameLangCycle.length];
+        setFilenameLang(next.code, false);
+      });
+    }
 
     async function detectFirstLineLanguage(dataUrl) {
       if (typeof Tesseract === 'undefined') return;
@@ -1605,9 +1645,10 @@
 
     function syncFilenameShortcutsFromInput() {
       const val = (pdfFilenameInput.value || '').trim();
-      // 第 3 個字元（索引 2）：P4C… / P4E… / P4M… / P4人…
+      // 第 3 個字元（索引 2）：P4C… / P4E… / P4M… / P4人… / P4科…
       if (val.length < 3) {
         hideFilenameShortcuts();
+        syncLangCycleBtn('C');
         return;
       }
       const ch = val.charAt(2);
@@ -1620,6 +1661,8 @@
         showFilenameShortcuts('M');
       } else if (ch === '人') {
         showFilenameShortcuts('人');
+      } else if (ch === '科') {
+        showFilenameShortcuts('科');
       } else {
         hideFilenameShortcuts();
       }
@@ -2930,9 +2973,7 @@
       handleFiles(e.dataTransfer.files);
     });
 
-    scrollSettingsBtn.addEventListener('click', () => {
-      settingsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
+    // 尺寸按鈕已移除
 
     clearAllBtn.addEventListener('click', () => {
       images = [];
@@ -3415,6 +3456,7 @@
       if (images.length === 0 || isConverting) return;
       isConverting = true;
       updatePdfPageCount();
+      showStatus('正在建立 PDF…', 'info');
 
       try {
         const { blob, filename } = await buildPdfBlob();
@@ -3429,22 +3471,26 @@
       }
     }
 
-    // =========================================================================
-    // 分享功能（WhatsApp / Google Drive / 系統原生分享）
-    // =========================================================================
+    // 建立 PDF 按鈕（手機底部 + 頂部 + 隱藏桌面按鈕）
+    if (convertBtn) convertBtn.addEventListener('click', handleConvertAndDownload);
+    if (headerConvertBtn) headerConvertBtn.addEventListener('click', handleConvertAndDownload);
+    if (mobileConvertBtn) mobileConvertBtn.addEventListener('click', handleConvertAndDownload);
+
     // =========================================================================
     // 狀態提示列
     // =========================================================================
     let statusTimer = null;
     function showStatus(text, type = 'info') {
+      if (!statusMessage) return;
       statusMessage.textContent = text;
       statusMessage.classList.remove('hidden');
+      const base = 'text-xs font-medium text-center py-2 px-3 rounded-xl fixed bottom-24 left-1/2 -translate-x-1/2 z-40 max-w-sm w-[90%] shadow-lg border ';
       if (type === 'error') {
-        statusMessage.className = 'text-xs font-medium text-center py-2 px-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800';
+        statusMessage.className = base + 'bg-rose-50 dark:bg-rose-950/90 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800';
       } else if (type === 'success') {
-        statusMessage.className = 'text-xs font-medium text-center py-2 px-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800';
+        statusMessage.className = base + 'bg-emerald-50 dark:bg-emerald-950/90 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800';
       } else {
-        statusMessage.className = 'text-xs font-medium text-center py-2 px-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800';
+        statusMessage.className = base + 'bg-indigo-50 dark:bg-indigo-950/90 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800';
       }
 
       if (statusTimer) clearTimeout(statusTimer);
