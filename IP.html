@@ -518,9 +518,8 @@
   <div id="cropModal" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex flex-col">
     <div class="px-4 py-3 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
       <div class="min-w-0">
-        <h3 class="text-sm sm:text-base font-bold text-white">調整矩形裁切框與掃描模式</h3>
-        <p id="cropPageInfo" class="text-[11px] text-cyan-300/90 truncate mt-0.5"></p>
-        <p id="cropFileInfo" class="text-[11px] text-slate-400 truncate"></p>
+        <h3 class="text-sm sm:text-base font-bold text-white truncate">調整矩形裁切 <span id="cropPageInfo" class="font-semibold text-cyan-300"></span></h3>
+        <p id="cropFileInfo" class="text-[11px] text-slate-400 truncate mt-0.5"></p>
       </div>
       <button id="closeCropModalBtn" type="button" class="touch-btn w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center" aria-label="關閉">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -562,9 +561,8 @@
   <div id="drawModal" class="hidden fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-sm flex flex-col">
     <div class="px-3 sm:px-4 py-2.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
       <div class="min-w-0">
-        <h3 class="text-sm sm:text-base font-bold text-white truncate">畫筆 / 橡皮擦</h3>
-        <p id="drawPageInfo" class="text-[11px] text-cyan-300/90 truncate mt-0.5"></p>
-        <p id="drawFileInfo" class="text-[11px] text-slate-400 truncate"></p>
+        <h3 class="text-sm sm:text-base font-bold text-white truncate">畫筆 / 橡皮擦 <span id="drawPageInfo" class="font-semibold text-cyan-300"></span></h3>
+        <p id="drawFileInfo" class="text-[11px] text-slate-400 truncate mt-0.5"></p>
       </div>
       <button id="closeDrawModalBtn" type="button" class="touch-btn w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center shrink-0" aria-label="關閉">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -2596,7 +2594,7 @@
         return;
       }
       const item = images[idx];
-      if (pageEl) pageEl.textContent = `第 ${idx + 1} / ${images.length} 頁`;
+      if (pageEl) pageEl.textContent = `（第 ${idx + 1} / ${images.length} 頁）`;
       if (fileEl) {
         const name = (item.name || '未命名').trim();
         const size = (item.width && item.height) ? ` · ${item.width}×${item.height}` : '';
