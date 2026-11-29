@@ -3501,20 +3501,99 @@
     if (headerConvertBtn) headerConvertBtn.addEventListener('click', handleConvertAndDownload);
     if (mobileConvertBtn) mobileConvertBtn.addEventListener('click', handleConvertAndDownload);
 
-    // 匯出 JPG：每一頁各下載一個 JPG 檔
+    // 匯出 JPG：把已匯入／處理後的照片下載成真正的圖片檔（不是檔名圖）
     function getJpgBaseName() {
       const raw = (pdfFilenameInput.value || defaultFilePrefix).trim();
-      const cleaned = raw.replace(/[<>:"/\\|?*]+/g, '-').replace(/\.pdf$/i, '') || defaultFilePrefix;
+      let cleaned = raw.replace(/[<>:"/\\|?*]+/g, '-').replace(/\.pdf$/i, '').replace(/_+$/g, '');
+      cleaned = cleaned.trim() || defaultFilePrefix.replace(/_+$/g, '');
       return cleaned;
     }
 
-    function dataUrlToBlob(dataUrl) {
-      const parts = dataUrl.split(',');
-      const mime = (parts[0].match(/:(.*?);/) || [])[1] || 'image/jpeg';
-      const bin = atob(parts[1] || '');
-      const arr = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-      return new Blob([arr], { type: mime });
+    function loadImageFromSrc(src) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error('圖片載入失敗'));
+        img.src = src;
+      });
+    }
+
+    function canvasToJpegBlob(canvas, quality) {
+      return new Promise((resolve, reject) => {
+        if (canvas.toBlob) {
+          canvas.toBlob(
+            (blob) => (blob && blob.size > 0 ? resolve(blob) : reject(new Error('toBlob 失敗'))),
+            'image/jpeg',
+            quality
+          );
+        } else {
+          try {
+            const dataUrl = canvas.toDataURL('image/jpeg', quality);
+            fetch(dataUrl)
+              .then((r) => r.blob())
+              .then((blob) => (blob && blob.size > 0 ? resolve(blob) : reject(new Error('blob 為空'))))
+              .catch(reject);
+          } catch (err) {
+            reject(err);
+          }
+        }
+      });
+    }
+
+    /** 把一頁（含旋轉）輸出成 JPEG Blob */
+    async function renderPageToJpegBlob(item, quality) {
+      const img = await loadImageFromSrc(item.dataUrl);
+      if (!img.naturalWidth || !img.naturalHeight) {
+        throw new Error('圖片尺寸無效');
+      }
+
+      const maxDim = quality >= 0.95 ? 4000 : quality >= 0.85 ? 2400 : 1600;
+      let srcW = img.naturalWidth;
+      let srcH = img.naturalHeight;
+      if (srcW > maxDim || srcH > maxDim) {
+        const scale = maxDim / Math.max(srcW, srcH);
+        srcW = Math.round(srcW * scale);
+        srcH = Math.round(srcH * scale);
+      }
+
+      const rot = (item.rotation || 0) % 360;
+      const swap = rot === 90 || rot === 270;
+      const canvasW = swap ? srcH : srcW;
+      const canvasH = swap ? srcW : srcH;
+
+      const canvas = document.createElement('canvas');
+      canvas.width = canvasW;
+      canvas.height = canvasH;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvasW, canvasH);
+
+      if (rot === 0) {
+        ctx.drawImage(img, 0, 0, srcW, srcH);
+      } else {
+        ctx.translate(canvasW / 2, canvasH / 2);
+        ctx.rotate((rot * Math.PI) / 180);
+        ctx.drawImage(img, -srcW / 2, -srcH / 2, srcW, srcH);
+      }
+
+      const blob = await canvasToJpegBlob(canvas, quality);
+      canvas.width = 0;
+      canvas.height = 0;
+      return blob;
+    }
+
+    function downloadBlobAsFile(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => {
+        try { a.remove(); } catch (_) {}
+        URL.revokeObjectURL(url);
+      }, 2500);
     }
 
     async function handleExportJpgs() {
@@ -3525,22 +3604,26 @@
       const quality = selectedQuality || 0.85;
       showStatus(`正在匯出 ${images.length} 張 JPG…`, 'info');
 
+      let ok = 0;
       try {
         for (let i = 0; i < images.length; i++) {
-          showStatus(`正在匯出 JPG ${i + 1} / ${images.length}…`, 'info');
-          const rendered = await renderRotatedImageForPdf(images[i], quality);
-          const blob = dataUrlToBlob(rendered.dataUrl);
+          showStatus(`正在匯出照片 ${i + 1} / ${images.length}…`, 'info');
+          const blob = await renderPageToJpegBlob(images[i], quality);
+          if (!blob || blob.size < 100) {
+            throw new Error(`第 ${i + 1} 頁輸出空白`);
+          }
           const name = images.length === 1 ? `${base}.jpg` : `${base}_${i + 1}.jpg`;
-          triggerDownload(blob, name);
-          // 小延遲，讓手機瀏覽器有時間處理多檔下載
+          downloadBlobAsFile(blob, name);
+          ok++;
+          // 給手機瀏覽器時間處理多次下載
           if (i < images.length - 1) {
-            await new Promise((r) => setTimeout(r, 350));
+            await new Promise((r) => setTimeout(r, 500));
           }
         }
-        showStatus(`已匯出 ${images.length} 張 JPG。`, 'success');
+        showStatus(ok > 0 ? `已匯出 ${ok} 張照片到下載資料夾。` : '沒有成功匯出任何照片。', ok > 0 ? 'success' : 'error');
       } catch (err) {
         console.error('匯出 JPG 失敗:', err);
-        showStatus('匯出 JPG 失敗，請再試一次。', 'error');
+        showStatus('匯出照片失敗，請再試一次。', 'error');
       } finally {
         isConverting = false;
         updatePdfPageCount();
