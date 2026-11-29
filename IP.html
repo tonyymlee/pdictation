@@ -1590,9 +1590,23 @@
       }
     }
 
+    function syncFilenameShortcutsFromInput() {
+      const val = (pdfFilenameInput.value || '').trim();
+      // 第 3 個字元（索引 2）：P4C… / P4E… / P4X…
+      const langChar = val.length >= 3 ? val.charAt(2).toUpperCase() : '';
+      if (langChar === 'C') {
+        showFilenameShortcuts('C');
+      } else if (langChar === 'E') {
+        showFilenameShortcuts('E');
+      } else {
+        hideFilenameShortcuts();
+      }
+    }
+
     pdfFilenameInput.addEventListener('input', () => {
       filenameManuallyEdited = true;
       ocrDetectBadge.classList.add('hidden');
+      syncFilenameShortcutsFromInput();
       invalidatePdfCache();
     });
 
