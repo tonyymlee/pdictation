@@ -271,6 +271,11 @@
                 黑白
               </button>
 
+              <!-- 文/全（不使用高亮樣式） -->
+              <button id="cycleTextBrightBtn" type="button" title="文：文字區亮度比設定低 15%；全：整圖同一亮度" class="touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0">
+                文
+              </button>
+
               <!-- 方向切換：直向 / 橫向 -->
               <button id="cycleOrientationBtn" type="button" title="點擊切換直向或橫向" class="touch-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0">
                 <span id="cycleOrientationIcon" class="w-2.5 h-3.5 border-[1.5px] border-current rounded-[2px] inline-block"></span>
@@ -295,10 +300,6 @@
               <!-- 紙張尺寸：A4 ↔ F4 ↔ Fit -->
               <button id="cyclePaperBtn" type="button" title="點擊切換紙張尺寸（A4 / F4 / Fit）" class="touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0">
                 A4
-              </button>
-
-              <button id="cycleTextBrightBtn" type="button" title="文：文字區亮度比設定低 15%；全：整圖同一亮度" class="touch-btn px-2.5 py-1 rounded-xl border border-emerald-600 bg-emerald-600 text-xs font-semibold text-white transition-all shrink-0">
-                文
               </button>
             </div>
 
@@ -2001,11 +2002,9 @@
     const cycleTextBrightBtn = document.getElementById('cycleTextBrightBtn');
     function syncTextBrightBtn() {
       if (!cycleTextBrightBtn) return;
-      const isText = textBrightMode === 'text';
-      cycleTextBrightBtn.textContent = isText ? '文' : '全';
-      cycleTextBrightBtn.className = isText
-        ? 'touch-btn px-2.5 py-1 rounded-xl border border-emerald-600 bg-emerald-600 text-xs font-semibold text-white transition-all shrink-0'
-        : 'touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0';
+      cycleTextBrightBtn.textContent = textBrightMode === 'text' ? '文' : '全';
+      // 與黑白鈕相同：不高亮
+      cycleTextBrightBtn.className = 'touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0';
     }
     if (cycleTextBrightBtn) {
       cycleTextBrightBtn.addEventListener('click', () => {
