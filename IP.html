@@ -44,6 +44,7 @@
   <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap');
 
@@ -228,10 +229,10 @@
         <div id="dropZone" class="border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-2xl p-3.5 sm:p-5 text-center transition-all hover:border-indigo-400 dark:hover:border-indigo-500 cursor-pointer">
           <!-- 注意：手機上 file input 不可用 display:none，否則系統相簿可能無法開啟 -->
           <!-- 選圖：不帶 capture，避免系統選單偏向「相機」；僅接受靜態圖片 -->
-          <input id="fileInput" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif" multiple class="sr-only-file" tabindex="-1" aria-hidden="true" />
+          <input id="fileInput" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.pdf" multiple class="sr-only-file" tabindex="-1" aria-hidden="true" />
           <!-- 拍照專用（僅「立即拍照掃描」使用） -->
           <input id="cameraInput" type="file" accept="image/*" capture="environment" class="sr-only-file" tabindex="-1" aria-hidden="true" />
-          <input id="galleryFileInput" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif" multiple class="sr-only-file" tabindex="-1" aria-hidden="true" />
+          <input id="galleryFileInput" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.pdf" multiple class="sr-only-file" tabindex="-1" aria-hidden="true" />
 
           <h2 class="text-base sm:text-lg font-bold text-slate-800 dark:text-slate-100">加入或拍攝掃描文件</h2>
 
@@ -240,7 +241,7 @@
               <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
               </svg>
-              <span>選擇圖片</span>
+              <span>選擇圖片 / PDF</span>
             </button>
 
             <button id="cameraBtn" type="button" class="touch-btn inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 rounded-xl shadow-sm transition-colors">
@@ -3450,7 +3451,7 @@ brightnessSlider.addEventListener('input', () => {
           galleryFileInput.removeAttribute('capture');
           galleryFileInput.setAttribute(
             'accept',
-            'image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif'
+            'image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.pdf'
           );
           galleryFileInput.multiple = true;
         }
@@ -3459,7 +3460,7 @@ brightnessSlider.addEventListener('input', () => {
         input.type = 'file';
         input.multiple = true;
         // 不設定 capture → 系統不應優先／強制開啟相機
-        input.accept = 'image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif';
+        input.accept = 'image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.pdf';
         input.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none;z-index:-1;';
         input.setAttribute('aria-hidden', 'true');
         input.tabIndex = -1;
@@ -3550,13 +3551,13 @@ brightnessSlider.addEventListener('input', () => {
       const files = raw.filter((f) => {
         const t = (f.type || '').toLowerCase();
         const n = (f.name || '').toLowerCase();
-        if (t.startsWith('image/')) return true;
+        if (t.startsWith('image/') || t === 'application/pdf') return true;
         if (!t && f.size > 0) return true;
-        return /\.(jpe?g|png|webp|gif|bmp|heic|heif|tif|tiff)$/i.test(n);
+        return /\.(jpe?g|png|webp|gif|bmp|heic|heif|tif|tiff|pdf)$/i.test(n);
       });
 
       if (files.length === 0) {
-        showStatus('請選擇有效的圖片檔案（JPG / PNG / HEIC 等）。', 'error');
+        showStatus('請選擇圖片或 PDF 檔案。', 'error');
         return;
       }
 
@@ -3565,6 +3566,15 @@ brightnessSlider.addEventListener('input', () => {
       let ok = 0;
       for (const file of files) {
         try {
+          if ((file.type || '').toLowerCase() === 'application/pdf' || /\.pdf$/i.test(file.name || '')) {
+            const pages = await expandPdfToPageImages(file);
+            for (const page of pages) {
+              const id = 'gal_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8);
+              galleryItems.push({ id: id, name: page.name, dataUrl: page.dataUrl });
+              ok++;
+            }
+            continue;
+          }
           const dataUrl = await readFileAsDataURL(file);
           if (!dataUrl || typeof dataUrl !== 'string') continue;
           const id = 'gal_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8);
@@ -3777,65 +3787,132 @@ brightnessSlider.addEventListener('input', () => {
       });
     }
 
+    function isPdfFile(file) {
+      const t = (file.type || '').toLowerCase();
+      const n = (file.name || '').toLowerCase();
+      return t === 'application/pdf' || n.endsWith('.pdf');
+    }
+
+    function isImageFile(file) {
+      const t = (file.type || '').toLowerCase();
+      const n = (file.name || '').toLowerCase();
+      if (t.startsWith('image/')) return true;
+      return /\.(jpe?g|png|webp|gif|bmp|heic|heif|tif|tiff)$/i.test(n);
+    }
+
+    async function expandPdfToPageImages(file) {
+      if (typeof pdfjsLib === 'undefined') {
+        throw new Error('PDF.js 未載入');
+      }
+      try {
+        pdfjsLib.GlobalWorkerOptions.workerSrc =
+          'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      } catch (_) {}
+
+      const data = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data }).promise;
+      const base = (file.name || 'document').replace(/\.pdf$/i, '');
+      const pages = [];
+      const maxPages = Math.min(pdf.numPages, 50);
+
+      for (let i = 1; i <= maxPages; i++) {
+        showStatus('正在讀取 PDF 第 ' + i + ' / ' + maxPages + ' 頁…', 'info');
+        const page = await pdf.getPage(i);
+        const unscaled = page.getViewport({ scale: 1 });
+        const scale = Math.min(2.5, 2000 / Math.max(unscaled.width, unscaled.height));
+        const viewport = page.getViewport({ scale });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.floor(viewport.width);
+        canvas.height = Math.floor(viewport.height);
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        await page.render({ canvasContext: ctx, viewport }).promise;
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+        pages.push({
+          name: base + '_p' + i + '.jpg',
+          dataUrl,
+          width: canvas.width,
+          height: canvas.height
+        });
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+      return pages;
+    }
+
+    async function pushProcessedImageFromDataUrl(originalDataUrl, name) {
+      const imgEl = await loadImageElement(originalDataUrl);
+      let cropRect = null;
+      let isCropped = false;
+      if (autoCropEnabled) {
+        const detected = detectDocumentRect(imgEl);
+        if (detected) {
+          cropRect = detected;
+          isCropped = true;
+        }
+      }
+      const processed = processImageWithRectAndFilter(
+        imgEl,
+        cropRect,
+        globalScanFilter,
+        globalBrightness,
+        globalSharpness,
+        textBrightMode === 'text'
+      );
+      images.push({
+        id: 'img_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8),
+        name: name || ('掃描_' + (images.length + 1) + '.jpg'),
+        originalDataUrl,
+        dataUrl: processed ? processed.dataUrl : originalDataUrl,
+        rotation: 0,
+        width: processed ? processed.width : imgEl.naturalWidth,
+        height: processed ? processed.height : imgEl.naturalHeight,
+        cropRect,
+        isCropped,
+        scanFilter: globalScanFilter,
+        brightnessOffset: 0
+      });
+      return isCropped;
+    }
+
     async function handleFiles(fileList) {
-      const files = Array.from(fileList).filter((file) => file.type.startsWith('image/'));
+      const raw = Array.from(fileList || []);
+      const files = raw.filter((f) => isImageFile(f) || isPdfFile(f));
       if (files.length === 0) {
-        showStatus('請選擇有效的圖片檔案（JPG、PNG、WebP）。', 'error');
+        showStatus('請選擇圖片（JPG、PNG…）或 PDF 檔案。', 'error');
         return;
       }
 
       const wasEmpty = images.length === 0;
+      showStatus('正在載入檔案…', 'info');
 
-      showStatus(
-        autoCropEnabled
-          ? `正在載入並自動矩形裁切 ${files.length} 張圖片...`
-          : `正在載入 ${files.length} 張圖片...`,
-        'info'
-      );
-
+      let added = 0;
       let croppedCount = 0;
+      let pdfPages = 0;
 
       for (const file of files) {
         try {
-          const originalDataUrl = await readFileAsDataURL(file);
-          const imgEl = await loadImageElement(originalDataUrl);
-
-          let cropRect = null;
-          let isCropped = false;
-
-          if (autoCropEnabled) {
-            const detected = detectDocumentRect(imgEl);
-            if (detected) {
-              cropRect = detected;
-              isCropped = true;
-              croppedCount++;
+          if (isPdfFile(file)) {
+            const pages = await expandPdfToPageImages(file);
+            for (const page of pages) {
+              const cropped = await pushProcessedImageFromDataUrl(page.dataUrl, page.name);
+              if (cropped) croppedCount++;
+              added++;
+              pdfPages++;
             }
+          } else {
+            const originalDataUrl = await readFileAsDataURL(file);
+            const cropped = await pushProcessedImageFromDataUrl(
+              originalDataUrl,
+              file.name || ('掃描_' + (images.length + 1) + '.jpg')
+            );
+            if (cropped) croppedCount++;
+            added++;
           }
-
-          const processed = processImageWithRectAndFilter(
-            imgEl,
-            cropRect,
-            globalScanFilter,
-            globalBrightness,
-            globalSharpness,
-            textBrightMode === 'text'
-          );
-
-          images.push({
-            id: 'img_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8),
-            name: file.name || `掃描_${images.length + 1}.jpg`,
-            originalDataUrl,
-            dataUrl: processed ? processed.dataUrl : originalDataUrl,
-            rotation: 0,
-            width: processed ? processed.width : imgEl.naturalWidth,
-            height: processed ? processed.height : imgEl.naturalHeight,
-            cropRect,
-            isCropped,
-            scanFilter: globalScanFilter,
-            brightnessOffset: 0
-          });
         } catch (err) {
-          console.error('載入圖片失敗:', err);
+          console.error('載入失敗:', err);
+          showStatus('無法載入「' + (file.name || '檔案') + '」', 'error');
         }
       }
 
@@ -3846,14 +3923,14 @@ brightnessSlider.addEventListener('input', () => {
         detectFirstLineLanguage(images[0].dataUrl);
       }
 
-      if (autoCropEnabled) {
-        if (croppedCount > 0) {
-          showStatus(`已加入 ${files.length} 張圖片（自動矩形裁切 ${croppedCount} 張，模式：${filterLabelMap[globalScanFilter]}）。`, 'success');
-        } else {
-          showStatus(`已加入 ${files.length} 張圖片（未偵測到背景外框，保留全圖，模式：${filterLabelMap[globalScanFilter]}）。`, 'info');
-        }
+      if (added === 0) {
+        showStatus('沒有成功加入任何頁面。', 'error');
+      } else if (pdfPages > 0) {
+        showStatus('已加入 ' + added + ' 頁（含 PDF ' + pdfPages + ' 頁）。', 'success');
+      } else if (autoCropEnabled && croppedCount > 0) {
+        showStatus('已加入 ' + added + ' 張圖片（自動裁切 ' + croppedCount + ' 張）。', 'success');
       } else {
-        showStatus(`已加入 ${files.length} 張圖片（模式：${filterLabelMap[globalScanFilter]}）。`, 'success');
+        showStatus('已加入 ' + added + ' 張圖片。', 'success');
       }
     }
 
