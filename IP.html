@@ -128,7 +128,19 @@
     }
 
     .drag-handle {
-      touch-action: none;
+      touch-action: none !important;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      z-index: 30;
+      position: relative;
+    }
+    .page-card {
+      touch-action: pan-y;
+    }
+    .sortable-fallback {
+      opacity: 0.95 !important;
+      box-shadow: 0 12px 28px rgba(0,0,0,0.35) !important;
     }
 
     #cropCanvas {
@@ -3409,13 +3421,20 @@ brightnessSlider.addEventListener('input', () => {
       if (sortableInstance) sortableInstance.destroy();
       sortableInstance = new Sortable(imageGrid, {
         animation: 180,
+        draggable: '.page-card',
         handle: '.drag-handle',
         ghostClass: 'sortable-ghost',
         chosenClass: 'sortable-chosen',
         dragClass: 'sortable-drag',
-        delay: 80,
+        // 手機上用 fallback 才能穩定拖曳
+        forceFallback: true,
+        fallbackOnBody: true,
+        fallbackTolerance: 4,
+        fallbackClass: 'sortable-fallback',
+        delay: 120,
         delayOnTouchOnly: true,
-        touchStartThreshold: 4,
+        touchStartThreshold: 5,
+        preventOnFilter: false,
         onEnd: function (evt) {
           const oldIndex = evt.oldIndex;
           const newIndex = evt.newIndex;
@@ -3987,7 +4006,7 @@ brightnessSlider.addEventListener('input', () => {
       images.forEach((item, index) => {
         const card = document.createElement('div');
         card.dataset.id = item.id;
-        card.className = 'group bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm hover:border-indigo-300 dark:hover:border-indigo-700 transition-all animate-fade-in flex flex-col';
+        card.className = 'page-card group bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm hover:border-indigo-300 dark:hover:border-indigo-700 transition-all animate-fade-in flex flex-col';
 
         card.innerHTML = `
           <div class="relative aspect-[4/3] bg-slate-100 dark:bg-slate-950 flex items-center justify-center overflow-hidden p-2">
@@ -4018,7 +4037,7 @@ brightnessSlider.addEventListener('input', () => {
             </button>
             <button
               type="button"
-              class="drag-handle absolute top-2 right-2 w-8 h-8 rounded-lg bg-white/90 dark:bg-slate-800/90 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 flex items-center justify-center cursor-grab active:cursor-grabbing shadow-xs"
+              class="drag-handle absolute top-2 right-2 w-10 h-10 rounded-xl bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 flex items-center justify-center cursor-grab active:cursor-grabbing shadow-md"
               title="按住拖曳排序"
               aria-label="按住拖曳排序"
             >
