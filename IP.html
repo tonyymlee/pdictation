@@ -241,10 +241,10 @@
         <div id="dropZone" class="border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-2xl p-3.5 sm:p-5 text-center transition-all hover:border-indigo-400 dark:hover:border-indigo-500 cursor-pointer">
           <!-- 注意：手機上 file input 不可用 display:none，否則系統相簿可能無法開啟 -->
           <!-- 選圖：不帶 capture，避免系統選單偏向「相機」；僅接受靜態圖片 -->
-          <input id="fileInput" type="file" accept="image/*,application/pdf,.pdf" multiple class="sr-only-file" tabindex="-1" aria-hidden="true" />
+          <input id="fileInput" type="file" accept="image/*" multiple class="sr-only-file" tabindex="-1" aria-hidden="true" />
           <!-- 拍照專用（僅「立即拍照掃描」使用） -->
           <input id="cameraInput" type="file" accept="image/*" capture="environment" class="sr-only-file" tabindex="-1" aria-hidden="true" />
-          <input id="galleryFileInput" type="file" accept="image/*,application/pdf,.pdf" multiple class="sr-only-file" tabindex="-1" aria-hidden="true" />
+          <input id="galleryFileInput" type="file" accept="image/*" multiple class="sr-only-file" tabindex="-1" aria-hidden="true" />
 
           <h2 class="text-base sm:text-lg font-bold text-slate-800 dark:text-slate-100">加入或拍攝掃描文件</h2>
 
@@ -3469,14 +3469,14 @@ brightnessSlider.addEventListener('input', () => {
         if (galleryFileInput) {
           galleryFileInput.removeAttribute('capture');
           try { galleryFileInput.capture = undefined; } catch (_) {}
-          galleryFileInput.setAttribute('accept', 'image/*,application/pdf,.pdf');
+          galleryFileInput.setAttribute('accept', 'image/*');
           galleryFileInput.multiple = true;
         }
 
         const input = document.createElement('input');
         input.type = 'file';
         input.multiple = true;
-        input.accept = 'image/*,application/pdf,.pdf';
+        input.accept = 'image/*';
         input.removeAttribute('capture');
         input.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none;z-index:-1;';
         input.setAttribute('aria-hidden', 'true');
@@ -3727,9 +3727,11 @@ brightnessSlider.addEventListener('input', () => {
     browseBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      // 同一個點擊手勢內：先開相簿 UI，再同步觸發系統選圖
-      openGalleryModal();
-      pickGalleryPhotos();
+      // 與舊版相同：直接 fileInput.click() + accept=image/* → 系統選單 相機/我的檔案/檔案
+      try { fileInput.removeAttribute('capture'); } catch (_) {}
+      fileInput.setAttribute('accept', 'image/*');
+      fileInput.value = '';
+      fileInput.click();
     });
     cameraBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -3737,14 +3739,18 @@ brightnessSlider.addEventListener('input', () => {
     });
     addMoreBtn.addEventListener('click', (e) => {
       e.preventDefault();
-      openGalleryModal();
-      pickGalleryPhotos();
+      try { fileInput.removeAttribute('capture'); } catch (_) {}
+      fileInput.setAttribute('accept', 'image/*');
+      fileInput.value = '';
+      fileInput.click();
     });
 
     dropZone.addEventListener('click', (e) => {
       if (!e.target.closest('button') && !e.target.closest('.no-drop-click')) {
-        openGalleryModal();
-        pickGalleryPhotos();
+        try { fileInput.removeAttribute('capture'); } catch (_) {}
+        fileInput.setAttribute('accept', 'image/*');
+        fileInput.value = '';
+        fileInput.click();
       }
     });
 
