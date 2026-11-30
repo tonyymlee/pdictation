@@ -44,6 +44,7 @@
   <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap');
 
@@ -127,7 +128,19 @@
     }
 
     .drag-handle {
-      touch-action: none;
+      touch-action: none !important;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      z-index: 30;
+      position: relative;
+    }
+    .page-card {
+      touch-action: pan-y;
+    }
+    .sortable-fallback {
+      opacity: 0.95 !important;
+      box-shadow: 0 12px 28px rgba(0,0,0,0.35) !important;
     }
 
     #cropCanvas {
@@ -228,10 +241,10 @@
         <div id="dropZone" class="border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-2xl p-3.5 sm:p-5 text-center transition-all hover:border-indigo-400 dark:hover:border-indigo-500 cursor-pointer">
           <!-- 注意：手機上 file input 不可用 display:none，否則系統相簿可能無法開啟 -->
           <!-- 選圖：不帶 capture，避免系統選單偏向「相機」；僅接受靜態圖片 -->
-          <input id="fileInput" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif" multiple class="sr-only-file" tabindex="-1" aria-hidden="true" />
+          <input id="fileInput" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.pdf" multiple class="sr-only-file" tabindex="-1" aria-hidden="true" />
           <!-- 拍照專用（僅「立即拍照掃描」使用） -->
           <input id="cameraInput" type="file" accept="image/*" capture="environment" class="sr-only-file" tabindex="-1" aria-hidden="true" />
-          <input id="galleryFileInput" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif" multiple class="sr-only-file" tabindex="-1" aria-hidden="true" />
+          <input id="galleryFileInput" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.pdf" multiple class="sr-only-file" tabindex="-1" aria-hidden="true" />
 
           <h2 class="text-base sm:text-lg font-bold text-slate-800 dark:text-slate-100">加入或拍攝掃描文件</h2>
 
@@ -240,7 +253,7 @@
               <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
               </svg>
-              <span>選擇圖片</span>
+              <span>選擇圖片 / PDF</span>
             </button>
 
             <button id="cameraBtn" type="button" class="touch-btn inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 rounded-xl shadow-sm transition-colors">
@@ -269,6 +282,11 @@
               <!-- 黑白 / 原圖（不使用高亮樣式） -->
               <button id="cycleFilterBtn" type="button" title="點擊切換黑白或原圖" class="touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0">
                 黑白
+              </button>
+
+              <!-- 文/全（不使用高亮樣式） -->
+              <button id="cycleTextBrightBtn" type="button" title="文：文字區亮度比設定低 15%；全：整圖同一亮度" class="touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0">
+                文
               </button>
 
               <!-- 方向切換：直向 / 橫向 -->
@@ -518,9 +536,8 @@
   <div id="cropModal" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex flex-col">
     <div class="px-4 py-3 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
       <div class="min-w-0">
-        <h3 class="text-sm sm:text-base font-bold text-white">調整矩形裁切框與掃描模式</h3>
-        <p id="cropPhotoInfo" class="text-[11px] text-cyan-300/90 truncate mt-0.5"></p>
-        <p class="text-[11px] text-slate-400">拖曳四個角點調整大小，或拖曳框內移動位置</p>
+        <h3 class="text-sm sm:text-base font-bold text-white truncate">調整矩形裁切 <span id="cropPageInfo" class="font-semibold text-cyan-300"></span></h3>
+        <p id="cropFileInfo" class="text-[11px] text-slate-400 truncate mt-0.5"></p>
       </div>
       <button id="closeCropModalBtn" type="button" class="touch-btn w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center" aria-label="關閉">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -534,24 +551,16 @@
       <canvas id="cropCanvas" class="max-w-full max-h-full rounded-lg shadow-2xl cursor-crosshair"></canvas>
     </div>
 
-    <!-- 底部控制列 -->
-    <div class="px-4 py-3 bg-slate-900 border-t border-slate-800 space-y-3 shrink-0" style="padding-bottom: max(0.875rem, env(safe-area-inset-bottom));">
-      <!-- 單頁濾鏡微調 -->
-      <div class="max-w-xl mx-auto flex items-center justify-center gap-2">
-        <button type="button" data-filter="bw" class="crop-filter-btn flex-1 py-2 px-3 rounded-xl text-xs font-semibold border border-indigo-500 bg-indigo-600 text-white transition-all">黑白</button>
-        <button type="button" data-filter="none" class="crop-filter-btn flex-1 py-2 px-3 rounded-xl text-xs font-semibold border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700 transition-all">原圖</button>
-        <button type="button" data-filter="enhance" class="crop-filter-btn flex-1 py-2 px-3 rounded-xl text-xs font-semibold border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700 transition-all">增亮</button>
-      </div>
-
-      <!-- 操作按鈕 -->
+    <!-- 底部控制列：2 個切換鈕 + 套用 -->
+    <div class="px-4 py-3 bg-slate-900 border-t border-slate-800 shrink-0" style="padding-bottom: max(0.875rem, env(safe-area-inset-bottom));">
       <div class="max-w-xl mx-auto flex items-center gap-2">
-        <button id="cropAutoDetectBtn" type="button" class="touch-btn px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-slate-700 text-xs font-semibold shrink-0">
+        <button id="cropFilterCycleBtn" type="button" title="切換：黑白 ↔ 原圖 ↔ 增亮" class="touch-btn flex-1 py-2.5 px-3 rounded-xl text-xs font-bold border border-cyan-400/60 bg-slate-800 text-cyan-300 transition-all">
+          黑白
+        </button>
+        <button id="cropFrameCycleBtn" type="button" title="切換：自動偵測 ↔ 還原全圖" class="touch-btn flex-1 py-2.5 px-3 rounded-xl text-xs font-bold border border-slate-600 bg-slate-800 text-slate-200 transition-all">
           自動偵測
         </button>
-        <button id="cropResetFullBtn" type="button" class="touch-btn px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold shrink-0">
-          還原全圖
-        </button>
-        <button id="cropApplyBtn" type="button" class="touch-btn flex-1 py-2 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold shadow-sm">
+        <button id="cropApplyBtn" type="button" class="touch-btn flex-[1.2] py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold shadow-sm">
           套用裁切
         </button>
       </div>
@@ -562,9 +571,8 @@
   <div id="drawModal" class="hidden fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-sm flex flex-col">
     <div class="px-3 sm:px-4 py-2.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
       <div class="min-w-0">
-        <h3 class="text-sm sm:text-base font-bold text-white truncate">畫筆 / 橡皮擦</h3>
-        <p id="drawPhotoInfo" class="text-[11px] text-cyan-300/90 truncate mt-0.5"></p>
-        <p class="text-[11px] text-slate-400 truncate">用手指塗抹；橡皮擦可塗白遮蓋不需要的部分</p>
+        <h3 class="text-sm sm:text-base font-bold text-white truncate">畫筆 / 橡皮擦 <span id="drawPageInfo" class="font-semibold text-cyan-300"></span></h3>
+        <p id="drawFileInfo" class="text-[11px] text-slate-400 truncate mt-0.5"></p>
       </div>
       <button id="closeDrawModalBtn" type="button" class="touch-btn w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center shrink-0" aria-label="關閉">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -735,6 +743,7 @@
     let autoCropEnabled = true;
     let globalScanFilter = 'bw';          // 預設黑白 ('bw' | 'none')
     let globalBrightness = 12;            // -60 ~ +60（預設 +12%）
+    let textBrightMode = 'text';          // 'text'=文 | 'full'=全
     let globalSharpness = 20;             // 0 ~ 100（預設 20%）
     let selectedOrientation = 'portrait'; // 'portrait' | 'landscape'
     let selectedMargin = 0;               // 預設無邊距 (0 | 10 | 20)
@@ -869,8 +878,8 @@
     const closeCropModalBtn = document.getElementById('closeCropModalBtn');
     const cropCanvas = document.getElementById('cropCanvas');
     const cropCanvasWrap = document.getElementById('cropCanvasWrap');
-    const cropAutoDetectBtn = document.getElementById('cropAutoDetectBtn');
-    const cropResetFullBtn = document.getElementById('cropResetFullBtn');
+    const cropFilterCycleBtn = document.getElementById('cropFilterCycleBtn');
+    const cropFrameCycleBtn = document.getElementById('cropFrameCycleBtn');
     const cropApplyBtn = document.getElementById('cropApplyBtn');
 
     // 畫筆／橡皮擦 DOM
@@ -1546,7 +1555,8 @@
           cropRect,
           globalScanFilter,
           globalBrightness,
-          globalSharpness
+          globalSharpness,
+          textBrightMode === 'text'
         );
 
         const finalDataUrl = processed ? processed.dataUrl : originalDataUrl;
@@ -1979,7 +1989,8 @@
             item.cropRect,
             mode,
             globalBrightness + (item.brightnessOffset || 0),
-            globalSharpness
+            globalSharpness,
+            textBrightMode === 'text'
           );
           if (processed) {
             item.dataUrl = processed.dataUrl;
@@ -2000,7 +2011,25 @@
       showStatus(`已更新全部 ${images.length} 張圖片（${filterLabelMap[globalScanFilter]}，亮度 ${brightnessVal.textContent}，銳利度 ${globalSharpness}%）。`, 'success');
     }
 
-    brightnessSlider.addEventListener('input', () => {
+    
+    const cycleTextBrightBtn = document.getElementById('cycleTextBrightBtn');
+    function syncTextBrightBtn() {
+      if (!cycleTextBrightBtn) return;
+      cycleTextBrightBtn.textContent = textBrightMode === 'text' ? '文' : '全';
+      // 與黑白鈕相同：不高亮
+      cycleTextBrightBtn.className = 'touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0';
+    }
+    if (cycleTextBrightBtn) {
+      cycleTextBrightBtn.addEventListener('click', () => {
+        textBrightMode = textBrightMode === 'text' ? 'full' : 'text';
+        syncTextBrightBtn();
+        if (images.length > 0) reprocessAllImages();
+        showStatus(textBrightMode === 'text' ? '文模式：文字區亮度比設定低 15%。' : '全模式：整圖使用同一亮度。', 'info');
+      });
+      syncTextBrightBtn();
+    }
+
+brightnessSlider.addEventListener('input', () => {
       globalBrightness = Number(brightnessSlider.value);
       syncAdjustLabels();
     });
@@ -2044,8 +2073,30 @@
       });
     }
 
-    function applyPostProcess(imgData, w, h, filterMode, brightness, sharpness) {
+    /** 依頁面旋轉角度載入圖片（供裁切／畫筆預覽） */
+    async function loadImageWithRotation(src, rotation = 0) {
+      const img = await loadImageElement(src);
+      const rot = ((rotation % 360) + 360) % 360;
+      if (!rot) return img;
+
+      const swap = rot === 90 || rot === 270;
+      const canvas = document.createElement('canvas');
+      canvas.width = swap ? img.naturalHeight : img.naturalWidth;
+      canvas.height = swap ? img.naturalWidth : img.naturalHeight;
+      const ctx = canvas.getContext('2d');
+      ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.rotate((rot * Math.PI) / 180);
+      ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
+
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
+      canvas.width = 0;
+      canvas.height = 0;
+      return loadImageElement(dataUrl);
+    }
+
+    function applyPostProcess(imgData, w, h, filterMode, brightness, sharpness, textMode = false) {
       const data = imgData.data;
+      const textBrightness = brightness - 15;
 
       if (filterMode === 'bw') {
         const len = w * h;
@@ -2082,9 +2133,10 @@
           }
         }
 
-        // 2. 門檻銳利化 + 黑白對比
+        // 2. 門檻銳利化 + 黑白對比（文模式：文字筆畫用亮度-15）
         const sharpAmount = sharpness > 0 ? (sharpness / 100) * 1.1 : 0;
-        const pivot = 148 - brightness;
+        const pivotFull = 148 - brightness;
+        const pivotText = 148 - textBrightness;
         const contrast = 2.6;
         const bwOut = new Uint8Array(len);
 
@@ -2099,6 +2151,14 @@
               const diff = val - avg;
               if (Math.abs(diff) > 10) {
                 val += diff * sharpAmount;
+              }
+            }
+
+            let pivot = pivotFull;
+            if (textMode && x > 0 && x < w - 1 && y > 0 && y < h - 1) {
+              const localAvg = (denoised[idx - 1] + denoised[idx + 1] + denoised[idx - w] + denoised[idx + w]) * 0.25;
+              if (denoised[idx] < localAvg - 8 || denoised[idx] < 150) {
+                pivot = pivotText;
               }
             }
 
@@ -2185,24 +2245,53 @@
         }
       }
 
-      if (filterMode === 'enhance') {
-        for (let i = 0; i < data.length; i += 4) {
-          data[i]     = (data[i]     - 20) * 1.22 + brightness;
-          data[i + 1] = (data[i + 1] - 20) * 1.22 + brightness;
-          data[i + 2] = (data[i + 2] - 20) * 1.22 + brightness;
+      if (filterMode === 'enhance' || brightness !== 0 || textMode) {
+        // 先建文字遮罩（比鄰域暗的像素）
+        let isText = null;
+        if (textMode) {
+          isText = new Uint8Array(w * h);
+          for (let y = 1; y < h - 1; y++) {
+            for (let x = 1; x < w - 1; x++) {
+              const idx = y * w + x;
+              const p = idx * 4;
+              const lum = (data[p] * 77 + data[p + 1] * 150 + data[p + 2] * 29) >> 8;
+              const pL = ((y * w + (x - 1)) * 4);
+              const pR = ((y * w + (x + 1)) * 4);
+              const pU = (((y - 1) * w + x) * 4);
+              const pD = (((y + 1) * w + x) * 4);
+              const avg = (
+                ((data[pL] * 77 + data[pL + 1] * 150 + data[pL + 2] * 29) >> 8) +
+                ((data[pR] * 77 + data[pR + 1] * 150 + data[pR + 2] * 29) >> 8) +
+                ((data[pU] * 77 + data[pU + 1] * 150 + data[pU + 2] * 29) >> 8) +
+                ((data[pD] * 77 + data[pD + 1] * 150 + data[pD + 2] * 29) >> 8)
+              ) * 0.25;
+              if (lum < avg - 8 || lum < 140) isText[idx] = 1;
+            }
+          }
         }
-      } else if (brightness !== 0) {
-        for (let i = 0; i < data.length; i += 4) {
-          data[i]     = data[i]     + brightness;
-          data[i + 1] = data[i + 1] + brightness;
-          data[i + 2] = data[i + 2] + brightness;
+
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const idx = y * w + x;
+            const i = idx * 4;
+            const bri = (textMode && isText && isText[idx]) ? (brightness - 15) : brightness;
+            if (filterMode === 'enhance') {
+              data[i]     = (data[i]     - 20) * 1.22 + bri;
+              data[i + 1] = (data[i + 1] - 20) * 1.22 + bri;
+              data[i + 2] = (data[i + 2] - 20) * 1.22 + bri;
+            } else if (bri !== 0) {
+              data[i]     = data[i]     + bri;
+              data[i + 1] = data[i + 1] + bri;
+              data[i + 2] = data[i + 2] + bri;
+            }
+          }
         }
       }
     }
 
-    function processImageWithRectAndFilter(img, cropRect, filterMode = 'bw', brightness = 12, sharpness = 20) {
+    function processImageWithRectAndFilter(img, cropRect, filterMode = 'bw', brightness = 12, sharpness = 20, textMode = false) {
       const hasCrop = !!cropRect;
-      const needsPixelFilter = filterMode !== 'none' || brightness !== 0 || sharpness > 0;
+      const needsPixelFilter = filterMode !== 'none' || brightness !== 0 || sharpness > 0 || textMode;
 
       if (!hasCrop && !needsPixelFilter) {
         return { dataUrl: img.src, width: img.naturalWidth, height: img.naturalHeight };
@@ -2230,7 +2319,7 @@
 
       if (needsPixelFilter) {
         const imgData = ctx.getImageData(0, 0, outW, outH);
-        applyPostProcess(imgData, outW, outH, filterMode, brightness, sharpness);
+        applyPostProcess(imgData, outW, outH, filterMode, brightness, sharpness, textMode);
         ctx.putImageData(imgData, 0, 0);
       }
 
@@ -2484,21 +2573,48 @@
     let dragStartPos = null;
     let dragStartRect = null;
 
+    const cropFilterOrder = ['bw', 'none', 'enhance'];
+    const cropFilterLabels = { bw: '黑白', none: '原圖', enhance: '增亮' };
+    let cropFrameAction = 'auto'; // 'auto' | 'full'
+
     function syncCropFilterButtons() {
-      document.querySelectorAll('.crop-filter-btn').forEach((btn) => {
-        const isActive = btn.dataset.filter === activeCropFilter;
-        btn.className = isActive
-          ? 'crop-filter-btn flex-1 py-2 px-3 rounded-xl text-xs font-semibold border border-indigo-500 bg-indigo-600 text-white transition-all'
-          : 'crop-filter-btn flex-1 py-2 px-3 rounded-xl text-xs font-semibold border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700 transition-all';
+      if (cropFilterCycleBtn) {
+        cropFilterCycleBtn.textContent = cropFilterLabels[activeCropFilter] || '黑白';
+      }
+      if (cropFrameCycleBtn) {
+        cropFrameCycleBtn.textContent = cropFrameAction === 'auto' ? '自動偵測' : '還原全圖';
+      }
+    }
+
+    if (cropFilterCycleBtn) {
+      cropFilterCycleBtn.addEventListener('click', () => {
+        const i = cropFilterOrder.indexOf(activeCropFilter);
+        activeCropFilter = cropFilterOrder[(i + 1) % cropFilterOrder.length];
+        syncCropFilterButtons();
+        drawCropEditor(); // 即時預覽濾鏡
       });
     }
 
-    document.querySelectorAll('.crop-filter-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        activeCropFilter = btn.dataset.filter;
+    if (cropFrameCycleBtn) {
+      cropFrameCycleBtn.addEventListener('click', () => {
+        if (!activeCropImg) return;
+        if (cropFrameAction === 'auto') {
+          const detected = detectDocumentRect(activeCropImg);
+          if (detected) {
+            activeCropRect = detected;
+          } else {
+            activeCropRect = { left: 0, top: 0, right: 1, bottom: 1 };
+            showStatus('此圖片已是滿版或無明顯邊框，已保留全圖。', 'info');
+          }
+          cropFrameAction = 'full';
+        } else {
+          activeCropRect = { left: 0, top: 0, right: 1, bottom: 1 };
+          cropFrameAction = 'auto';
+        }
         syncCropFilterButtons();
+        drawCropEditor();
       });
-    });
+    }
 
     function drawCropEditor() {
       if (!activeCropImg || !activeCropRect) return;
@@ -2523,7 +2639,16 @@
       const ctx = cropCanvas.getContext('2d');
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
+      // 即時濾鏡預覽
+      if (activeCropFilter === 'bw') {
+        ctx.filter = 'grayscale(1) contrast(1.12) brightness(1.02)';
+      } else if (activeCropFilter === 'enhance') {
+        ctx.filter = 'brightness(1.18) contrast(1.12) saturate(1.05)';
+      } else {
+        ctx.filter = 'none';
+      }
       ctx.drawImage(activeCropImg, 0, 0, drawW, drawH);
+      ctx.filter = 'none';
 
       const x0 = activeCropRect.left * drawW;
       const y0 = activeCropRect.top * drawH;
@@ -2586,34 +2711,43 @@
       });
     }
 
-    function formatPhotoEditInfo(itemId) {
+    function setPhotoEditInfo(pageElId, fileElId, itemId) {
       const idx = images.findIndex((i) => i.id === itemId);
-      if (idx === -1) return '';
+      const pageEl = document.getElementById(pageElId);
+      const fileEl = document.getElementById(fileElId);
+      if (idx === -1) {
+        if (pageEl) pageEl.textContent = '';
+        if (fileEl) fileEl.textContent = '';
+        return;
+      }
       const item = images[idx];
-      const page = idx + 1;
-      const total = images.length;
-      const name = (item.name || '未命名').trim();
-      const size = (item.width && item.height) ? ` · ${item.width}×${item.height}` : '';
-      return `第 ${page} / ${total} 頁 · ${name}${size}`;
+      if (pageEl) pageEl.textContent = `（第 ${idx + 1} / ${images.length} 頁）`;
+      if (fileEl) {
+        const name = (item.name || '未命名').trim();
+        const size = (item.width && item.height) ? ` · ${item.width}×${item.height}` : '';
+        fileEl.textContent = `${name}${size}`;
+      }
     }
 
     async function openCropModal(itemId) {
       const item = images.find((i) => i.id === itemId);
       if (!item) return;
 
-      const cropPhotoInfo = document.getElementById('cropPhotoInfo');
-      if (cropPhotoInfo) cropPhotoInfo.textContent = formatPhotoEditInfo(itemId);
+      setPhotoEditInfo('cropPageInfo', 'cropFileInfo', itemId);
 
       activeCropId = itemId;
       activeCropFilter = item.scanFilter || globalScanFilter;
+      cropFrameAction = 'auto';
       syncCropFilterButtons();
 
       cropModal.classList.remove('hidden');
       pushHistoryLayer('crop');
 
-      activeCropImg = await loadImageElement(item.originalDataUrl);
+      // 預覽含目前旋轉角度
+      activeCropImg = await loadImageWithRotation(item.originalDataUrl, item.rotation || 0);
 
-      if (item.cropRect) {
+      // 已旋轉預覽時，裁切框以旋轉後影像為準（重新偵測較合理）
+      if (item.cropRect && !(item.rotation % 360)) {
         activeCropRect = { ...item.cropRect };
       } else {
         const detected = detectDocumentRect(activeCropImg);
@@ -2743,25 +2877,7 @@
       }
     });
 
-    cropAutoDetectBtn.addEventListener('click', () => {
-      if (!activeCropImg) return;
-      const detected = detectDocumentRect(activeCropImg);
-      if (detected) {
-        activeCropRect = detected;
-        drawCropEditor();
-      } else {
-        activeCropRect = { left: 0, top: 0, right: 1, bottom: 1 };
-        drawCropEditor();
-        showStatus('此圖片已是滿版文件或無明顯背景邊框，已保留全圖。', 'info');
-      }
-    });
-
-    cropResetFullBtn.addEventListener('click', () => {
-      activeCropRect = { left: 0, top: 0, right: 1, bottom: 1 };
-      drawCropEditor();
-    });
-
-    cropApplyBtn.addEventListener('click', () => {
+    if (cropApplyBtn) cropApplyBtn.addEventListener('click', () => {
       if (!activeCropId || !activeCropImg || !activeCropRect) return;
       const idx = images.findIndex((i) => i.id === activeCropId);
       if (idx === -1) return;
@@ -2773,21 +2889,31 @@
         activeCropRect.bottom >= 0.995;
 
       const cropRectToUse = isFullFrame ? null : { ...activeCropRect };
+      // activeCropImg 已含旋轉預覽，直接處理後寫回
       const processed = processImageWithRectAndFilter(
         activeCropImg,
         cropRectToUse,
         activeCropFilter,
         globalBrightness + (images[idx].brightnessOffset || 0),
-        globalSharpness
+        globalSharpness,
+        textBrightMode === 'text'
       );
 
       if (processed) {
         images[idx].dataUrl = processed.dataUrl;
         images[idx].width = processed.width;
         images[idx].height = processed.height;
-        images[idx].cropRect = cropRectToUse;
-        images[idx].isCropped = !isFullFrame;
         images[idx].scanFilter = activeCropFilter;
+        images[idx].isCropped = !isFullFrame;
+        // 旋轉與裁切已燒進影像 → 重設旋轉，避免列表 CSS / PDF 再轉一次
+        images[idx].rotation = 0;
+        images[idx].cropRect = null;
+        // 以目前（已旋轉）畫面作為新的 original，之後調亮度才不會轉回舊方向
+        images[idx].originalDataUrl = activeCropImg.src || processed.dataUrl;
+        // 若有裁切，original 也用處理後結果，避免再套舊座標
+        if (!isFullFrame) {
+          images[idx].originalDataUrl = processed.dataUrl;
+        }
       }
 
       invalidatePdfCache();
@@ -2901,8 +3027,7 @@
     async function openDrawModal(itemId) {
       const item = images.find((i) => i.id === itemId);
       if (!item || !drawModal) return;
-      const drawPhotoInfo = document.getElementById('drawPhotoInfo');
-      if (drawPhotoInfo) drawPhotoInfo.textContent = formatPhotoEditInfo(itemId);
+      setPhotoEditInfo('drawPageInfo', 'drawFileInfo', itemId);
       drawActiveId = itemId;
       drawTool = 'eraser';
       drawBrush = Number(drawBrushSize && drawBrushSize.value) || 16;
@@ -2912,7 +3037,7 @@
       syncDrawColorUI();
       if (drawBrushSizeVal) drawBrushSizeVal.textContent = String(drawBrush);
 
-      drawBaseImg = await loadImageElement(item.dataUrl);
+      drawBaseImg = await loadImageWithRotation(item.dataUrl, item.rotation || 0);
       drawModal.classList.remove('hidden');
       pushHistoryLayer('draw');
       requestAnimationFrame(() => {
@@ -3260,10 +3385,11 @@
           images[idx].dataUrl = dataUrl;
           images[idx].width = Math.round(w);
           images[idx].height = Math.round(h);
-          // 同步 original，避免之後重跑濾鏡覆蓋手繪
+          // 同步 original，避免之後重跑濾鏡覆蓋手繪；旋轉已燒進畫面
           images[idx].originalDataUrl = dataUrl;
           images[idx].cropRect = null;
           images[idx].isCropped = false;
+          images[idx].rotation = 0;
           invalidatePdfCache();
           renderGrid();
           closeDrawModal(false);
@@ -3295,13 +3421,20 @@
       if (sortableInstance) sortableInstance.destroy();
       sortableInstance = new Sortable(imageGrid, {
         animation: 180,
+        draggable: '.page-card',
         handle: '.drag-handle',
         ghostClass: 'sortable-ghost',
         chosenClass: 'sortable-chosen',
         dragClass: 'sortable-drag',
-        delay: 80,
+        // 手機上用 fallback 才能穩定拖曳
+        forceFallback: true,
+        fallbackOnBody: true,
+        fallbackTolerance: 4,
+        fallbackClass: 'sortable-fallback',
+        delay: 120,
         delayOnTouchOnly: true,
-        touchStartThreshold: 4,
+        touchStartThreshold: 5,
+        preventOnFilter: false,
         onEnd: function (evt) {
           const oldIndex = evt.oldIndex;
           const newIndex = evt.newIndex;
@@ -3337,7 +3470,7 @@
           galleryFileInput.removeAttribute('capture');
           galleryFileInput.setAttribute(
             'accept',
-            'image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif'
+            'image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.pdf'
           );
           galleryFileInput.multiple = true;
         }
@@ -3346,7 +3479,7 @@
         input.type = 'file';
         input.multiple = true;
         // 不設定 capture → 系統不應優先／強制開啟相機
-        input.accept = 'image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif';
+        input.accept = 'image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.pdf';
         input.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none;z-index:-1;';
         input.setAttribute('aria-hidden', 'true');
         input.tabIndex = -1;
@@ -3437,13 +3570,13 @@
       const files = raw.filter((f) => {
         const t = (f.type || '').toLowerCase();
         const n = (f.name || '').toLowerCase();
-        if (t.startsWith('image/')) return true;
+        if (t.startsWith('image/') || t === 'application/pdf') return true;
         if (!t && f.size > 0) return true;
-        return /\.(jpe?g|png|webp|gif|bmp|heic|heif|tif|tiff)$/i.test(n);
+        return /\.(jpe?g|png|webp|gif|bmp|heic|heif|tif|tiff|pdf)$/i.test(n);
       });
 
       if (files.length === 0) {
-        showStatus('請選擇有效的圖片檔案（JPG / PNG / HEIC 等）。', 'error');
+        showStatus('請選擇圖片或 PDF 檔案。', 'error');
         return;
       }
 
@@ -3452,6 +3585,15 @@
       let ok = 0;
       for (const file of files) {
         try {
+          if ((file.type || '').toLowerCase() === 'application/pdf' || /\.pdf$/i.test(file.name || '')) {
+            const pages = await expandPdfToPageImages(file);
+            for (const page of pages) {
+              const id = 'gal_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8);
+              galleryItems.push({ id: id, name: page.name, dataUrl: page.dataUrl });
+              ok++;
+            }
+            continue;
+          }
           const dataUrl = await readFileAsDataURL(file);
           if (!dataUrl || typeof dataUrl !== 'string') continue;
           const id = 'gal_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8);
@@ -3514,7 +3656,8 @@
             cropRect,
             globalScanFilter,
             globalBrightness,
-            globalSharpness
+            globalSharpness,
+            textBrightMode === 'text'
           );
 
           images.push({
@@ -3663,64 +3806,132 @@
       });
     }
 
+    function isPdfFile(file) {
+      const t = (file.type || '').toLowerCase();
+      const n = (file.name || '').toLowerCase();
+      return t === 'application/pdf' || n.endsWith('.pdf');
+    }
+
+    function isImageFile(file) {
+      const t = (file.type || '').toLowerCase();
+      const n = (file.name || '').toLowerCase();
+      if (t.startsWith('image/')) return true;
+      return /\.(jpe?g|png|webp|gif|bmp|heic|heif|tif|tiff)$/i.test(n);
+    }
+
+    async function expandPdfToPageImages(file) {
+      if (typeof pdfjsLib === 'undefined') {
+        throw new Error('PDF.js 未載入');
+      }
+      try {
+        pdfjsLib.GlobalWorkerOptions.workerSrc =
+          'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      } catch (_) {}
+
+      const data = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data }).promise;
+      const base = (file.name || 'document').replace(/\.pdf$/i, '');
+      const pages = [];
+      const maxPages = Math.min(pdf.numPages, 50);
+
+      for (let i = 1; i <= maxPages; i++) {
+        showStatus('正在讀取 PDF 第 ' + i + ' / ' + maxPages + ' 頁…', 'info');
+        const page = await pdf.getPage(i);
+        const unscaled = page.getViewport({ scale: 1 });
+        const scale = Math.min(2.5, 2000 / Math.max(unscaled.width, unscaled.height));
+        const viewport = page.getViewport({ scale });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.floor(viewport.width);
+        canvas.height = Math.floor(viewport.height);
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        await page.render({ canvasContext: ctx, viewport }).promise;
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+        pages.push({
+          name: base + '_p' + i + '.jpg',
+          dataUrl,
+          width: canvas.width,
+          height: canvas.height
+        });
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+      return pages;
+    }
+
+    async function pushProcessedImageFromDataUrl(originalDataUrl, name) {
+      const imgEl = await loadImageElement(originalDataUrl);
+      let cropRect = null;
+      let isCropped = false;
+      if (autoCropEnabled) {
+        const detected = detectDocumentRect(imgEl);
+        if (detected) {
+          cropRect = detected;
+          isCropped = true;
+        }
+      }
+      const processed = processImageWithRectAndFilter(
+        imgEl,
+        cropRect,
+        globalScanFilter,
+        globalBrightness,
+        globalSharpness,
+        textBrightMode === 'text'
+      );
+      images.push({
+        id: 'img_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8),
+        name: name || ('掃描_' + (images.length + 1) + '.jpg'),
+        originalDataUrl,
+        dataUrl: processed ? processed.dataUrl : originalDataUrl,
+        rotation: 0,
+        width: processed ? processed.width : imgEl.naturalWidth,
+        height: processed ? processed.height : imgEl.naturalHeight,
+        cropRect,
+        isCropped,
+        scanFilter: globalScanFilter,
+        brightnessOffset: 0
+      });
+      return isCropped;
+    }
+
     async function handleFiles(fileList) {
-      const files = Array.from(fileList).filter((file) => file.type.startsWith('image/'));
+      const raw = Array.from(fileList || []);
+      const files = raw.filter((f) => isImageFile(f) || isPdfFile(f));
       if (files.length === 0) {
-        showStatus('請選擇有效的圖片檔案（JPG、PNG、WebP）。', 'error');
+        showStatus('請選擇圖片（JPG、PNG…）或 PDF 檔案。', 'error');
         return;
       }
 
       const wasEmpty = images.length === 0;
+      showStatus('正在載入檔案…', 'info');
 
-      showStatus(
-        autoCropEnabled
-          ? `正在載入並自動矩形裁切 ${files.length} 張圖片...`
-          : `正在載入 ${files.length} 張圖片...`,
-        'info'
-      );
-
+      let added = 0;
       let croppedCount = 0;
+      let pdfPages = 0;
 
       for (const file of files) {
         try {
-          const originalDataUrl = await readFileAsDataURL(file);
-          const imgEl = await loadImageElement(originalDataUrl);
-
-          let cropRect = null;
-          let isCropped = false;
-
-          if (autoCropEnabled) {
-            const detected = detectDocumentRect(imgEl);
-            if (detected) {
-              cropRect = detected;
-              isCropped = true;
-              croppedCount++;
+          if (isPdfFile(file)) {
+            const pages = await expandPdfToPageImages(file);
+            for (const page of pages) {
+              const cropped = await pushProcessedImageFromDataUrl(page.dataUrl, page.name);
+              if (cropped) croppedCount++;
+              added++;
+              pdfPages++;
             }
+          } else {
+            const originalDataUrl = await readFileAsDataURL(file);
+            const cropped = await pushProcessedImageFromDataUrl(
+              originalDataUrl,
+              file.name || ('掃描_' + (images.length + 1) + '.jpg')
+            );
+            if (cropped) croppedCount++;
+            added++;
           }
-
-          const processed = processImageWithRectAndFilter(
-            imgEl,
-            cropRect,
-            globalScanFilter,
-            globalBrightness,
-            globalSharpness
-          );
-
-          images.push({
-            id: 'img_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8),
-            name: file.name || `掃描_${images.length + 1}.jpg`,
-            originalDataUrl,
-            dataUrl: processed ? processed.dataUrl : originalDataUrl,
-            rotation: 0,
-            width: processed ? processed.width : imgEl.naturalWidth,
-            height: processed ? processed.height : imgEl.naturalHeight,
-            cropRect,
-            isCropped,
-            scanFilter: globalScanFilter,
-            brightnessOffset: 0
-          });
         } catch (err) {
-          console.error('載入圖片失敗:', err);
+          console.error('載入失敗:', err);
+          showStatus('無法載入「' + (file.name || '檔案') + '」', 'error');
         }
       }
 
@@ -3731,14 +3942,14 @@
         detectFirstLineLanguage(images[0].dataUrl);
       }
 
-      if (autoCropEnabled) {
-        if (croppedCount > 0) {
-          showStatus(`已加入 ${files.length} 張圖片（自動矩形裁切 ${croppedCount} 張，模式：${filterLabelMap[globalScanFilter]}）。`, 'success');
-        } else {
-          showStatus(`已加入 ${files.length} 張圖片（未偵測到背景外框，保留全圖，模式：${filterLabelMap[globalScanFilter]}）。`, 'info');
-        }
+      if (added === 0) {
+        showStatus('沒有成功加入任何頁面。', 'error');
+      } else if (pdfPages > 0) {
+        showStatus('已加入 ' + added + ' 頁（含 PDF ' + pdfPages + ' 頁）。', 'success');
+      } else if (autoCropEnabled && croppedCount > 0) {
+        showStatus('已加入 ' + added + ' 張圖片（自動裁切 ' + croppedCount + ' 張）。', 'success');
       } else {
-        showStatus(`已加入 ${files.length} 張圖片（模式：${filterLabelMap[globalScanFilter]}）。`, 'success');
+        showStatus('已加入 ' + added + ' 張圖片。', 'success');
       }
     }
 
@@ -3795,7 +4006,7 @@
       images.forEach((item, index) => {
         const card = document.createElement('div');
         card.dataset.id = item.id;
-        card.className = 'group bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm hover:border-indigo-300 dark:hover:border-indigo-700 transition-all animate-fade-in flex flex-col';
+        card.className = 'page-card group bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm hover:border-indigo-300 dark:hover:border-indigo-700 transition-all animate-fade-in flex flex-col';
 
         card.innerHTML = `
           <div class="relative aspect-[4/3] bg-slate-100 dark:bg-slate-950 flex items-center justify-center overflow-hidden p-2">
@@ -3826,7 +4037,7 @@
             </button>
             <button
               type="button"
-              class="drag-handle absolute top-2 right-2 w-8 h-8 rounded-lg bg-white/90 dark:bg-slate-800/90 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 flex items-center justify-center cursor-grab active:cursor-grabbing shadow-xs"
+              class="drag-handle absolute top-2 right-2 w-10 h-10 rounded-xl bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 flex items-center justify-center cursor-grab active:cursor-grabbing shadow-md"
               title="按住拖曳排序"
               aria-label="按住拖曳排序"
             >
@@ -3843,6 +4054,30 @@
             </div>
 
             <div class="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                data-action="move-up"
+                data-id="${item.id}"
+                class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center transition-colors disabled:opacity-30"
+                title="上移一頁"
+                aria-label="上移一頁"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                data-action="move-down"
+                data-id="${item.id}"
+                class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center transition-colors disabled:opacity-30"
+                title="下移一頁"
+                aria-label="下移一頁"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
               <button
                 type="button"
                 data-action="crop"
@@ -3919,7 +4154,7 @@
         const mode = item.scanFilter || globalScanFilter;
         try {
           const imgEl = await loadImageElement(item.originalDataUrl);
-          const processed = processImageWithRectAndFilter(imgEl, item.cropRect, mode, effectiveBrightness, globalSharpness);
+          const processed = processImageWithRectAndFilter(imgEl, item.cropRect, mode, effectiveBrightness, globalSharpness, textBrightMode === 'text');
           if (processed) {
             item.dataUrl = processed.dataUrl;
             item.width = processed.width;
@@ -3935,6 +4170,24 @@
           );
         } catch (err) {
           console.error('調整單頁亮度失敗:', err);
+        }
+      } else if (action === 'move-up') {
+        const i = images.findIndex((x) => x.id === id);
+        if (i > 0) {
+          const t = images[i - 1];
+          images[i - 1] = images[i];
+          images[i] = t;
+          invalidatePdfCache();
+          renderGrid();
+        }
+      } else if (action === 'move-down') {
+        const i = images.findIndex((x) => x.id === id);
+        if (i >= 0 && i < images.length - 1) {
+          const t = images[i + 1];
+          images[i + 1] = images[i];
+          images[i] = t;
+          invalidatePdfCache();
+          renderGrid();
         }
       } else if (action === 'draw') {
         openDrawModal(id);
