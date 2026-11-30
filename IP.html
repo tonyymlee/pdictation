@@ -2876,6 +2876,7 @@ brightnessSlider.addEventListener('input', () => {
         activeCropRect.bottom >= 0.995;
 
       const cropRectToUse = isFullFrame ? null : { ...activeCropRect };
+      // activeCropImg 已含旋轉預覽，直接處理後寫回
       const processed = processImageWithRectAndFilter(
         activeCropImg,
         cropRectToUse,
@@ -2889,9 +2890,17 @@ brightnessSlider.addEventListener('input', () => {
         images[idx].dataUrl = processed.dataUrl;
         images[idx].width = processed.width;
         images[idx].height = processed.height;
-        images[idx].cropRect = cropRectToUse;
-        images[idx].isCropped = !isFullFrame;
         images[idx].scanFilter = activeCropFilter;
+        images[idx].isCropped = !isFullFrame;
+        // 旋轉與裁切已燒進影像 → 重設旋轉，避免列表 CSS / PDF 再轉一次
+        images[idx].rotation = 0;
+        images[idx].cropRect = null;
+        // 以目前（已旋轉）畫面作為新的 original，之後調亮度才不會轉回舊方向
+        images[idx].originalDataUrl = activeCropImg.src || processed.dataUrl;
+        // 若有裁切，original 也用處理後結果，避免再套舊座標
+        if (!isFullFrame) {
+          images[idx].originalDataUrl = processed.dataUrl;
+        }
       }
 
       invalidatePdfCache();
