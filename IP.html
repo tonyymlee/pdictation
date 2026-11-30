@@ -2060,6 +2060,27 @@ brightnessSlider.addEventListener('input', () => {
       });
     }
 
+    /** 依頁面旋轉角度載入圖片（供裁切／畫筆預覽） */
+    async function loadImageWithRotation(src, rotation = 0) {
+      const img = await loadImageElement(src);
+      const rot = ((rotation % 360) + 360) % 360;
+      if (!rot) return img;
+
+      const swap = rot === 90 || rot === 270;
+      const canvas = document.createElement('canvas');
+      canvas.width = swap ? img.naturalHeight : img.naturalWidth;
+      canvas.height = swap ? img.naturalWidth : img.naturalHeight;
+      const ctx = canvas.getContext('2d');
+      ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.rotate((rot * Math.PI) / 180);
+      ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
+
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
+      canvas.width = 0;
+      canvas.height = 0;
+      return loadImageElement(dataUrl);
+    }
+
     function applyPostProcess(imgData, w, h, filterMode, brightness, sharpness, textMode = false) {
       const data = imgData.data;
       const textBrightness = brightness - 15;
@@ -2709,9 +2730,11 @@ brightnessSlider.addEventListener('input', () => {
       cropModal.classList.remove('hidden');
       pushHistoryLayer('crop');
 
-      activeCropImg = await loadImageElement(item.originalDataUrl);
+      // 預覽含目前旋轉角度
+      activeCropImg = await loadImageWithRotation(item.originalDataUrl, item.rotation || 0);
 
-      if (item.cropRect) {
+      // 已旋轉預覽時，裁切框以旋轉後影像為準（重新偵測較合理）
+      if (item.cropRect && !(item.rotation % 360)) {
         activeCropRect = { ...item.cropRect };
       } else {
         const detected = detectDocumentRect(activeCropImg);
@@ -2992,7 +3015,7 @@ brightnessSlider.addEventListener('input', () => {
       syncDrawColorUI();
       if (drawBrushSizeVal) drawBrushSizeVal.textContent = String(drawBrush);
 
-      drawBaseImg = await loadImageElement(item.dataUrl);
+      drawBaseImg = await loadImageWithRotation(item.dataUrl, item.rotation || 0);
       drawModal.classList.remove('hidden');
       pushHistoryLayer('draw');
       requestAnimationFrame(() => {
@@ -3340,10 +3363,11 @@ brightnessSlider.addEventListener('input', () => {
           images[idx].dataUrl = dataUrl;
           images[idx].width = Math.round(w);
           images[idx].height = Math.round(h);
-          // 同步 original，避免之後重跑濾鏡覆蓋手繪
+          // 同步 original，避免之後重跑濾鏡覆蓋手繪；旋轉已燒進畫面
           images[idx].originalDataUrl = dataUrl;
           images[idx].cropRect = null;
           images[idx].isCropped = false;
+          images[idx].rotation = 0;
           invalidatePdfCache();
           renderGrid();
           closeDrawModal(false);
