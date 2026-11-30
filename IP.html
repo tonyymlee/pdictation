@@ -4037,6 +4037,30 @@ brightnessSlider.addEventListener('input', () => {
             <div class="flex items-center gap-1 shrink-0">
               <button
                 type="button"
+                data-action="move-up"
+                data-id="${item.id}"
+                class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center transition-colors disabled:opacity-30"
+                title="上移一頁"
+                aria-label="上移一頁"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                data-action="move-down"
+                data-id="${item.id}"
+                class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center transition-colors disabled:opacity-30"
+                title="下移一頁"
+                aria-label="下移一頁"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
+              <button
+                type="button"
                 data-action="crop"
                 data-id="${item.id}"
                 class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-emerald-50 dark:bg-slate-800 dark:hover:bg-emerald-950/70 text-slate-600 hover:text-emerald-600 dark:text-slate-300 dark:hover:text-emerald-400 flex items-center justify-center transition-colors"
@@ -4127,6 +4151,24 @@ brightnessSlider.addEventListener('input', () => {
           );
         } catch (err) {
           console.error('調整單頁亮度失敗:', err);
+        }
+      } else if (action === 'move-up') {
+        const i = images.findIndex((x) => x.id === id);
+        if (i > 0) {
+          const t = images[i - 1];
+          images[i - 1] = images[i];
+          images[i] = t;
+          invalidatePdfCache();
+          renderGrid();
+        }
+      } else if (action === 'move-down') {
+        const i = images.findIndex((x) => x.id === id);
+        if (i >= 0 && i < images.length - 1) {
+          const t = images[i + 1];
+          images[i + 1] = images[i];
+          images[i] = t;
+          invalidatePdfCache();
+          renderGrid();
         }
       } else if (action === 'draw') {
         openDrawModal(id);
