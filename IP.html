@@ -3499,23 +3499,25 @@ brightnessSlider.addEventListener('input', () => {
     // 必須在同一個使用者手勢內同步呼叫 click()，不可 setTimeout，否則手機無法開啟相簿
     // 每次動態建立「無 capture」的 input，避免系統選單出現相機／偏向拍照
     function pickGalleryPhotos(mode) {
-      // mode: 'images' 相簿圖 | 'files' 系統檔案（含 PDF）
-      const acceptVal = (mode === 'files')
-        ? '*/*'
-        : '.jpg,.jpeg,.png,.webp,.gif,.bmp,.heic,.heif,.pdf,application/pdf';
+      // mode:
+      //   'files'  → 我的檔案：accept=*/*（走文件選單）
+      //   'album'  → 相簿：同樣不用 capture；並提示勿點相機
+      //   'images' → 相容舊呼叫
       try {
-        if (galleryFileInput) {
-          galleryFileInput.removeAttribute('capture');
-          try { galleryFileInput.capture = undefined; } catch (_) {}
-          galleryFileInput.setAttribute('accept', acceptVal);
-          galleryFileInput.multiple = true;
-        }
+        showStatus('若出現系統選單，請選「檔案／我的檔案」，不要選相機', 'info');
 
         const input = document.createElement('input');
         input.type = 'file';
         input.multiple = true;
-        input.accept = acceptVal;
         input.removeAttribute('capture');
+        // 永不使用 image/* 或 capture，降低相機被列為預設來源的機率
+        if (mode === 'files') {
+          input.accept = '*/*';
+        } else {
+          // 相簿：只用副檔名，避免 image/* 觸發媒體／相機 intent
+          input.accept = '.jpg,.jpeg,.png,.webp,.gif,.bmp,.heic,.heif,.pdf';
+        }
+
         input.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none;z-index:-1;';
         input.setAttribute('aria-hidden', 'true');
         input.tabIndex = -1;
@@ -3536,27 +3538,27 @@ brightnessSlider.addEventListener('input', () => {
             cleanup();
           }
         });
-
-        // 取消選擇時也清掉節點（部分瀏覽器不會觸發 change）
         input.addEventListener('cancel', cleanup);
         setTimeout(cleanup, 120000);
 
         document.body.appendChild(input);
+        // 必須在使用者手勢內同步 click
         input.click();
       } catch (err) {
-        console.error('無法開啟相簿選擇:', err);
-        // 後備：用頁面上的 galleryFileInput
+        console.error('無法開啟檔案選擇:', err);
         try {
           if (galleryFileInput) {
             galleryFileInput.removeAttribute('capture');
+            galleryFileInput.accept = '*/*';
             galleryFileInput.value = '';
             galleryFileInput.click();
           }
         } catch (err2) {
-          showStatus('無法開啟相簿，請再試一次。', 'error');
+          showStatus('無法開啟檔案選單，請再試一次。', 'error');
         }
       }
     }
+
 
     function renderGalleryGrid() {
       const hasItems = galleryItems.length > 0;
@@ -3780,16 +3782,18 @@ brightnessSlider.addEventListener('input', () => {
       sourceFolderBtn.addEventListener('click', (e) => {
         e.preventDefault();
         closeSourcePicker();
+        // 我的檔案：文件選單（*/*）
         openGalleryModal();
-        pickGalleryPhotos('images');
+        pickGalleryPhotos('files');
       });
     }
     if (sourceSystemBtn) {
       sourceSystemBtn.addEventListener('click', (e) => {
         e.preventDefault();
         closeSourcePicker();
+        // 相簿：副檔名 accept（仍可能被 Android 顯示相機，請選檔案）
         openGalleryModal();
-        pickGalleryPhotos('files');
+        pickGalleryPhotos('album');
       });
     }
     if (sourceCamBtn) {
