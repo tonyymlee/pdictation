@@ -243,7 +243,8 @@
           <!-- 選圖：不帶 capture，避免系統選單偏向「相機」；僅接受靜態圖片 -->
           <input id="fileInput" type="file" accept="*/*" multiple class="sr-only-file" tabindex="-1" aria-hidden="true" />
           <!-- 拍照專用（僅「立即拍照掃描」使用） -->
-          <input id="cameraInput" type="file" accept="image/*" capture="environment" class="sr-only-file" tabindex="-1" aria-hidden="true" />
+          <!-- 不再使用 capture / image/*，避免系統選單出現相機；拍照只走 getUserMedia -->
+          <input id="cameraInput" type="file" accept="*/*" class="sr-only-file" tabindex="-1" aria-hidden="true" />
           <input id="galleryFileInput" type="file" accept="*/*" multiple class="sr-only-file" tabindex="-1" aria-hidden="true" />
 
           <h2 class="text-base sm:text-lg font-bold text-slate-800 dark:text-slate-100">加入或拍攝掃描文件</h2>
@@ -639,6 +640,25 @@
   </div>
 
   <!-- 自訂相簿瀏覽選擇視窗（手機：相簿風格格線，非系統檔案總管） -->
+  <!-- 選檔前提示：Android 系統選單若出現相機請改點「檔案」 -->
+  <div id="filePickTipModal" class="hidden fixed inset-0 z-[70] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-5">
+      <h3 class="text-base font-bold text-slate-900 dark:text-white mb-2">選檔說明</h3>
+      <p class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-3">
+        下一步是<strong class="text-slate-900 dark:text-white">手機系統</strong>選單，網站無法移除「相機」圖示。
+      </p>
+      <ul class="text-sm text-slate-600 dark:text-slate-300 space-y-1.5 mb-4 list-disc pl-5">
+        <li>請點 <strong class="text-cyan-600 dark:text-cyan-400">檔案</strong> 或 <strong class="text-cyan-600 dark:text-cyan-400">我的檔案</strong></li>
+        <li>不要點「相機」</li>
+        <li>若要拍照，請關閉後改用本頁的「相機」</li>
+      </ul>
+      <div class="flex gap-2">
+        <button type="button" id="filePickTipCancelBtn" class="touch-btn flex-1 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-sm font-semibold">取消</button>
+        <button type="button" id="filePickTipOkBtn" class="touch-btn flex-1 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-bold">知道了，選檔案</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 匯入來源選擇（取代系統「相機/攝錄/檔案」混亂選單） -->
   <div id="sourcePickerModal" class="hidden fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="w-full sm:max-w-sm bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden" style="padding-bottom: max(1rem, env(safe-area-inset-bottom));">
@@ -1304,7 +1324,7 @@
 
     async function startLiveCamera(deviceId = null) {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        cameraInput.click();
+        showStatus("無法開啟系統相機選單（已停用）。請使用「立即拍照掃描」或「我的檔案」。", "info");
         return;
       }
 
@@ -1407,7 +1427,7 @@
         if (historyLayer === 'camera') {
           historyLayer = 'main';
         }
-        cameraInput.click();
+        showStatus("無法開啟系統相機選單（已停用）。請使用「立即拍照掃描」或「我的檔案」。", "info");
       }
     }
 
@@ -3499,63 +3519,46 @@ brightnessSlider.addEventListener('input', () => {
     // 必須在同一個使用者手勢內同步呼叫 click()，不可 setTimeout，否則手機無法開啟相簿
     // 每次動態建立「無 capture」的 input，避免系統選單出現相機／偏向拍照
     function pickGalleryPhotos(mode) {
-      // mode:
-      //   'files'  → 我的檔案：accept=*/*（走文件選單）
-      //   'album'  → 相簿：同樣不用 capture；並提示勿點相機
-      //   'images' → 相容舊呼叫
+      // Android 無法隱藏系統「相機」圖示；此處統一用 */*，並先顯示操作提示
       try {
-        showStatus('若出現系統選單，請選「檔案／我的檔案」，不要選相機', 'info');
-
-        const input = document.createElement('input');
-        input.type = 'file';
-        input.multiple = true;
-        input.removeAttribute('capture');
-        // 永不使用 image/* 或 capture，降低相機被列為預設來源的機率
-        if (mode === 'files') {
+        const tip = document.getElementById('filePickTipModal');
+        const go = () => {
+          if (tip) tip.classList.add('hidden');
+          const input = document.createElement('input');
+          input.type = 'file';
+          input.multiple = true;
           input.accept = '*/*';
-        } else {
-          // 相簿：只用副檔名，避免 image/* 觸發媒體／相機 intent
-          input.accept = '.jpg,.jpeg,.png,.webp,.gif,.bmp,.heic,.heif,.pdf';
-        }
-
-        input.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none;z-index:-1;';
-        input.setAttribute('aria-hidden', 'true');
-        input.tabIndex = -1;
-
-        const cleanup = () => {
-          try { input.remove(); } catch (_) {}
+          input.removeAttribute('capture');
+          input.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none;';
+          const cleanup = () => { try { input.remove(); } catch (_) {} };
+          input.addEventListener('change', async () => {
+            try {
+              if (input.files && input.files.length) {
+                if (galleryModal.classList.contains('hidden')) openGalleryModal();
+                await addFilesToGallery(input.files);
+              }
+            } finally { cleanup(); }
+          });
+          input.addEventListener('cancel', cleanup);
+          setTimeout(cleanup, 120000);
+          document.body.appendChild(input);
+          input.click();
         };
 
-        input.addEventListener('change', async () => {
-          try {
-            if (input.files && input.files.length > 0) {
-              if (galleryModal.classList.contains('hidden')) {
-                openGalleryModal();
-              }
-              await addFilesToGallery(input.files);
-            }
-          } finally {
-            cleanup();
-          }
-        });
-        input.addEventListener('cancel', cleanup);
-        setTimeout(cleanup, 120000);
-
-        document.body.appendChild(input);
-        // 必須在使用者手勢內同步 click
-        input.click();
-      } catch (err) {
-        console.error('無法開啟檔案選擇:', err);
-        try {
-          if (galleryFileInput) {
-            galleryFileInput.removeAttribute('capture');
-            galleryFileInput.accept = '*/*';
-            galleryFileInput.value = '';
-            galleryFileInput.click();
-          }
-        } catch (err2) {
-          showStatus('無法開啟檔案選單，請再試一次。', 'error');
+        if (tip) {
+          tip.classList.remove('hidden');
+          const ok = document.getElementById('filePickTipOkBtn');
+          const cancel = document.getElementById('filePickTipCancelBtn');
+          const onOk = (e) => { e.preventDefault(); ok.removeEventListener('click', onOk); go(); };
+          const onCancel = (e) => { e.preventDefault(); tip.classList.add('hidden'); };
+          if (ok) ok.addEventListener('click', onOk, { once: true });
+          if (cancel) cancel.addEventListener('click', onCancel, { once: true });
+        } else {
+          go();
         }
+      } catch (err) {
+        console.error(err);
+        showStatus('無法開啟檔案選單', 'error');
       }
     }
 
