@@ -243,8 +243,7 @@
           <!-- 選圖：不帶 capture，避免系統選單偏向「相機」；僅接受靜態圖片 -->
           <input id="fileInput" type="file" accept="*/*" multiple class="sr-only-file" tabindex="-1" aria-hidden="true" />
           <!-- 拍照專用（僅「立即拍照掃描」使用） -->
-          <!-- 不再使用 capture / image/*，避免系統選單出現相機；拍照只走 getUserMedia -->
-          <input id="cameraInput" type="file" accept="*/*" class="sr-only-file" tabindex="-1" aria-hidden="true" />
+          <input id="cameraInput" type="file" accept="image/*" capture="environment" class="sr-only-file" tabindex="-1" aria-hidden="true" />
           <input id="galleryFileInput" type="file" accept="*/*" multiple class="sr-only-file" tabindex="-1" aria-hidden="true" />
 
           <h2 class="text-base sm:text-lg font-bold text-slate-800 dark:text-slate-100">加入或拍攝掃描文件</h2>
@@ -640,58 +639,6 @@
   </div>
 
   <!-- 自訂相簿瀏覽選擇視窗（手機：相簿風格格線，非系統檔案總管） -->
-  <!-- 選檔前提示：Android 系統選單若出現相機請改點「檔案」 -->
-  <div id="filePickTipModal" class="hidden fixed inset-0 z-[70] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-5">
-      <h3 class="text-base font-bold text-slate-900 dark:text-white mb-2">選檔說明</h3>
-      <p class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-3">
-        下一步是<strong class="text-slate-900 dark:text-white">手機系統</strong>選單，網站無法移除「相機」圖示。
-      </p>
-      <ul class="text-sm text-slate-600 dark:text-slate-300 space-y-1.5 mb-4 list-disc pl-5">
-        <li>請點 <strong class="text-cyan-600 dark:text-cyan-400">檔案</strong> 或 <strong class="text-cyan-600 dark:text-cyan-400">我的檔案</strong></li>
-        <li>不要點「相機」</li>
-        <li>若要拍照，請關閉後改用本頁的「相機」</li>
-      </ul>
-      <div class="flex gap-2">
-        <button type="button" id="filePickTipCancelBtn" class="touch-btn flex-1 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-sm font-semibold">取消</button>
-        <button type="button" id="filePickTipOkBtn" class="touch-btn flex-1 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-bold">知道了，選檔案</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- 匯入來源選擇（取代系統「相機/攝錄/檔案」混亂選單） -->
-  <div id="sourcePickerModal" class="hidden fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-    <div class="w-full sm:max-w-sm bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden" style="padding-bottom: max(1rem, env(safe-area-inset-bottom));">
-      <div class="px-5 pt-4 pb-2 flex items-center justify-between">
-        <h3 class="text-base font-bold text-slate-900 dark:text-white">選擇一項操作</h3>
-        <button type="button" id="sourcePickerCloseBtn" class="touch-btn w-9 h-9 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center" aria-label="關閉">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
-        </button>
-      </div>
-      <p class="px-5 text-xs text-slate-500 dark:text-slate-400 mb-3">請在本頁選擇來源（不使用系統相機選單）</p>
-      <div class="px-5 pb-5 grid grid-cols-3 gap-3">
-        <button type="button" id="sourceFolderBtn" class="touch-btn flex flex-col items-center gap-2 p-3 rounded-2xl bg-slate-50 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/40 border border-slate-200 dark:border-slate-700">
-          <span class="w-14 h-14 rounded-2xl bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-300 flex items-center justify-center">
-            <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/></svg>
-          </span>
-          <span class="text-xs font-bold text-slate-800 dark:text-slate-100">資料夾</span>
-        </button>
-        <button type="button" id="sourceSystemBtn" class="touch-btn flex flex-col items-center gap-2 p-3 rounded-2xl bg-slate-50 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/40 border border-slate-200 dark:border-slate-700">
-          <span class="w-14 h-14 rounded-2xl bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-300 flex items-center justify-center">
-            <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 19a2 2 0 01-2-2V7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v1M5 19h14a2 2 0 002-2v-5a2 2 0 00-2-2H9a2 2 0 00-2 2v5a2 2 0 01-2 2z"/></svg>
-          </span>
-          <span class="text-xs font-bold text-slate-800 dark:text-slate-100">系統檔案</span>
-        </button>
-        <button type="button" id="sourceCamBtn" class="touch-btn flex flex-col items-center gap-2 p-3 rounded-2xl bg-slate-50 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/40 border border-slate-200 dark:border-slate-700">
-          <span class="w-14 h-14 rounded-2xl bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-300 flex items-center justify-center">
-            <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-          </span>
-          <span class="text-xs font-bold text-slate-800 dark:text-slate-100">相機</span>
-        </button>
-      </div>
-    </div>
-  </div>
-
   <div id="galleryModal" class="hidden fixed inset-0 z-50 bg-white dark:bg-slate-950 flex flex-col">
     <!-- 頂部導覽 -->
     <div class="px-3 sm:px-4 h-12 sm:h-14 flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 shrink-0 bg-white dark:bg-slate-950">
@@ -1324,7 +1271,7 @@
 
     async function startLiveCamera(deviceId = null) {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        showStatus("無法開啟系統相機選單（已停用）。請使用「立即拍照掃描」或「我的檔案」。", "info");
+        cameraInput.click();
         return;
       }
 
@@ -1427,7 +1374,7 @@
         if (historyLayer === 'camera') {
           historyLayer = 'main';
         }
-        showStatus("無法開啟系統相機選單（已停用）。請使用「立即拍照掃描」或「我的檔案」。", "info");
+        cameraInput.click();
       }
     }
 
@@ -2919,8 +2866,6 @@ brightnessSlider.addEventListener('input', () => {
       if (exitConfirmOpen) {
         hideExitConfirm();
         armBackTrap();
-      } else if (document.getElementById('sourcePickerModal') && !document.getElementById('sourcePickerModal').classList.contains('hidden')) {
-        closeSourcePicker();
       } else if (!liveCameraModal.classList.contains('hidden')) {
         closeLiveCameraModal();
       } else if (!cropModal.classList.contains('hidden')) {
@@ -3518,50 +3463,62 @@ brightnessSlider.addEventListener('input', () => {
 
     // 必須在同一個使用者手勢內同步呼叫 click()，不可 setTimeout，否則手機無法開啟相簿
     // 每次動態建立「無 capture」的 input，避免系統選單出現相機／偏向拍照
-    function pickGalleryPhotos(mode) {
-      // Android 無法隱藏系統「相機」圖示；此處統一用 */*，並先顯示操作提示
+    function pickGalleryPhotos() {
       try {
-        const tip = document.getElementById('filePickTipModal');
-        const go = () => {
-          if (tip) tip.classList.add('hidden');
-          const input = document.createElement('input');
-          input.type = 'file';
-          input.multiple = true;
-          input.accept = '*/*';
-          input.removeAttribute('capture');
-          input.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none;';
-          const cleanup = () => { try { input.remove(); } catch (_) {} };
-          input.addEventListener('change', async () => {
-            try {
-              if (input.files && input.files.length) {
-                if (galleryModal.classList.contains('hidden')) openGalleryModal();
-                await addFilesToGallery(input.files);
-              }
-            } finally { cleanup(); }
-          });
-          input.addEventListener('cancel', cleanup);
-          setTimeout(cleanup, 120000);
-          document.body.appendChild(input);
-          input.click();
+        // accept=*/* → Android 通常只顯示「檔案／文件」，不會帶相機、攝錄機
+        if (galleryFileInput) {
+          galleryFileInput.removeAttribute('capture');
+          try { galleryFileInput.capture = undefined; } catch (_) {}
+          galleryFileInput.setAttribute('accept', '*/*');
+          galleryFileInput.multiple = true;
+        }
+
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.multiple = true;
+        input.accept = '*/*';
+        input.removeAttribute('capture');
+        input.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none;z-index:-1;';
+        input.setAttribute('aria-hidden', 'true');
+        input.tabIndex = -1;
+
+        const cleanup = () => {
+          try { input.remove(); } catch (_) {}
         };
 
-        if (tip) {
-          tip.classList.remove('hidden');
-          const ok = document.getElementById('filePickTipOkBtn');
-          const cancel = document.getElementById('filePickTipCancelBtn');
-          const onOk = (e) => { e.preventDefault(); ok.removeEventListener('click', onOk); go(); };
-          const onCancel = (e) => { e.preventDefault(); tip.classList.add('hidden'); };
-          if (ok) ok.addEventListener('click', onOk, { once: true });
-          if (cancel) cancel.addEventListener('click', onCancel, { once: true });
-        } else {
-          go();
-        }
+        input.addEventListener('change', async () => {
+          try {
+            if (input.files && input.files.length > 0) {
+              if (galleryModal.classList.contains('hidden')) {
+                openGalleryModal();
+              }
+              await addFilesToGallery(input.files);
+            }
+          } finally {
+            cleanup();
+          }
+        });
+
+        // 取消選擇時也清掉節點（部分瀏覽器不會觸發 change）
+        input.addEventListener('cancel', cleanup);
+        setTimeout(cleanup, 120000);
+
+        document.body.appendChild(input);
+        input.click();
       } catch (err) {
-        console.error(err);
-        showStatus('無法開啟檔案選單', 'error');
+        console.error('無法開啟相簿選擇:', err);
+        // 後備：用頁面上的 galleryFileInput
+        try {
+          if (galleryFileInput) {
+            galleryFileInput.removeAttribute('capture');
+            galleryFileInput.value = '';
+            galleryFileInput.click();
+          }
+        } catch (err2) {
+          showStatus('無法開啟相簿，請再試一次。', 'error');
+        }
       }
     }
-
 
     function renderGalleryGrid() {
       const hasItems = galleryItems.length > 0;
@@ -3741,12 +3698,12 @@ brightnessSlider.addEventListener('input', () => {
     galleryAddMoreBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      openSourcePicker();
+      pickGalleryPhotos();
     });
     galleryEmptyPickBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      openSourcePicker();
+      pickGalleryPhotos();
     });
     galleryConfirmBtn.addEventListener('click', (e) => {
       e.preventDefault();
@@ -3767,50 +3724,12 @@ brightnessSlider.addEventListener('input', () => {
     // =========================================================================
     // 檔案上傳與拍照事件
     // =========================================================================
-    function openSourcePicker() {
-      const m = document.getElementById('sourcePickerModal');
-      if (m) m.classList.remove('hidden');
-    }
-    function closeSourcePicker() {
-      const m = document.getElementById('sourcePickerModal');
-      if (m) m.classList.add('hidden');
-    }
-
-    const sourcePickerCloseBtn = document.getElementById('sourcePickerCloseBtn');
-    const sourceFolderBtn = document.getElementById('sourceFolderBtn');
-    const sourceSystemBtn = document.getElementById('sourceSystemBtn');
-    const sourceCamBtn = document.getElementById('sourceCamBtn');
-    if (sourcePickerCloseBtn) sourcePickerCloseBtn.addEventListener('click', closeSourcePicker);
-    if (sourceFolderBtn) {
-      sourceFolderBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        closeSourcePicker();
-        // 我的檔案：文件選單（*/*）
-        openGalleryModal();
-        pickGalleryPhotos('files');
-      });
-    }
-    if (sourceSystemBtn) {
-      sourceSystemBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        closeSourcePicker();
-        // 相簿：副檔名 accept（仍可能被 Android 顯示相機，請選檔案）
-        openGalleryModal();
-        pickGalleryPhotos('album');
-      });
-    }
-    if (sourceCamBtn) {
-      sourceCamBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        closeSourcePicker();
-        openLiveCameraModal();
-      });
-    }
-
     browseBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      openSourcePicker();
+      // 同一個點擊手勢內：先開相簿 UI，再同步觸發系統選圖
+      openGalleryModal();
+      pickGalleryPhotos();
     });
     cameraBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -3818,12 +3737,14 @@ brightnessSlider.addEventListener('input', () => {
     });
     addMoreBtn.addEventListener('click', (e) => {
       e.preventDefault();
-      openSourcePicker();
+      openGalleryModal();
+      pickGalleryPhotos();
     });
 
     dropZone.addEventListener('click', (e) => {
       if (!e.target.closest('button') && !e.target.closest('.no-drop-click')) {
-        openSourcePicker();
+        openGalleryModal();
+        pickGalleryPhotos();
       }
     });
 
