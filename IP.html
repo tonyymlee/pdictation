@@ -231,7 +231,7 @@
   </header>
 
   <!-- 主要內容 -->
-  <main class="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 pt-3 sm:pt-6 pb-28">
+  <main class="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 pt-3 sm:pt-6 pb-28 lg:pb-10">
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-8 items-start">
 
       <!-- 左欄：上傳、精簡設定與頁面排列區 -->
@@ -376,6 +376,9 @@
                 <button type="button" data-fn-code="E" data-fn-label="cloze" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">cloze</button>
                 <button type="button" data-fn-code="E" data-fn-label="reader" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">reader</button>
               </div>
+
+              <!-- 英文作業版本後綴（依 gb / rstb / proof / wb / cloze 顯示） -->
+              <div id="filenameEnVersionShortcuts" class="hidden mt-1.5 flex flex-wrap gap-1.5"></div>
 
               <!-- 手動輸入 M 後顯示 -->
               <div id="filenameMShortcuts" class="hidden mt-2 flex flex-wrap gap-1.5">
@@ -1616,6 +1619,7 @@
     const filenameMShortcuts = document.getElementById('filenameMShortcuts');
     const filenameRenShortcuts = document.getElementById('filenameRenShortcuts');
     const filenameKeShortcuts = document.getElementById('filenameKeShortcuts');
+    const filenameEnVersionShortcuts = document.getElementById('filenameEnVersionShortcuts');
     const filenameLangCycleBtn = document.getElementById('filenameLangCycleBtn');
     let detectedFilenameLang = null; // 'C' | 'E' | 'M' | '人' | '科' | null
 
@@ -1636,10 +1640,47 @@
       '科': filenameKeShortcuts
     };
 
+    // 英文作業類型 → 版本後綴按鈕
+    // gb → v1u/v2u/v3u  → P4e_gbv1u
+    // rstb → v1m/v2m/v3m → P4e_rstbv1m
+    // proof / wb → v1/v2/v3 → P4e_proofv1_ / P4e_wbv1_
+    // cloze → ex → P4e_cloze_ex
+    const EN_VERSION_MAP = {
+      gb: [
+        { label: 'v1u', suffix: 'v1u' },
+        { label: 'v2u', suffix: 'v2u' },
+        { label: 'v3u', suffix: 'v3u' }
+      ],
+      rstb: [
+        { label: 'v1m', suffix: 'v1m' },
+        { label: 'v2m', suffix: 'v2m' },
+        { label: 'v3m', suffix: 'v3m' }
+      ],
+      proof: [
+        { label: 'v1', suffix: 'v1_' },
+        { label: 'v2', suffix: 'v2_' },
+        { label: 'v3', suffix: 'v3_' }
+      ],
+      wb: [
+        { label: 'v1', suffix: 'v1_' },
+        { label: 'v2', suffix: 'v2_' },
+        { label: 'v3', suffix: 'v3_' }
+      ],
+      cloze: [
+        { label: 'ex', suffix: '_ex' }
+      ]
+    };
+
+    const EN_VERSION_STRIP_RE = /(v[123]u|v[123]m|v[123]_?|_ex)$/i;
+
     function hideFilenameShortcuts() {
       Object.values(filenameShortcutWraps).forEach((el) => {
         if (el) el.classList.add('hidden');
       });
+      if (filenameEnVersionShortcuts) {
+        filenameEnVersionShortcuts.classList.add('hidden');
+        filenameEnVersionShortcuts.innerHTML = '';
+      }
     }
 
     function syncLangCycleBtn(lang) {
@@ -1648,12 +1689,91 @@
       filenameLangCycleBtn.textContent = item ? item.label : '中';
     }
 
+    /** 從檔名解析英文作業類型（gb / rstb / proof / wb / cloze …） */
+    function getEnglishHomeworkTypeFromFilename(val) {
+      const v = (val || '').trim().toLowerCase();
+      // 較長關鍵字優先，避免 gb 誤匹配
+      const known = ['rstb', 'proof', 'cloze', 'reader', 'dict', 'gb', 'wb'];
+      for (const t of known) {
+        const re = new RegExp(`^[a-z]{1,2}\\d{1,2}e[_]?${t}`, 'i');
+        if (re.test(v)) return t;
+      }
+      return null;
+    }
+
+    function renderEnVersionShortcuts(hwType, activeSuffix) {
+      if (!filenameEnVersionShortcuts) return;
+      const options = EN_VERSION_MAP[hwType];
+      if (!options || !options.length) {
+        filenameEnVersionShortcuts.classList.add('hidden');
+        filenameEnVersionShortcuts.innerHTML = '';
+        return;
+      }
+      filenameEnVersionShortcuts.innerHTML = options
+        .map((opt) => {
+          const active = activeSuffix === opt.suffix;
+          const cls = active
+            ? 'fn-ver-btn touch-btn px-2 py-1 rounded-lg border border-indigo-500 bg-indigo-600 text-[11px] font-semibold text-white'
+            : 'fn-ver-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200';
+          return `<button type="button" data-ver-suffix="${opt.suffix}" class="${cls}">${opt.label}</button>`;
+        })
+        .join('');
+      filenameEnVersionShortcuts.classList.remove('hidden');
+    }
+
+    function syncEnVersionShortcutsFromInput() {
+      if (!filenameEnVersionShortcuts) return;
+      const val = (pdfFilenameInput.value || '').trim();
+      const hwType = getEnglishHomeworkTypeFromFilename(val);
+      if (!hwType || !EN_VERSION_MAP[hwType]) {
+        filenameEnVersionShortcuts.classList.add('hidden');
+        filenameEnVersionShortcuts.innerHTML = '';
+        return;
+      }
+      // 偵測目前已選的版本後綴
+      let activeSuffix = null;
+      const lower = val.toLowerCase();
+      for (const opt of EN_VERSION_MAP[hwType]) {
+        if (lower.endsWith(opt.suffix.toLowerCase())) {
+          activeSuffix = opt.suffix;
+          break;
+        }
+      }
+      renderEnVersionShortcuts(hwType, activeSuffix);
+    }
+
+    function applyEnVersionSuffix(suffix) {
+      const val = (pdfFilenameInput.value || '').trim();
+      const prefix = getTypedGradePrefix();
+      const hwType = getEnglishHomeworkTypeFromFilename(val);
+      if (!hwType || !EN_VERSION_MAP[hwType]) return;
+
+      // 固定基底：P4e_gb / P4e_proof / P4e_cloze …
+      const base = `${prefix}e_${hwType}`;
+      pdfFilenameInput.value = `${base}${suffix}`;
+      filenameManuallyEdited = true;
+      showFilenameShortcuts('E');
+      invalidatePdfCache();
+      if (filenameEnShortcuts) {
+        filenameEnShortcuts.querySelectorAll('.fn-shortcut-btn').forEach((btn) => {
+          const active = (btn.getAttribute('data-fn-label') || '').toLowerCase() === hwType;
+          btn.className = active
+            ? 'fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-indigo-500 bg-indigo-600 text-[11px] font-semibold text-white'
+            : 'fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200';
+        });
+      }
+      renderEnVersionShortcuts(hwType, suffix);
+    }
+
     function showFilenameShortcuts(lang) {
       detectedFilenameLang = lang;
       hideFilenameShortcuts();
       const wrap = filenameShortcutWraps[lang];
       if (wrap) wrap.classList.remove('hidden');
       syncLangCycleBtn(lang);
+      if (lang === 'E') {
+        syncEnVersionShortcutsFromInput();
+      }
     }
 
     // 檔名前綴：優先使用輸入框已輸入的年級（如 P4 / P5），否則用系統學年
@@ -1694,6 +1814,9 @@
             : 'fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200';
         });
       }
+      if (lang === 'E') {
+        syncEnVersionShortcutsFromInput();
+      }
     }
 
     function setFilenameLang(lang, keepSuffix) {
@@ -1730,6 +1853,17 @@
         applyFilenameShortcut(lang, btn.getAttribute('data-fn-label'));
       });
     });
+
+    // 英文版本後綴按鈕（v1u / v1m / v1 / ex …）
+    if (filenameEnVersionShortcuts) {
+      filenameEnVersionShortcuts.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-ver-suffix]');
+        if (!btn) return;
+        e.preventDefault();
+        e.stopPropagation();
+        applyEnVersionSuffix(btn.getAttribute('data-ver-suffix'));
+      });
+    }
 
     // 中 / 英 / 數 / 人 / 科 循環切換
     if (filenameLangCycleBtn) {
