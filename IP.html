@@ -231,7 +231,7 @@
   </header>
 
   <!-- 主要內容 -->
-  <main class="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 pt-3 sm:pt-6 pb-28 lg:pb-10">
+  <main class="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 pt-3 sm:pt-6 pb-28">
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-8 items-start">
 
       <!-- 左欄：上傳、精簡設定與頁面排列區 -->
@@ -286,7 +286,7 @@
 
               <!-- 文/全（不使用高亮樣式） -->
               <button id="cycleTextBrightBtn" type="button" title="文：文字區亮度比設定低 15%；全：整圖同一亮度" class="touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0">
-                文
+                全
               </button>
 
               <!-- 方向切換：直向 / 橫向 -->
@@ -351,7 +351,7 @@
                 </div>
               </div>
               <div class="relative flex items-center">
-                <input id="pdfFilename" type="text" value="P4X_" placeholder="P4X_" class="touch-btn w-full pl-3 pr-11 py-1.5 text-sm border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+                <input id="pdfFilename" type="text" value="P4x_" placeholder="P4x_" class="touch-btn w-full pl-3 pr-11 py-1.5 text-sm border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
                 <span class="absolute right-3 text-xs font-semibold text-slate-400 dark:text-slate-500">.pdf</span>
               </div>
 
@@ -368,13 +368,13 @@
 
               <!-- 偵測 / 手動輸入 E 後顯示 -->
               <div id="filenameEnShortcuts" class="hidden mt-2 flex flex-wrap gap-1.5">
-                <button type="button" data-fn-code="E" data-fn-label="Dict" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">Dict</button>
-                <button type="button" data-fn-code="E" data-fn-label="GB" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">GB</button>
+                <button type="button" data-fn-code="E" data-fn-label="dict" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">dict</button>
+                <button type="button" data-fn-code="E" data-fn-label="gb" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">gb</button>
                 <button type="button" data-fn-code="E" data-fn-label="proof" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">proof</button>
-                <button type="button" data-fn-code="E" data-fn-label="RSTB" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">RSTB</button>
-                <button type="button" data-fn-code="E" data-fn-label="WB" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">WB</button>
-                <button type="button" data-fn-code="E" data-fn-label="Cloze" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">Cloze</button>
-                <button type="button" data-fn-code="E" data-fn-label="Reader" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">Reader</button>
+                <button type="button" data-fn-code="E" data-fn-label="rstb" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">rstb</button>
+                <button type="button" data-fn-code="E" data-fn-label="wb" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">wb</button>
+                <button type="button" data-fn-code="E" data-fn-label="cloze" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">cloze</button>
+                <button type="button" data-fn-code="E" data-fn-label="reader" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">reader</button>
               </div>
 
               <!-- 手動輸入 M 後顯示 -->
@@ -382,19 +382,19 @@
                 <button type="button" data-fn-code="M" data-fn-label="思訓" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">思訓</button>
                 <button type="button" data-fn-code="M" data-fn-label="小老工" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">小老工</button>
                 <button type="button" data-fn-code="M" data-fn-label="課工" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">課工</button>
-                <button type="button" data-fn-code="M" data-fn-label="Exam" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">Exam</button>
+                <button type="button" data-fn-code="M" data-fn-label="exam" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">exam</button>
               </div>
 
               <!-- 手動輸入 人 後顯示 -->
               <div id="filenameRenShortcuts" class="hidden mt-2 flex flex-wrap gap-1.5">
                 <button type="button" data-fn-code="人" data-fn-label="温工" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">温工</button>
-                <button type="button" data-fn-code="人" data-fn-label="Exam" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">Exam</button>
+                <button type="button" data-fn-code="人" data-fn-label="exam" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">exam</button>
               </div>
 
               <!-- 手動輸入 / 切換 科 後顯示 -->
               <div id="filenameKeShortcuts" class="hidden mt-2 flex flex-wrap gap-1.5">
                 <button type="button" data-fn-code="科" data-fn-label="科工" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">科工</button>
-                <button type="button" data-fn-code="科" data-fn-label="Exam" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">Exam</button>
+                <button type="button" data-fn-code="科" data-fn-label="exam" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">exam</button>
               </div>
             </div>
           </div>
@@ -422,7 +422,7 @@
 
         <!-- 空狀態提示 -->
         <div id="emptyStateHint" class="text-center py-5 text-slate-400 dark:text-slate-500 text-xs sm:text-sm">
-          尚未加入任何圖片。請 <span class="font-medium text-slate-600 dark:text-slate-300">選擇圖片</span> 或 <span class="font-medium text-slate-600 dark:text-slate-300">立即拍照掃描</span>。
+          尚未加入任何圖片。請點擊上方的 <span class="font-medium text-slate-600 dark:text-slate-300">選擇圖片</span> 或 <span class="font-medium text-slate-600 dark:text-slate-300">立即拍照掃描</span>。
         </div>
       </div>
 
@@ -438,17 +438,23 @@
     </div>
   </main>
 
-  <!-- 手機版底部固定操作列 -->
-  <div class="lg:hidden fixed bottom-0 inset-x-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 px-3.5 py-2.5 z-30 shadow-[0_-4px_12px_rgba(15,23,42,0.06)] dark:shadow-[0_-4px_16px_rgba(0,0,0,0.4)] transition-colors" style="padding-bottom: max(0.625rem, env(safe-area-inset-bottom));">
+  <!-- 底部固定操作列（安裝 App 在底部左側；手機另有匯出／建立 PDF） -->
+  <div class="fixed bottom-0 inset-x-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 px-3.5 py-2.5 z-30 shadow-[0_-4px_12px_rgba(15,23,42,0.06)] dark:shadow-[0_-4px_16px_rgba(0,0,0,0.4)] transition-colors" style="padding-bottom: max(0.625rem, env(safe-area-inset-bottom));">
     <div class="max-w-xl mx-auto flex items-center gap-2">
-      <button id="mobileExportJpgBtn" type="button" disabled class="touch-btn flex-1 py-2.5 px-3 text-sm font-semibold text-indigo-700 dark:text-indigo-200 bg-indigo-50 dark:bg-indigo-950/60 active:bg-indigo-100 dark:active:bg-indigo-900/70 border border-indigo-200 dark:border-indigo-800 disabled:opacity-40 disabled:cursor-not-allowed rounded-xl shadow-sm flex items-center justify-center gap-1.5 transition-all min-w-0">
+      <button id="installAppBtn" type="button" title="加入主畫面，像 App 一樣使用" class="touch-btn py-2.5 px-3 text-sm font-semibold text-indigo-700 dark:text-indigo-200 bg-indigo-50 dark:bg-indigo-950/60 active:bg-indigo-100 dark:active:bg-indigo-900/70 border border-indigo-200 dark:border-indigo-800 rounded-xl shadow-sm flex items-center justify-center gap-1.5 transition-all shrink-0">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+        </svg>
+        <span class="whitespace-nowrap">安裝 App</span>
+      </button>
+      <button id="mobileExportJpgBtn" type="button" disabled class="touch-btn flex-1 py-2.5 px-3 text-sm font-semibold text-indigo-700 dark:text-indigo-200 bg-indigo-50 dark:bg-indigo-950/60 active:bg-indigo-100 dark:active:bg-indigo-900/70 border border-indigo-200 dark:border-indigo-800 disabled:opacity-40 disabled:cursor-not-allowed rounded-xl shadow-sm flex items-center justify-center gap-1.5 transition-all min-w-0 lg:hidden">
         <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
         </svg>
         <span id="mobileExportJpgText" class="truncate">匯出 JPG</span>
         <span id="mobileJpgCountBadge" class="hidden bg-indigo-500 text-white text-xs px-1.5 py-0.5 rounded-full shrink-0">0</span>
       </button>
-      <button id="mobileConvertBtn" type="button" disabled class="touch-btn flex-1 py-2.5 px-3 text-sm font-semibold text-white bg-indigo-600 active:bg-indigo-700 disabled:bg-slate-300 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 disabled:cursor-not-allowed rounded-xl shadow-sm flex items-center justify-center gap-1.5 transition-all min-w-0">
+      <button id="mobileConvertBtn" type="button" disabled class="touch-btn flex-1 py-2.5 px-3 text-sm font-semibold text-white bg-indigo-600 active:bg-indigo-700 disabled:bg-slate-300 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 disabled:cursor-not-allowed rounded-xl shadow-sm flex items-center justify-center gap-1.5 transition-all min-w-0 lg:hidden">
         <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
         </svg>
@@ -709,6 +715,32 @@
     </div>
   </div>
 
+  <!-- 安裝 App / 加入主畫面說明 -->
+  <div id="installAppModal" class="hidden fixed inset-0 z-[60] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-sm rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden animate-fade-in">
+      <div class="px-5 pt-5 pb-3">
+        <div class="w-12 h-12 mx-auto rounded-2xl bg-indigo-600 flex items-center justify-center text-white mb-3">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+          </svg>
+        </div>
+        <h3 class="text-base font-bold text-slate-900 dark:text-white text-center">加入主畫面</h3>
+        <p id="installAppModalDesc" class="text-xs text-slate-500 dark:text-slate-400 mt-2 text-center leading-relaxed">
+          把本工具加到手機主畫面，之後可像 App 一樣一鍵開啟。
+        </p>
+        <ol id="installAppSteps" class="mt-3 space-y-2 text-xs text-slate-600 dark:text-slate-300 list-decimal list-inside text-left"></ol>
+      </div>
+      <div class="p-4 flex flex-col gap-2">
+        <button id="installAppConfirmBtn" type="button" class="touch-btn w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold shadow-sm transition-colors">
+          立即安裝
+        </button>
+        <button id="installAppCloseBtn" type="button" class="touch-btn w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm font-semibold transition-colors">
+          關閉
+        </button>
+      </div>
+    </div>
+  </div>
+
   <script>
     const { jsPDF } = window.jspdf;
 
@@ -736,14 +768,14 @@
     }
 
     const gradePrefix = getAcademicGradePrefix();
-    const defaultFilePrefix = `${gradePrefix}X_`;
+    const defaultFilePrefix = `${gradePrefix}x_`;
 
     // 應用程式狀態
     let images = [];
     let autoCropEnabled = true;
     let globalScanFilter = 'bw';          // 預設黑白 ('bw' | 'none')
     let globalBrightness = 12;            // -60 ~ +60（預設 +12%）
-    let textBrightMode = 'text';          // 'text'=文 | 'full'=全
+    let textBrightMode = 'full';          // 'text'=文 | 'full'=全
     let globalSharpness = 20;             // 0 ~ 100（預設 20%）
     let selectedOrientation = 'portrait'; // 'portrait' | 'landscape'
     let selectedMargin = 0;               // 預設無邊距 (0 | 10 | 20)
@@ -1663,15 +1695,25 @@
       return m ? m[1] : gradePrefix;
     }
 
+    /** 科目代碼寫入檔名時一律小寫（C/E/M → c/e/m），人／科維持原樣 */
+    function filenameLangCode(lang) {
+      if (lang === 'C' || lang === 'E' || lang === 'M') return lang.toLowerCase();
+      return lang;
+    }
+
+    /** 英文標籤轉小寫；中文等維持原樣 */
+    function filenameLabelForCode(label) {
+      if (!label) return '';
+      if (/^[\x00-\x7F]+$/.test(label)) return label.toLowerCase();
+      return label;
+    }
+
     function applyFilenameShortcut(lang, label) {
       const prefix = getTypedGradePrefix();
-      if (lang === 'E') {
-        // e.g. 輸入框是 P4… → P4EGB_
-        pdfFilenameInput.value = `${prefix}E${label}_`;
-      } else {
-        // e.g. P4C中默 / P4M思訓 / P4人温工 / P4科科工
-        pdfFilenameInput.value = `${prefix}${lang}${label}`;
-      }
+      const code = filenameLangCode(lang);
+      const lab = filenameLabelForCode(label);
+      // e.g. P4e_gb / P4c_中默 / P4m_思訓 / P4人_温工 / P4科_科工
+      pdfFilenameInput.value = `${prefix}${code}_${lab}`;
       filenameManuallyEdited = true;
       showFilenameShortcuts(lang);
       invalidatePdfCache();
@@ -1690,19 +1732,17 @@
       // 切換科目：保留輸入框已有的年級前綴
       const val = (pdfFilenameInput.value || '').trim();
       const prefix = getTypedGradePrefix();
+      const code = filenameLangCode(lang);
       let suffix = '';
       if (keepSuffix && val.length > prefix.length + 1) {
-        suffix = val.slice(prefix.length + 1).replace(/_+$/, '');
+        const rest = val.slice(prefix.length);
+        const m = rest.match(/^[a-zA-Z人科]_?(.*)$/);
+        suffix = m ? m[1].replace(/^_+/, '').replace(/_+$/, '') : rest.replace(/^[_a-zA-Z人科]+/, '').replace(/_+$/, '');
       }
-      if (lang === 'E') {
-        pdfFilenameInput.value = suffix ? `${prefix}E${suffix}_` : `${prefix}E_`;
-      } else {
-        pdfFilenameInput.value = suffix ? `${prefix}${lang}${suffix}` : `${prefix}${lang}_`;
-      }
+      pdfFilenameInput.value = suffix ? `${prefix}${code}_${suffix}` : `${prefix}${code}_`;
       filenameManuallyEdited = true;
       showFilenameShortcuts(lang);
       invalidatePdfCache();
-      // 重置快捷鈕高亮
       const wrap = filenameShortcutWraps[lang];
       if (wrap) {
         wrap.querySelectorAll('.fn-shortcut-btn').forEach((btn) => {
@@ -1773,28 +1813,29 @@
         const zhCount = zhChars.length;
 
         const currentVal = pdfFilenameInput.value.trim();
-        const defaultPrefixRegex = new RegExp(`^${gradePrefix}[XCE]_$`, 'i');
+        // 接受舊格式大寫與新格式小寫：P4X_ / P4x_ / P4C_ / P4c_ / P4E_ / P4e_
+        const defaultPrefixRegex = new RegExp(`^${gradePrefix}[xXcCeE]_$`);
         const isDefaultPrefix = currentVal === '' || defaultPrefixRegex.test(currentVal);
 
         if (isDefaultPrefix) {
           if (enWords.length >= 3 && enLetterCount >= zhCount * 2) {
-            pdfFilenameInput.value = `${gradePrefix}E_`;
-            ocrDetectBadge.textContent = `偵測為英文 (${gradePrefix}E_)`;
+            pdfFilenameInput.value = `${gradePrefix}e_`;
+            ocrDetectBadge.textContent = `偵測為英文 (${gradePrefix}e_)`;
             showFilenameShortcuts('E');
             invalidatePdfCache();
           } else if (zhCount >= 3 && zhCount * 2 > enLetterCount) {
-            pdfFilenameInput.value = `${gradePrefix}C_`;
-            ocrDetectBadge.textContent = `偵測為中文 (${gradePrefix}C_)`;
+            pdfFilenameInput.value = `${gradePrefix}c_`;
+            ocrDetectBadge.textContent = `偵測為中文 (${gradePrefix}c_)`;
             showFilenameShortcuts('C');
             invalidatePdfCache();
           } else if (enLetterCount > zhCount) {
-            pdfFilenameInput.value = `${gradePrefix}E_`;
-            ocrDetectBadge.textContent = `偵測為英文 (${gradePrefix}E_)`;
+            pdfFilenameInput.value = `${gradePrefix}e_`;
+            ocrDetectBadge.textContent = `偵測為英文 (${gradePrefix}e_)`;
             showFilenameShortcuts('E');
             invalidatePdfCache();
           } else if (zhCount > 0) {
-            pdfFilenameInput.value = `${gradePrefix}C_`;
-            ocrDetectBadge.textContent = `偵測為中文 (${gradePrefix}C_)`;
+            pdfFilenameInput.value = `${gradePrefix}c_`;
+            ocrDetectBadge.textContent = `偵測為中文 (${gradePrefix}c_)`;
             showFilenameShortcuts('C');
             invalidatePdfCache();
           } else {
@@ -4597,6 +4638,160 @@ brightnessSlider.addEventListener('input', () => {
       statusTimer = setTimeout(() => {
         statusMessage.classList.add('hidden');
       }, 5000);
+    }
+
+    // =========================================================================
+    // 安裝 App / 加入主畫面（PWA）— 底部按鈕
+    // =========================================================================
+    const installAppBtn = document.getElementById('installAppBtn');
+    const installAppModal = document.getElementById('installAppModal');
+    const installAppCloseBtn = document.getElementById('installAppCloseBtn');
+    const installAppConfirmBtn = document.getElementById('installAppConfirmBtn');
+    const installAppModalDesc = document.getElementById('installAppModalDesc');
+    const installAppSteps = document.getElementById('installAppSteps');
+    let deferredInstallPrompt = null;
+
+    function isStandaloneApp() {
+      return (
+        window.matchMedia('(display-mode: standalone)').matches ||
+        window.navigator.standalone === true
+      );
+    }
+    function isIos() {
+      return /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    }
+    function isAndroid() {
+      return /android/i.test(navigator.userAgent);
+    }
+
+    (function setupWebManifest() {
+      try {
+        const iconSvg =
+          "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'>" +
+          "<rect width='512' height='512' rx='96' fill='%2314b8cc'/>" +
+          "<path fill='none' stroke='white' stroke-width='28' stroke-linecap='round' stroke-linejoin='round' d='M150 400h212a36 36 0 0036-36V196L310 112H150a36 36 0 00-36 36v216a36 36 0 0036 36z'/>" +
+          "<path fill='none' stroke='white' stroke-width='22' stroke-linecap='round' d='M190 280h132M190 330h80'/>" +
+          '</svg>';
+        const iconUrl = 'data:image/svg+xml,' + encodeURIComponent(iconSvg);
+        const manifest = {
+          name: 'PDF merge — 圖片轉 PDF 與文件掃描',
+          short_name: 'PDF merge',
+          description: '圖片轉 PDF 與文件掃描工具',
+          start_url: location.href.split('#')[0],
+          scope: './',
+          display: 'standalone',
+          orientation: 'any',
+          background_color: '#0f172a',
+          theme_color: '#14b8cc',
+          lang: 'zh-Hant',
+          icons: [
+            { src: iconUrl, sizes: '192x192', type: 'image/svg+xml', purpose: 'any' },
+            { src: iconUrl, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }
+          ]
+        };
+        const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        let link = document.querySelector('link[rel="manifest"]');
+        if (!link) {
+          link = document.createElement('link');
+          link.rel = 'manifest';
+          document.head.appendChild(link);
+        }
+        link.href = url;
+      } catch (err) {
+        console.warn('manifest 設定失敗:', err);
+      }
+    })();
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+    });
+    window.addEventListener('appinstalled', () => {
+      deferredInstallPrompt = null;
+      if (installAppModal) installAppModal.classList.add('hidden');
+      showStatus('已加入主畫面，可從主畫面開啟本工具。', 'success');
+    });
+
+    function openInstallModal() {
+      if (!installAppModal) return;
+      const steps = [];
+      if (isStandaloneApp()) {
+        if (installAppModalDesc) installAppModalDesc.textContent = '你已在 App 模式開啟本工具。';
+        if (installAppSteps) installAppSteps.innerHTML = '';
+        if (installAppConfirmBtn) installAppConfirmBtn.classList.add('hidden');
+      } else if (deferredInstallPrompt) {
+        if (installAppModalDesc) {
+          installAppModalDesc.textContent = '點下方「立即安裝」即可把本工具加到主畫面，之後可像 App 一樣使用。';
+        }
+        if (installAppSteps) installAppSteps.innerHTML = '';
+        if (installAppConfirmBtn) {
+          installAppConfirmBtn.classList.remove('hidden');
+          installAppConfirmBtn.textContent = '立即安裝';
+        }
+      } else if (isIos()) {
+        if (installAppModalDesc) {
+          installAppModalDesc.textContent = 'iPhone / iPad 請用 Safari 依下列步驟加入主畫面：';
+        }
+        steps.push('點底部中央的「分享」按鈕（方框＋向上箭頭）');
+        steps.push('向下滑動，點選「加入主畫面」');
+        steps.push('確認名稱後點「加入」');
+        if (installAppConfirmBtn) installAppConfirmBtn.classList.add('hidden');
+      } else if (isAndroid()) {
+        if (installAppModalDesc) {
+          installAppModalDesc.textContent = '請用 Chrome 開啟本頁，再依下列步驟安裝：';
+        }
+        steps.push('點瀏覽器右上角「⋮」選單');
+        steps.push('選擇「安裝應用程式」或「加入主畫面」');
+        steps.push('確認後即可從主畫面開啟');
+        if (installAppConfirmBtn) installAppConfirmBtn.classList.add('hidden');
+      } else {
+        if (installAppModalDesc) {
+          installAppModalDesc.textContent =
+            '請用手機的 Chrome / Safari 開啟本頁。桌面版可在網址列右側尋找「安裝」圖示。';
+        }
+        if (installAppSteps) installAppSteps.innerHTML = '';
+        if (installAppConfirmBtn) installAppConfirmBtn.classList.add('hidden');
+      }
+      if (installAppSteps) {
+        installAppSteps.innerHTML = steps.map((s) => `<li>${s}</li>`).join('');
+      }
+      installAppModal.classList.remove('hidden');
+    }
+
+    function closeInstallModal() {
+      if (installAppModal) installAppModal.classList.add('hidden');
+    }
+
+    if (installAppBtn) {
+      installAppBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        openInstallModal();
+      });
+    }
+    if (installAppCloseBtn) installAppCloseBtn.addEventListener('click', closeInstallModal);
+    if (installAppModal) {
+      installAppModal.addEventListener('click', (e) => {
+        if (e.target === installAppModal) closeInstallModal();
+      });
+    }
+    if (installAppConfirmBtn) {
+      installAppConfirmBtn.addEventListener('click', async () => {
+        if (!deferredInstallPrompt) {
+          openInstallModal();
+          return;
+        }
+        deferredInstallPrompt.prompt();
+        try {
+          const choice = await deferredInstallPrompt.userChoice;
+          if (choice && choice.outcome === 'accepted') {
+            showStatus('正在安裝…', 'info');
+          }
+        } catch (_) {}
+        deferredInstallPrompt = null;
+        closeInstallModal();
+      });
     }
 
     renderGrid();
