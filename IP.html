@@ -2240,12 +2240,100 @@ brightnessSlider.addEventListener('input', () => {
     function applyPostProcess(imgData, w, h, filterMode, brightness, sharpness, textMode = false) {
       const data = imgData.data;
       const textBrightness = brightness - 15;
+      const len = w * h;
+
+      // 預先計算亮度圖與局部背景照度圖（消除光線不足造成的灰底陰影，使紙面還原純白）
+      const lum = new Uint8Array(len);
+      for (let i = 0, p = 0; i < len; i++, p += 4) {
+        lum[i] = (data[p] * 77 + data[p + 1] * 150 + data[p + 2] * 29) >> 8;
+      }
+
+      // 使用粗略塊狀最大值（Dilate）排除深色文字，再透過積分圖平滑估計紙張局部背景亮度
+      const cell = Math.max(8, Math.round(Math.min(w, h) * 0.015));
+      const gw = Math.ceil(w / cell);
+      const gh = Math.ceil(h / cell);
+      const gridMax = new Uint8Array(gw * gh);
+
+      for (let gy = 0; gy < gh; gy++) {
+        const y0 = gy * cell;
+        const y1 = Math.min(h, y0 + cell);
+        for (let gx = 0; gx < gw; gx++) {
+          const x0 = gx * cell;
+          const x1 = Math.min(w, x0 + cell);
+          let maxVal = 0;
+          for (let y = y0; y < y1; y += 2) {
+            const row = y * w;
+            for (let x = x0; x < x1; x += 2) {
+              const v = lum[row + x];
+              if (v > maxVal) maxVal = v;
+            }
+          }
+          gridMax[gy * gw + gx] = maxVal;
+        }
+      }
+
+      // 對粗略網格做積分圖平滑，避免大片實心黑塊拉低局部背景值
+      const gw1 = gw + 1;
+      const gSat = new Float64Array(gw1 * (gh + 1));
+      for (let gy = 0; gy < gh; gy++) {
+        let rowSum = 0;
+        const prevRow = gy * gw1;
+        const curRow = (gy + 1) * gw1;
+        for (let gx = 0; gx < gw; gx++) {
+          // 若整塊都偏暗（可能是黑圖或重陰影），給予合理下限防止黑塊變白
+          const v = Math.max(95, gridMax[gy * gw + gx]);
+          rowSum += v;
+          gSat[curRow + gx + 1] = gSat[prevRow + gx + 1] + rowSum;
+        }
+      }
+
+      const gr = Math.max(3, Math.round(Math.min(gw, gh) * 0.12));
+      const smoothGrid = new Float32Array(gw * gh);
+      for (let gy = 0; gy < gh; gy++) {
+        const gy0 = Math.max(0, gy - gr);
+        const gy1 = Math.min(gh, gy + gr + 1);
+        const sY0 = gy0 * gw1;
+        const sY1 = gy1 * gw1;
+        for (let gx = 0; gx < gw; gx++) {
+          const gx0 = Math.max(0, gx - gr);
+          const gx1 = Math.min(gw, gx + gr + 1);
+          const area = (gx1 - gx0) * (gy1 - gy0);
+          const sum = gSat[sY1 + gx1] - gSat[sY0 + gx1] - gSat[sY1 + gx0] + gSat[sY0 + gx0];
+          smoothGrid[gy * gw + gx] = sum / area;
+        }
+      }
+
+      // 雙線性內插取得每個像素的局部紙張背景亮度
+      const getLocalBg = (x, y) => {
+        const fx = Math.max(0, Math.min(gw - 1.001, (x / cell) - 0.5));
+        const fy = Math.max(0, Math.min(gh - 1.001, (y / cell) - 0.5));
+        const gx0 = fx | 0;
+        const gy0 = fy | 0;
+        const gx1 = Math.min(gw - 1, gx0 + 1);
+        const gy1 = Math.min(gh - 1, gy0 + 1);
+        const tx = fx - gx0;
+        const ty = fy - gy0;
+        const v00 = smoothGrid[gy0 * gw + gx0];
+        const v10 = smoothGrid[gy0 * gw + gx1];
+        const v01 = smoothGrid[gy1 * gw + gx0];
+        const v11 = smoothGrid[gy1 * gw + gx1];
+        return (v00 * (1 - tx) + v10 * tx) * (1 - ty) + (v01 * (1 - tx) + v11 * tx) * ty;
+      };
 
       if (filterMode === 'bw') {
-        const len = w * h;
-        const lum = new Uint8Array(len);
-        for (let i = 0, p = 0; i < len; i++, p += 4) {
-          lum[i] = (data[p] * 77 + data[p + 1] * 150 + data[p + 2] * 29) >> 8;
+        // 先對亮度做光照均勻化，將光線不足造成的灰底提升至接近 248~255 的白紙基準
+        const normLum = new Uint8Array(len);
+        for (let y = 0; y < h; y++) {
+          const row = y * w;
+          for (let x = 0; x < w; x++) {
+            const idx = row + x;
+            const bg = getLocalBg(x, y);
+            const raw = lum[idx];
+            // 僅對暗於 245 的背景做增益補償，最高放大倍率限制在 2.35 倍以防放大噪點
+            const gain = bg < 245 ? Math.min(2.35, 248 / Math.max(95, bg)) : 1.0;
+            const boosted = raw * gain;
+            normLum[idx] = boosted > 255 ? 255 : (boosted | 0);
+          }
         }
 
         // 1. 保留邊緣的降噪
@@ -2255,17 +2343,17 @@ brightnessSlider.addEventListener('input', () => {
           const row = y * w;
           for (let x = 0; x < w; x++) {
             const idx = row + x;
-            const c = lum[idx];
+            const c = normLum[idx];
             if (x === 0 || x === w - 1 || y === 0 || y === h - 1) {
               denoised[idx] = c;
               continue;
             }
             let sum = c * 2;
             let weight = 2;
-            const n1 = lum[idx - 1];
-            const n2 = lum[idx + 1];
-            const n3 = lum[idx - w];
-            const n4 = lum[idx + w];
+            const n1 = normLum[idx - 1];
+            const n2 = normLum[idx + 1];
+            const n3 = normLum[idx - w];
+            const n4 = normLum[idx + w];
 
             if (Math.abs(n1 - c) <= rangeThresh) { sum += n1; weight++; }
             if (Math.abs(n2 - c) <= rangeThresh) { sum += n2; weight++; }
@@ -2276,11 +2364,11 @@ brightnessSlider.addEventListener('input', () => {
           }
         }
 
-        // 2. 門檻銳利化 + 黑白對比（文模式：文字筆畫用亮度-15）
+        // 2. 門檻銳利化 + 黑白對比（略微降低 pivot 使淡灰紙底徹底轉白）
         const sharpAmount = sharpness > 0 ? (sharpness / 100) * 1.1 : 0;
-        const pivotFull = 148 - brightness;
-        const pivotText = 148 - textBrightness;
-        const contrast = 2.6;
+        const pivotFull = 138 - brightness;
+        const pivotText = 138 - textBrightness;
+        const contrast = 2.75;
         const bwOut = new Uint8Array(len);
 
         for (let y = 0; y < h; y++) {
@@ -2306,7 +2394,7 @@ brightnessSlider.addEventListener('input', () => {
             }
 
             val = (val - pivot) * contrast + 128;
-            if (val > 235) val = 255;
+            if (val > 228) val = 255;
             else if (val < 18) val = 0;
 
             bwOut[idx] = val;
@@ -2397,7 +2485,7 @@ brightnessSlider.addEventListener('input', () => {
             for (let x = 1; x < w - 1; x++) {
               const idx = y * w + x;
               const p = idx * 4;
-              const lum = (data[p] * 77 + data[p + 1] * 150 + data[p + 2] * 29) >> 8;
+              const l = (data[p] * 77 + data[p + 1] * 150 + data[p + 2] * 29) >> 8;
               const pL = ((y * w + (x - 1)) * 4);
               const pR = ((y * w + (x + 1)) * 4);
               const pU = (((y - 1) * w + x) * 4);
@@ -2408,7 +2496,7 @@ brightnessSlider.addEventListener('input', () => {
                 ((data[pU] * 77 + data[pU + 1] * 150 + data[pU + 2] * 29) >> 8) +
                 ((data[pD] * 77 + data[pD + 1] * 150 + data[pD + 2] * 29) >> 8)
               ) * 0.25;
-              if (lum < avg - 8 || lum < 140) isText[idx] = 1;
+              if (l < avg - 8 || l < 140) isText[idx] = 1;
             }
           }
         }
@@ -2418,14 +2506,19 @@ brightnessSlider.addEventListener('input', () => {
             const idx = y * w + x;
             const i = idx * 4;
             const bri = (textMode && isText && isText[idx]) ? (brightness - 15) : brightness;
+            const bg = getLocalBg(x, y);
+            const shadowGain = bg < 245 ? Math.min(1.85, 248 / Math.max(115, bg)) : 1.0;
+
             if (filterMode === 'enhance') {
-              data[i]     = (data[i]     - 20) * 1.22 + bri;
-              data[i + 1] = (data[i + 1] - 20) * 1.22 + bri;
-              data[i + 2] = (data[i + 2] - 20) * 1.22 + bri;
-            } else if (bri !== 0) {
-              data[i]     = data[i]     + bri;
-              data[i + 1] = data[i + 1] + bri;
-              data[i + 2] = data[i + 2] + bri;
+              data[i]     = (data[i] * shadowGain     - 18) * 1.2 + bri;
+              data[i + 1] = (data[i + 1] * shadowGain - 18) * 1.2 + bri;
+              data[i + 2] = (data[i + 2] * shadowGain - 18) * 1.2 + bri;
+            } else {
+              // 原圖模式下也適度消除紙張暗角灰底
+              const softGain = 1 + (shadowGain - 1) * 0.75;
+              data[i]     = data[i] * softGain     + bri;
+              data[i + 1] = data[i + 1] * softGain + bri;
+              data[i + 2] = data[i + 2] * softGain + bri;
             }
           }
         }
