@@ -286,7 +286,7 @@
 
               <!-- 文/全（不使用高亮樣式） -->
               <button id="cycleTextBrightBtn" type="button" title="文：文字區亮度比設定低 15%；全：整圖同一亮度" class="touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0">
-                文
+                全
               </button>
 
               <!-- 方向切換：直向 / 橫向 -->
@@ -351,7 +351,7 @@
                 </div>
               </div>
               <div class="relative flex items-center">
-                <input id="pdfFilename" type="text" value="P4X_" placeholder="P4X_" class="touch-btn w-full pl-3 pr-11 py-1.5 text-sm border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+                <input id="pdfFilename" type="text" value="P4x_" placeholder="P4x_" class="touch-btn w-full pl-3 pr-11 py-1.5 text-sm border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
                 <span class="absolute right-3 text-xs font-semibold text-slate-400 dark:text-slate-500">.pdf</span>
               </div>
 
@@ -736,14 +736,14 @@
     }
 
     const gradePrefix = getAcademicGradePrefix();
-    const defaultFilePrefix = `${gradePrefix}X_`;
+    const defaultFilePrefix = `${gradePrefix}x_`;
 
     // 應用程式狀態
     let images = [];
     let autoCropEnabled = true;
     let globalScanFilter = 'bw';          // 預設黑白 ('bw' | 'none')
     let globalBrightness = 12;            // -60 ~ +60（預設 +12%）
-    let textBrightMode = 'text';          // 'text'=文 | 'full'=全
+    let textBrightMode = 'full';          // 'text'=文 | 'full'=全
     let globalSharpness = 20;             // 0 ~ 100（預設 20%）
     let selectedOrientation = 'portrait'; // 'portrait' | 'landscape'
     let selectedMargin = 0;               // 預設無邊距 (0 | 10 | 20)
@@ -1663,15 +1663,26 @@
       return m ? m[1] : gradePrefix;
     }
 
+    /** 科目代碼寫入檔名時一律小寫（C/E/M → c/e/m），人／科維持原樣 */
+    function filenameLangCode(lang) {
+      if (lang === 'C' || lang === 'E' || lang === 'M') return lang.toLowerCase();
+      return lang;
+    }
+
+    /** 英文標籤轉小寫；中文等維持原樣 */
+    function filenameLabelForCode(label) {
+      if (!label) return '';
+      // 若全是 ASCII 英數，轉小寫（Dict→dict, GB→gb, Exam→exam）
+      if (/^[\x00-\x7F]+$/.test(label)) return label.toLowerCase();
+      return label;
+    }
+
     function applyFilenameShortcut(lang, label) {
       const prefix = getTypedGradePrefix();
-      if (lang === 'E') {
-        // e.g. 輸入框是 P4… → P4EGB_
-        pdfFilenameInput.value = `${prefix}E${label}_`;
-      } else {
-        // e.g. P4C中默 / P4M思訓 / P4人温工 / P4科科工
-        pdfFilenameInput.value = `${prefix}${lang}${label}`;
-      }
+      const code = filenameLangCode(lang);
+      const lab = filenameLabelForCode(label);
+      // e.g. P4e_gb / P4c_中默 / P4m_思訓 / P4人_温工 / P4科_科工
+      pdfFilenameInput.value = `${prefix}${code}_${lab}`;
       filenameManuallyEdited = true;
       showFilenameShortcuts(lang);
       invalidatePdfCache();
@@ -1690,15 +1701,16 @@
       // 切換科目：保留輸入框已有的年級前綴
       const val = (pdfFilenameInput.value || '').trim();
       const prefix = getTypedGradePrefix();
+      const code = filenameLangCode(lang);
       let suffix = '';
       if (keepSuffix && val.length > prefix.length + 1) {
-        suffix = val.slice(prefix.length + 1).replace(/_+$/, '');
+        // 去掉科目碼與後續底線後的其餘部分
+        const rest = val.slice(prefix.length);
+        // 格式可能是 e_gb / c_中默 / 人_温工
+        const m = rest.match(/^[a-zA-Z人科]_?(.*)$/);
+        suffix = m ? m[1].replace(/^_+/, '').replace(/_+$/, '') : rest.replace(/^[_a-zA-Z人科]+/, '').replace(/_+$/, '');
       }
-      if (lang === 'E') {
-        pdfFilenameInput.value = suffix ? `${prefix}E${suffix}_` : `${prefix}E_`;
-      } else {
-        pdfFilenameInput.value = suffix ? `${prefix}${lang}${suffix}` : `${prefix}${lang}_`;
-      }
+      pdfFilenameInput.value = suffix ? `${prefix}${code}_${suffix}` : `${prefix}${code}_`;
       filenameManuallyEdited = true;
       showFilenameShortcuts(lang);
       invalidatePdfCache();
@@ -1773,28 +1785,29 @@
         const zhCount = zhChars.length;
 
         const currentVal = pdfFilenameInput.value.trim();
-        const defaultPrefixRegex = new RegExp(`^${gradePrefix}[XCE]_$`, 'i');
+        // 接受舊格式大寫與新格式小寫：P4X_ / P4x_ / P4C_ / P4c_ / P4E_ / P4e_
+        const defaultPrefixRegex = new RegExp(`^${gradePrefix}[xXcCeE]_$`);
         const isDefaultPrefix = currentVal === '' || defaultPrefixRegex.test(currentVal);
 
         if (isDefaultPrefix) {
           if (enWords.length >= 3 && enLetterCount >= zhCount * 2) {
-            pdfFilenameInput.value = `${gradePrefix}E_`;
-            ocrDetectBadge.textContent = `偵測為英文 (${gradePrefix}E_)`;
+            pdfFilenameInput.value = `${gradePrefix}e_`;
+            ocrDetectBadge.textContent = `偵測為英文 (${gradePrefix}e_)`;
             showFilenameShortcuts('E');
             invalidatePdfCache();
           } else if (zhCount >= 3 && zhCount * 2 > enLetterCount) {
-            pdfFilenameInput.value = `${gradePrefix}C_`;
-            ocrDetectBadge.textContent = `偵測為中文 (${gradePrefix}C_)`;
+            pdfFilenameInput.value = `${gradePrefix}c_`;
+            ocrDetectBadge.textContent = `偵測為中文 (${gradePrefix}c_)`;
             showFilenameShortcuts('C');
             invalidatePdfCache();
           } else if (enLetterCount > zhCount) {
-            pdfFilenameInput.value = `${gradePrefix}E_`;
-            ocrDetectBadge.textContent = `偵測為英文 (${gradePrefix}E_)`;
+            pdfFilenameInput.value = `${gradePrefix}e_`;
+            ocrDetectBadge.textContent = `偵測為英文 (${gradePrefix}e_)`;
             showFilenameShortcuts('E');
             invalidatePdfCache();
           } else if (zhCount > 0) {
-            pdfFilenameInput.value = `${gradePrefix}C_`;
-            ocrDetectBadge.textContent = `偵測為中文 (${gradePrefix}C_)`;
+            pdfFilenameInput.value = `${gradePrefix}c_`;
+            ocrDetectBadge.textContent = `偵測為中文 (${gradePrefix}c_)`;
             showFilenameShortcuts('C');
             invalidatePdfCache();
           } else {
