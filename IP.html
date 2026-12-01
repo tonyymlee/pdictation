@@ -240,11 +240,11 @@
         <!-- 精簡上傳與掃描控制區 -->
         <div id="dropZone" class="border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-2xl p-3.5 sm:p-5 text-center transition-all hover:border-indigo-400 dark:hover:border-indigo-500 cursor-pointer">
           <!-- 注意：手機上 file input 不可用 display:none，否則系統相簿可能無法開啟 -->
-          <!-- 選圖：不帶 capture，避免系統選單偏向「相機」；僅接受靜態圖片 -->
-          <input id="fileInput" type="file" accept="image/*" multiple class="sr-only-file" tabindex="-1" aria-hidden="true" />
+          <!-- 選圖：不帶 capture；accept 含 PDF，讓「檔案」選單會列出 PDF -->
+          <input id="fileInput" type="file" accept="image/*,application/pdf,.pdf" multiple class="sr-only-file" tabindex="-1" aria-hidden="true" />
           <!-- 拍照專用（僅「立即拍照掃描」使用） -->
           <input id="cameraInput" type="file" accept="image/*" capture="environment" class="sr-only-file" tabindex="-1" aria-hidden="true" />
-          <input id="galleryFileInput" type="file" accept="image/*" multiple class="sr-only-file" tabindex="-1" aria-hidden="true" />
+          <input id="galleryFileInput" type="file" accept="image/*,application/pdf,.pdf" multiple class="sr-only-file" tabindex="-1" aria-hidden="true" />
 
           <h2 class="text-base sm:text-lg font-bold text-slate-800 dark:text-slate-100">加入或拍攝掃描文件</h2>
 
@@ -3463,20 +3463,21 @@ brightnessSlider.addEventListener('input', () => {
 
     // 必須在同一個使用者手勢內同步呼叫 click()，不可 setTimeout，否則手機無法開啟相簿
     // 每次動態建立「無 capture」的 input，避免系統選單出現相機／偏向拍照
+    // accept 含 PDF，讓「檔案」選單會列出 PDF
     function pickGalleryPhotos() {
       try {
-        // image/* → Samsung 等系統常見選單：相機 / 我的檔案 / 檔案
+        // image/* + PDF → Samsung 等系統常見選單：相機 / 我的檔案 / 檔案（且檔案內可見 PDF）
         if (galleryFileInput) {
           galleryFileInput.removeAttribute('capture');
           try { galleryFileInput.capture = undefined; } catch (_) {}
-          galleryFileInput.setAttribute('accept', 'image/*');
+          galleryFileInput.setAttribute('accept', 'image/*,application/pdf,.pdf');
           galleryFileInput.multiple = true;
         }
 
         const input = document.createElement('input');
         input.type = 'file';
         input.multiple = true;
-        input.accept = 'image/*';
+        input.accept = 'image/*,application/pdf,.pdf';
         input.removeAttribute('capture');
         input.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none;z-index:-1;';
         input.setAttribute('aria-hidden', 'true');
@@ -3727,9 +3728,9 @@ brightnessSlider.addEventListener('input', () => {
     browseBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      // 與舊版相同：直接 fileInput.click() + accept=image/* → 系統選單 相機/我的檔案/檔案
+      // accept 含 PDF，讓系統「檔案」選單會列出 PDF
       try { fileInput.removeAttribute('capture'); } catch (_) {}
-      fileInput.setAttribute('accept', 'image/*');
+      fileInput.setAttribute('accept', 'image/*,application/pdf,.pdf');
       fileInput.value = '';
       fileInput.click();
     });
@@ -3740,7 +3741,7 @@ brightnessSlider.addEventListener('input', () => {
     addMoreBtn.addEventListener('click', (e) => {
       e.preventDefault();
       try { fileInput.removeAttribute('capture'); } catch (_) {}
-      fileInput.setAttribute('accept', 'image/*');
+      fileInput.setAttribute('accept', 'image/*,application/pdf,.pdf');
       fileInput.value = '';
       fileInput.click();
     });
@@ -3748,7 +3749,7 @@ brightnessSlider.addEventListener('input', () => {
     dropZone.addEventListener('click', (e) => {
       if (!e.target.closest('button') && !e.target.closest('.no-drop-click')) {
         try { fileInput.removeAttribute('capture'); } catch (_) {}
-        fileInput.setAttribute('accept', 'image/*');
+        fileInput.setAttribute('accept', 'image/*,application/pdf,.pdf');
         fileInput.value = '';
         fileInput.click();
       }
