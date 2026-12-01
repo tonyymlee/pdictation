@@ -1739,6 +1739,13 @@
           break;
         }
       }
+      if (!activeSuffix) {
+        const defaultOpt = EN_VERSION_MAP[hwType][0];
+        if (defaultOpt && lower === `${getTypedGradePrefix().toLowerCase()}e_${hwType}`) {
+          activeSuffix = defaultOpt.suffix;
+          pdfFilenameInput.value = `${getTypedGradePrefix()}e_${hwType}${activeSuffix}`;
+        }
+      }
       renderEnVersionShortcuts(hwType, activeSuffix);
     }
 
@@ -1800,8 +1807,11 @@
       const prefix = getTypedGradePrefix();
       const code = filenameLangCode(lang);
       const lab = filenameLabelForCode(label);
-      // e.g. P4e_gb / P4c_中默 / P4m_思訓 / P4人_温工 / P4科_科工
-      pdfFilenameInput.value = `${prefix}${code}_${lab}`;
+      const defaultVer = (lang === 'E' && EN_VERSION_MAP[lab] && EN_VERSION_MAP[lab][0])
+        ? EN_VERSION_MAP[lab][0].suffix
+        : '';
+      // e.g. P4e_gbv1u / P4e_rstbv1m / P4c_中默 / P4m_思訓 / P4人_温工 / P4科_科工
+      pdfFilenameInput.value = `${prefix}${code}_${lab}${defaultVer}`;
       filenameManuallyEdited = true;
       showFilenameShortcuts(lang);
       invalidatePdfCache();
