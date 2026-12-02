@@ -1790,45 +1790,31 @@
         return `<button type="button" data-exam-group="${group}" data-exam-val="${val}" class="${cls}">${label}</button>`;
       };
 
+      const sepHtml = `<span class="inline-flex items-center px-1 text-xs font-bold text-slate-400 dark:text-slate-500 select-none">-</span>`;
       const rows = [];
       if (state.lang === 'C' || state.lang === 'E') {
-        // Row 1: sub (1, 2, 3)
+        const subBtns = ['1', '2', '3']
+          .map((n) => btnHtml('num1', n, n, state.num1 === n))
+          .join('');
+        const subSubBtns = ['reading', 'writing', 'listening']
+          .map((s) => btnHtml('skill1', s, s, state.skill1 === s))
+          .join('');
         rows.push(
-          `<div class="flex flex-wrap gap-1.5 justify-center">${
-            ['1', '2', '3']
-              .map((n) => btnHtml('num1', n, n, state.num1 === n))
-              .join('')
-          }</div>`
-        );
-        // Row 2: sub-sub (reading, writing, listening)
-        rows.push(
-          `<div class="flex flex-wrap gap-1.5 justify-center">${
-            ['reading', 'writing', 'listening']
-              .map((s) => btnHtml('skill1', s, s, state.skill1 === s))
-              .join('')
-          }</div>`
+          `<div class="flex flex-wrap items-center gap-1.5 justify-center">${subBtns}${sepHtml}${subSubBtns}</div>`
         );
       } else if (state.lang === 'M') {
-        // Row 1: sub 1, 2, 3
+        const subBtns = ['1', '2', '3']
+          .map((n) => btnHtml('num1', n, n, state.num1 === n))
+          .join('');
+        const subSubBtns = ['1', '2']
+          .map((n) => btnHtml('sub2', n, n, state.sub2 === n))
+          .join('');
         rows.push(
-          `<div class="flex flex-wrap gap-1.5 justify-center">${
-            ['1', '2', '3']
-              .map((n) => btnHtml('num1', n, n, state.num1 === n))
-              .join('')
-          }</div>`
-        );
-        // Row 2: sub-sub 1, 2
-        rows.push(
-          `<div class="flex flex-wrap gap-1.5 justify-center">${
-            ['1', '2']
-              .map((n) => btnHtml('sub2', n, n, state.sub2 === n))
-              .join('')
-          }</div>`
+          `<div class="flex flex-wrap items-center gap-1.5 justify-center">${subBtns}${sepHtml}${subSubBtns}</div>`
         );
       } else if (state.lang === '人' || state.lang === '科') {
-        // Row 1: sub 1, 2, 3
         rows.push(
-          `<div class="flex flex-wrap gap-1.5 justify-center">${
+          `<div class="flex flex-wrap items-center gap-1.5 justify-center">${
             ['1', '2', '3']
               .map((n) => btnHtml('num1', n, n, state.num1 === n))
               .join('')
