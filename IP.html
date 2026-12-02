@@ -1256,17 +1256,17 @@
         liveTorchBtn.classList.add('hidden');
       }
 
-      // 4. 開啟相機後 200ms 主動對準中上方遠端區域 (y=0.28)，讓預覽一開始就看清遠處文字
+      // 4. 開啟相機後 150ms 主動對準更上方遠端區域 (y=0.20)，讓預覽一開始就看清遠處文字
       if (caps.focusMode && caps.focusMode.includes('single-shot')) {
         if (liveAutoFocusTimer) clearTimeout(liveAutoFocusTimer);
         liveAutoFocusTimer = setTimeout(async () => {
           if (!liveVideoTrack || liveFocusLocked) return;
           try {
             const c = { focusMode: 'single-shot' };
-            if (caps.pointsOfInterest) c.pointsOfInterest = [{ x: 0.5, y: 0.28 }];
+            if (caps.pointsOfInterest) c.pointsOfInterest = [{ x: 0.5, y: 0.20 }];
             await liveVideoTrack.applyConstraints({ advanced: [c] });
           } catch (_) {}
-        }, 200);
+        }, 150);
       }
 
       if (
@@ -1515,6 +1515,7 @@
 
     function openLiveCameraModal() {
       liveSessionShots = 0;
+      liveFocusLocked = false;
       liveThumbWrap.classList.add('hidden');
       startLiveCamera(null);
     }
@@ -1639,19 +1640,19 @@
       if (!liveCameraVideo || !liveCameraVideo.videoWidth || !liveCameraVideo.videoHeight) return 0;
       const vw = liveCameraVideo.videoWidth;
       const vh = liveCameraVideo.videoHeight;
-      const sw = 160;
-      const sh = 72;
+      const sw = 140;
+      const sh = 56;
       const tmp = document.createElement('canvas');
       tmp.width = sw;
       tmp.height = sh;
       const tctx = tmp.getContext('2d', { willReadFrequently: true });
-      // 取畫面中上方（遠端文字區 y: 12% ~ 45%）
+      // 取更上方遠端文字區（約 y: 8% ~ 32%），對應傾斜文件的遠端
       tctx.drawImage(
         liveCameraVideo,
         Math.round(vw * 0.18),
-        Math.round(vh * 0.12),
+        Math.round(vh * 0.08),
         Math.round(vw * 0.64),
-        Math.round(vh * 0.33),
+        Math.round(vh * 0.24),
         0, 0, sw, sh
       );
       const data = tctx.getImageData(0, 0, sw, sh).data;
@@ -1682,42 +1683,44 @@
       if (!supportsSingle && !supportsCont) return;
 
       try {
-        // 先重設為 continuous 再切 single-shot + 遠端對焦點 (0.5, 0.28)，強制鏡頭馬達重新掃描遠處文字
-        if (supportsCont && supportsSingle) {
-          try {
-            await liveVideoTrack.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
-          } catch (_) {}
-        }
-
+        // 直接對更上方遠端點 (0.5, 0.20) 做單次對焦，避免連續↔單次切換造成的長時間搜尋
         const focusConstraint = { focusMode: supportsSingle ? 'single-shot' : 'continuous' };
         if (caps.pointsOfInterest) {
-          focusConstraint.pointsOfInterest = [{ x: 0.5, y: 0.28 }];
+          focusConstraint.pointsOfInterest = [{ x: 0.5, y: 0.20 }];
         }
         try {
           await liveVideoTrack.applyConstraints({ advanced: [focusConstraint] });
         } catch (_) {
           if (supportsSingle) {
-            await liveVideoTrack.applyConstraints({ advanced: [{ focusMode: 'single-shot' }] });
+            try {
+              await liveVideoTrack.applyConstraints({ advanced: [{ focusMode: 'single-shot' }] });
+            } catch (__) {}
           }
         }
 
-        // 主動輪詢遠端清晰度（每 45ms 檢測一次，最多 ~225ms），等鏡頭馬達對準遠處文字後盡快釋放快門
-        let prevScore = measureTopRegionSharpness();
-        let peakScore = prevScore;
-        let stableTicks = 0;
-        const maxChecks = 5; // 5 * 45ms ≈ 225ms max
+        // 短輪詢：每 40ms，最多 ~120ms。遠端清晰度一旦達峰或已經夠清楚就立刻放行
+        const startScore = measureTopRegionSharpness();
+        let prevScore = startScore;
+        let peakScore = startScore;
+        const maxChecks = 3; // 3 × 40ms ≈ 120ms max
 
         for (let i = 0; i < maxChecks; i++) {
-          await new Promise((r) => setTimeout(r, 45));
+          await new Promise((r) => setTimeout(r, 40));
           const curScore = measureTopRegionSharpness();
-          if (curScore > peakScore) {
-            peakScore = curScore;
-            stableTicks = 0;
-          } else if (i >= 1 && curScore >= peakScore * 0.95 && Math.abs(curScore - prevScore) <= peakScore * 0.05) {
-            stableTicks++;
-            if (stableTicks >= 1) break; // 遠端清晰度已達峰值且大致穩定，立即拍攝
-          }
+          if (curScore > peakScore) peakScore = curScore;
+
+          // 已比開始時明顯更清楚，或清晰度已穩定在峰值附近 → 立刻拍攝
+          const improved = curScore >= startScore * 1.08 || curScore >= peakScore * 0.94;
+          const stable = Math.abs(curScore - prevScore) <= Math.max(peakScore * 0.06, 1);
+          if (i >= 0 && improved && stable) break;
+
           prevScore = curScore;
+        }
+
+        // 鎖住這次遠端對焦，同一連拍 session 後續張數不再重跑長對焦
+        liveFocusLocked = true;
+        if (liveAutoFocusBtn) {
+          liveAutoFocusBtn.className = 'px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 text-[11px] font-bold shrink-0';
         }
       } catch (_) {}
     }
@@ -1758,7 +1761,7 @@
       if (!liveFocusLocked) {
         const frameRect = liveA4Frame.getBoundingClientRect();
         liveFocusRing.style.left = `${Math.round(frameRect.width * 0.5)}px`;
-        liveFocusRing.style.top = `${Math.round(frameRect.height * 0.28)}px`;
+        liveFocusRing.style.top = `${Math.round(frameRect.height * 0.20)}px`;
         liveFocusRing.classList.remove('hidden', 'animate-focus-ring');
         void liveFocusRing.offsetWidth;
         liveFocusRing.classList.add('animate-focus-ring');
