@@ -1256,7 +1256,7 @@
         liveTorchBtn.classList.add('hidden');
       }
 
-      // 4. 開啟相機後 400ms 主動對準中上方遠端區域 (y=0.28)，讓預覽一開始就看清遠處文字
+      // 4. 開啟相機後 200ms 主動對準中上方遠端區域 (y=0.28)，讓預覽一開始就看清遠處文字
       if (caps.focusMode && caps.focusMode.includes('single-shot')) {
         if (liveAutoFocusTimer) clearTimeout(liveAutoFocusTimer);
         liveAutoFocusTimer = setTimeout(async () => {
@@ -1266,7 +1266,7 @@
             if (caps.pointsOfInterest) c.pointsOfInterest = [{ x: 0.5, y: 0.28 }];
             await liveVideoTrack.applyConstraints({ advanced: [c] });
           } catch (_) {}
-        }, 400);
+        }, 200);
       }
 
       if (
@@ -1701,21 +1701,21 @@
           }
         }
 
-        // 主動輪詢遠端清晰度（每 75ms 檢測一次，最多 600ms），等鏡頭馬達真正對準遠處文字並穩定後才釋放快門！
+        // 主動輪詢遠端清晰度（每 45ms 檢測一次，最多 ~225ms），等鏡頭馬達對準遠處文字後盡快釋放快門
         let prevScore = measureTopRegionSharpness();
         let peakScore = prevScore;
         let stableTicks = 0;
-        const maxChecks = 8; // 8 * 75ms = 600ms max
+        const maxChecks = 5; // 5 * 45ms ≈ 225ms max
 
         for (let i = 0; i < maxChecks; i++) {
-          await new Promise((r) => setTimeout(r, 75));
+          await new Promise((r) => setTimeout(r, 45));
           const curScore = measureTopRegionSharpness();
           if (curScore > peakScore) {
             peakScore = curScore;
             stableTicks = 0;
-          } else if (i >= 2 && curScore >= peakScore * 0.96 && Math.abs(curScore - prevScore) <= peakScore * 0.04) {
+          } else if (i >= 1 && curScore >= peakScore * 0.95 && Math.abs(curScore - prevScore) <= peakScore * 0.05) {
             stableTicks++;
-            if (stableTicks >= 2) break; // 遠端清晰度已達峰值且穩定，立即拍攝
+            if (stableTicks >= 1) break; // 遠端清晰度已達峰值且大致穩定，立即拍攝
           }
           prevScore = curScore;
         }
