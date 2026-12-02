@@ -346,12 +346,12 @@
                 <div class="flex items-center gap-1.5 shrink-0">
                   <span id="ocrDetectBadge" class="hidden text-[10px] font-semibold text-emerald-600 dark:text-emerald-400"></span>
                   <button id="filenameLangCycleBtn" type="button" title="切換科目：中 / 英 / 數 / 人 / 科" class="touch-btn px-2.5 py-0.5 rounded-lg border border-indigo-400/70 bg-indigo-600 text-white text-[11px] font-bold tracking-wide shadow-sm">
-                    中
+                    科
                   </button>
                 </div>
               </div>
               <div class="relative flex items-center">
-                <input id="pdfFilename" type="text" value="P4x_" placeholder="P4x_" class="touch-btn w-full pl-3 pr-11 py-1.5 text-sm border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+                <input id="pdfFilename" type="text" value="P4科_" placeholder="P4科_" class="touch-btn w-full pl-3 pr-11 py-1.5 text-sm border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
                 <span class="absolute right-3 text-xs font-semibold text-slate-400 dark:text-slate-500">.pdf</span>
               </div>
 
@@ -741,7 +741,7 @@
     }
 
     const gradePrefix = getAcademicGradePrefix();
-    const defaultFilePrefix = `${gradePrefix}x_`;
+    const defaultFilePrefix = `${gradePrefix}科_`;
 
     // 應用程式狀態
     let images = [];
@@ -1622,7 +1622,7 @@
     const filenameRenShortcuts = document.getElementById('filenameRenShortcuts');
     const filenameKeShortcuts = document.getElementById('filenameKeShortcuts');
     const filenameSubShortcuts = document.getElementById('filenameSubShortcuts');
-    let detectedFilenameLang = null; // 'C' | 'E' | 'M' | '人' | '科' | null
+    let detectedFilenameLang = '科'; // 'C' | 'E' | 'M' | '人' | '科' | null
 
     // 顯示標籤 ↔ 內部代碼
     const filenameLangCycle = [
@@ -1689,7 +1689,7 @@
     function syncLangCycleBtn(lang) {
       if (!filenameLangCycleBtn) return;
       const item = filenameLangCycle.find((x) => x.code === lang);
-      filenameLangCycleBtn.textContent = item ? item.label : '中';
+      filenameLangCycleBtn.textContent = item ? item.label : '科';
     }
 
     /** 從檔名解析英文作業類型（gb / rstb / proof / wb / cloze …） */
@@ -1749,6 +1749,7 @@
         return { lang, skill1, num1, sub2: '' };
       }
 
+      const t = raw.toLowerCase();
       if (lang === 'M') {
         // e.g. 1_1 -> num1='1', sub2='1'
         const m = t.match(/^([123])(?:_([12]))?$/);
@@ -2076,7 +2077,7 @@
       filenameLangCycleBtn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        const cur = detectedFilenameLang || 'C';
+        const cur = detectedFilenameLang || '科';
         const idx = filenameLangCycle.findIndex((x) => x.code === cur);
         const next = filenameLangCycle[(idx + 1) % filenameLangCycle.length];
         setFilenameLang(next.code, false);
@@ -2122,7 +2123,7 @@
 
         const currentVal = pdfFilenameInput.value.trim();
         // 接受舊格式大寫與新格式小寫：P4X_ / P4x_ / P4C_ / P4c_ / P4E_ / P4e_
-        const defaultPrefixRegex = new RegExp(`^${gradePrefix}[xXcCeE]_$`);
+        const defaultPrefixRegex = new RegExp(`^${gradePrefix}[xXcCeE科]_$`);
         const isDefaultPrefix = currentVal === '' || defaultPrefixRegex.test(currentVal);
 
         if (isDefaultPrefix) {
@@ -2164,7 +2165,7 @@
       // 第 3 個字元（索引 2）：P4C… / P4E… / P4M… / P4人… / P4科…
       if (val.length < 3) {
         hideFilenameShortcuts();
-        syncLangCycleBtn('C');
+        syncLangCycleBtn('科');
         return;
       }
       const ch = val.charAt(2);
@@ -4137,7 +4138,7 @@ brightnessSlider.addEventListener('input', () => {
       filenameManuallyEdited = false;
       pdfFilenameInput.value = defaultFilePrefix;
       ocrDetectBadge.classList.add('hidden');
-      hideFilenameShortcuts();
+      showFilenameShortcuts('科');
       invalidatePdfCache();
       renderGrid();
       showStatus('已清除所有圖片。', 'info');
@@ -4948,6 +4949,7 @@ brightnessSlider.addEventListener('input', () => {
       }, 5000);
     }
 
+    showFilenameShortcuts('科');
     renderGrid();
   </script>
 </body>
