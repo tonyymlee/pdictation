@@ -2350,30 +2350,30 @@
       });
     }
 
-    // 抄（複製輸出檔案名稱，含 .pdf）
+  // 抄（複製輸出檔案名稱，不含 .pdf）
     const copyFilenameBtn = document.getElementById('copyFilenameBtn');
     if (copyFilenameBtn) {
       copyFilenameBtn.addEventListener('click', async (e) => {
         e.preventDefault();
         e.stopPropagation();
-        const fullFilename = getSanitizedFilename();
+        const baseFilename = getSanitizedFilename().replace(/\.pdf$/i, '');
         let copied = false;
         if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
           try {
-            await navigator.clipboard.writeText(fullFilename);
+            await navigator.clipboard.writeText(baseFilename);
             copied = true;
           } catch (_) {}
         }
         if (!copied) {
           try {
             const ta = document.createElement('textarea');
-            ta.value = fullFilename;
+            ta.value = baseFilename;
             ta.setAttribute('readonly', '');
             ta.style.position = 'fixed';
             ta.style.opacity = '0';
             document.body.appendChild(ta);
             ta.select();
-            ta.setSelectionRange(0, fullFilename.length);
+            ta.setSelectionRange(0, baseFilename.length);
             copied = document.execCommand('copy');
             document.body.removeChild(ta);
           } catch (_) {}
@@ -2388,9 +2388,9 @@
             copyFilenameBtn.textContent = '抄';
             copyFilenameBtn.className = normalClass;
           }, 1200);
-          showStatus(`已複製檔名：${fullFilename}`, 'success');
+          showStatus(`已複製檔名：${baseFilename}`, 'success');
         } else {
-          showStatus(`複製失敗：${fullFilename}`, 'error');
+          showStatus(`複製失敗：${baseFilename}`, 'error');
         }
       });
     }
