@@ -588,7 +588,8 @@
 
     <div id="drawCanvasWrap" class="flex-1 min-h-0 flex items-center justify-center p-2 sm:p-4 overflow-hidden bg-slate-950">
       <div id="drawStage" class="relative inline-block max-w-full max-h-full">
-        <canvas id="drawCanvas" class="block max-w-full max-h-full rounded-lg shadow-2xl touch-none" style="touch-action:none;cursor:crosshair;"></canvas>
+        <canvas id="drawBgCanvas" class="block max-w-full max-h-full rounded-lg shadow-2xl pointer-events-none"></canvas>
+        <canvas id="drawCanvas" class="absolute inset-0 w-full h-full rounded-lg touch-none" style="touch-action:none;cursor:crosshair;"></canvas>
         <div id="drawTextOverlay" class="absolute inset-0 overflow-hidden pointer-events-none"></div>
       </div>
     </div>
@@ -890,6 +891,7 @@
     // 畫筆／橡皮擦 DOM
     const drawModal = document.getElementById('drawModal');
     const closeDrawModalBtn = document.getElementById('closeDrawModalBtn');
+    const drawBgCanvas = document.getElementById('drawBgCanvas');
     const drawCanvas = document.getElementById('drawCanvas');
     const drawCanvasWrap = document.getElementById('drawCanvasWrap');
     const drawBrushSize = document.getElementById('drawBrushSize');
@@ -2564,13 +2566,15 @@
         const mode = item.scanFilter || globalScanFilter;
         try {
           const imgEl = await loadImageElement(item.originalDataUrl);
+          const overlayEl = item.drawOverlayDataUrl ? await loadImageElement(item.drawOverlayDataUrl) : null;
           const processed = processImageWithRectAndFilter(
             imgEl,
             item.cropRect,
             mode,
             globalBrightness + (item.brightnessOffset || 0),
             globalSharpness,
-            textBrightMode === 'text'
+            textBrightMode === 'text',
+            overlayEl
           );
           if (processed) {
             item.dataUrl = processed.dataUrl;
@@ -2968,11 +2972,13 @@ brightnessSlider.addEventListener('input', () => {
       }
     }
 
-    function processImageWithRectAndFilter(img, cropRect, filterMode = 'bw', brightness = 12, sharpness = 33, textMode = false) {
+    function processImageWithRectAndFilter(img, cropRect, filterMode = 'bw', brightness = 12, sharpness = 33, textMode = false, overlayImg = null) {
       const hasCrop = !!cropRect;
-      const needsPixelFilter = filterMode !== 'none' || brightness !== 0 || sharpness > 0 || textMode;
+      const hasOverlay = !!overlayImg;
+      // 「原圖」模式（filterMode === 'none'）直接保留原始色彩與畫質，不套用灰階/二值化；有裁切或塗鴉層時仍輸出裁切/合成結果
+      const needsPixelFilter = filterMode !== 'none' && (filterMode === 'bw' || filterMode === 'enhance' || brightness !== 0 || sharpness > 0 || textMode);
 
-      if (!hasCrop && !needsPixelFilter) {
+      if (!hasCrop && !needsPixelFilter && !hasOverlay) {
         return { dataUrl: img.src, width: img.naturalWidth, height: img.naturalHeight };
       }
 
@@ -3000,6 +3006,10 @@ brightnessSlider.addEventListener('input', () => {
         const imgData = ctx.getImageData(0, 0, outW, outH);
         applyPostProcess(imgData, outW, outH, filterMode, brightness, sharpness, textMode);
         ctx.putImageData(imgData, 0, 0);
+      }
+
+      if (hasOverlay) {
+        ctx.drawImage(overlayImg, 0, 0, outW, outH);
       }
 
       const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
@@ -3584,14 +3594,11 @@ brightnessSlider.addEventListener('input', () => {
         images[idx].height = processed.height;
         images[idx].scanFilter = activeCropFilter;
         images[idx].isCropped = !isFullFrame;
-        // 旋轉與裁切已燒進影像 → 重設旋轉，避免列表 CSS / PDF 再轉一次
+        // 旋轉已燒進 activeCropImg.src（未套濾鏡的原色底圖），保留 cropRect 讓之後切換「原圖 / 黑白」仍可套用裁切框！
         images[idx].rotation = 0;
-        images[idx].cropRect = null;
-        // 以目前（已旋轉）畫面作為新的 original，之後調亮度才不會轉回舊方向
-        images[idx].originalDataUrl = activeCropImg.src || processed.dataUrl;
-        // 若有裁切，original 也用處理後結果，避免再套舊座標
-        if (!isFullFrame) {
-          images[idx].originalDataUrl = processed.dataUrl;
+        images[idx].cropRect = cropRectToUse;
+        if (activeCropImg.src) {
+          images[idx].originalDataUrl = activeCropImg.src;
         }
       }
 
@@ -3671,15 +3678,17 @@ brightnessSlider.addEventListener('input', () => {
       updateDrawColorFromSliders();
     }
 
+    let drawExistingOverlayImg = null;
+
     function pushDrawUndo() {
       if (!drawCanvas) return;
       try {
-        drawUndoStack.push(drawCanvas.toDataURL('image/jpeg', 0.92));
+        drawUndoStack.push(drawCanvas.toDataURL('image/png'));
         if (drawUndoStack.length > DRAW_UNDO_MAX) drawUndoStack.shift();
       } catch (_) {}
     }
 
-    function fitDrawCanvas() {
+    function fitDrawCanvas(clearInk = false) {
       if (!drawBaseImg || !drawCanvas || !drawCanvasWrap) return;
       const wrap = drawCanvasWrap.getBoundingClientRect();
       const availW = Math.max(180, wrap.width - 12);
@@ -3692,15 +3701,28 @@ brightnessSlider.addEventListener('input', () => {
         w = h * ratio;
       }
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      if (drawBgCanvas) {
+        drawBgCanvas.style.width = `${Math.round(w)}px`;
+        drawBgCanvas.style.height = `${Math.round(h)}px`;
+        drawBgCanvas.width = Math.round(w * dpr);
+        drawBgCanvas.height = Math.round(h * dpr);
+        const bgCtx = drawBgCanvas.getContext('2d');
+        bgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        bgCtx.fillStyle = '#ffffff';
+        bgCtx.fillRect(0, 0, w, h);
+        bgCtx.drawImage(drawBaseImg, 0, 0, w, h);
+      }
+
       drawCanvas.style.width = `${Math.round(w)}px`;
       drawCanvas.style.height = `${Math.round(h)}px`;
       drawCanvas.width = Math.round(w * dpr);
       drawCanvas.height = Math.round(h * dpr);
       const ctx = drawCanvas.getContext('2d');
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, w, h);
-      ctx.drawImage(drawBaseImg, 0, 0, w, h);
+      ctx.clearRect(0, 0, w, h);
+      if (!clearInk && drawExistingOverlayImg) {
+        ctx.drawImage(drawExistingOverlayImg, 0, 0, w, h);
+      }
     }
 
     async function openDrawModal(itemId) {
@@ -3716,11 +3738,25 @@ brightnessSlider.addEventListener('input', () => {
       syncDrawColorUI();
       if (drawBrushSizeVal) drawBrushSizeVal.textContent = String(drawBrush);
 
-      drawBaseImg = await loadImageWithRotation(item.dataUrl, item.rotation || 0);
+      // 載入未含塗鴉的底圖 + 既有塗鴉透明層（若有）
+      const rot = item.rotation || 0;
+      const origRotImg = await loadImageWithRotation(item.originalDataUrl, rot);
+      const baseProcessed = processImageWithRectAndFilter(
+        origRotImg,
+        rot ? null : item.cropRect,
+        item.scanFilter || globalScanFilter,
+        globalBrightness + (item.brightnessOffset || 0),
+        globalSharpness,
+        textBrightMode === 'text',
+        null
+      );
+      drawBaseImg = await loadImageElement(baseProcessed ? baseProcessed.dataUrl : item.dataUrl);
+      drawExistingOverlayImg = item.drawOverlayDataUrl ? await loadImageWithRotation(item.drawOverlayDataUrl, rot) : null;
+
       drawModal.classList.remove('hidden');
       pushHistoryLayer('draw');
       requestAnimationFrame(() => {
-        fitDrawCanvas();
+        fitDrawCanvas(false);
         pushDrawUndo();
       });
     }
@@ -4042,8 +4078,9 @@ brightnessSlider.addEventListener('input', () => {
       drawClearBtn.addEventListener('click', () => {
         if (!drawBaseImg) return;
         clearDrawTextOverlays();
+        drawExistingOverlayImg = null;
         pushDrawUndo();
-        fitDrawCanvas();
+        fitDrawCanvas(true);
       });
     }
 
@@ -4051,24 +4088,36 @@ brightnessSlider.addEventListener('input', () => {
     if (drawCancelBtn) drawCancelBtn.addEventListener('click', () => closeDrawModal(false));
 
     if (drawApplyBtn) {
-      drawApplyBtn.addEventListener('click', () => {
+      drawApplyBtn.addEventListener('click', async () => {
         if (!drawActiveId || !drawCanvas) return;
         const idx = images.findIndex((i) => i.id === drawActiveId);
         if (idx === -1) return;
         try {
           commitAllTextBoxesToCanvas();
-          // 以顯示解析度輸出；足夠預覽與一般掃描用途
-          const dataUrl = drawCanvas.toDataURL('image/jpeg', 0.92);
-          const w = drawCanvas.getBoundingClientRect().width;
-          const h = drawCanvas.getBoundingClientRect().height;
-          images[idx].dataUrl = dataUrl;
-          images[idx].width = Math.round(w);
-          images[idx].height = Math.round(h);
-          // 同步 original，避免之後重跑濾鏡覆蓋手繪；旋轉已燒進畫面
-          images[idx].originalDataUrl = dataUrl;
-          images[idx].cropRect = null;
-          images[idx].isCropped = false;
-          images[idx].rotation = 0;
+          const overlayDataUrl = drawCanvas.toDataURL('image/png');
+          const rot = images[idx].rotation || 0;
+          const origRotImg = await loadImageWithRotation(images[idx].originalDataUrl, rot);
+          if (rot) {
+            images[idx].originalDataUrl = origRotImg.src;
+            images[idx].cropRect = null;
+            images[idx].rotation = 0;
+          }
+          images[idx].drawOverlayDataUrl = overlayDataUrl;
+          const overlayEl = await loadImageElement(overlayDataUrl);
+          const processed = processImageWithRectAndFilter(
+            origRotImg,
+            images[idx].cropRect,
+            images[idx].scanFilter || globalScanFilter,
+            globalBrightness + (images[idx].brightnessOffset || 0),
+            globalSharpness,
+            textBrightMode === 'text',
+            overlayEl
+          );
+          if (processed) {
+            images[idx].dataUrl = processed.dataUrl;
+            images[idx].width = processed.width;
+            images[idx].height = processed.height;
+          }
           invalidatePdfCache();
           renderGrid();
           closeDrawModal(false);
@@ -4838,7 +4887,8 @@ brightnessSlider.addEventListener('input', () => {
         const mode = item.scanFilter || globalScanFilter;
         try {
           const imgEl = await loadImageElement(item.originalDataUrl);
-          const processed = processImageWithRectAndFilter(imgEl, item.cropRect, mode, effectiveBrightness, globalSharpness, textBrightMode === 'text');
+          const overlayEl = item.drawOverlayDataUrl ? await loadImageElement(item.drawOverlayDataUrl) : null;
+          const processed = processImageWithRectAndFilter(imgEl, item.cropRect, mode, effectiveBrightness, globalSharpness, textBrightMode === 'text', overlayEl);
           if (processed) {
             item.dataUrl = processed.dataUrl;
             item.width = processed.width;
