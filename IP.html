@@ -1676,14 +1676,15 @@
     }
 
     async function triggerPreCaptureAutofocus() {
-      if (!liveVideoTrack || liveFocusLocked || typeof liveVideoTrack.getCapabilities !== 'function') return;
+      // 每張連拍都重新對焦（不再因 liveFocusLocked 跳過），但用最短等待
+      if (!liveVideoTrack || typeof liveVideoTrack.getCapabilities !== 'function') return;
       const caps = liveVideoTrack.getCapabilities();
       const supportsSingle = caps.focusMode && caps.focusMode.includes('single-shot');
       const supportsCont = caps.focusMode && caps.focusMode.includes('continuous');
       if (!supportsSingle && !supportsCont) return;
 
       try {
-        // 直接對更上方遠端點 (0.5, 0.20) 做單次對焦，避免連續↔單次切換造成的長時間搜尋
+        // 直接對更上方遠端點 (0.5, 0.20) 做單次對焦
         const focusConstraint = { focusMode: supportsSingle ? 'single-shot' : 'continuous' };
         if (caps.pointsOfInterest) {
           focusConstraint.pointsOfInterest = [{ x: 0.5, y: 0.20 }];
@@ -1698,26 +1699,24 @@
           }
         }
 
-        // 短輪詢：每 40ms，最多 ~120ms。遠端清晰度一旦達峰或已經夠清楚就立刻放行
+        // 極短輪詢：每 30ms。已鎖定過則最多 ~60ms；首次最多 ~90ms。清晰即放行
         const startScore = measureTopRegionSharpness();
         let prevScore = startScore;
         let peakScore = startScore;
-        const maxChecks = 3; // 3 × 40ms ≈ 120ms max
+        const maxChecks = liveFocusLocked ? 2 : 3; // 已對過焦 → 更快；否則稍等多一點
 
         for (let i = 0; i < maxChecks; i++) {
-          await new Promise((r) => setTimeout(r, 40));
+          await new Promise((r) => setTimeout(r, 30));
           const curScore = measureTopRegionSharpness();
           if (curScore > peakScore) peakScore = curScore;
 
-          // 已比開始時明顯更清楚，或清晰度已穩定在峰值附近 → 立刻拍攝
-          const improved = curScore >= startScore * 1.08 || curScore >= peakScore * 0.94;
-          const stable = Math.abs(curScore - prevScore) <= Math.max(peakScore * 0.06, 1);
-          if (i >= 0 && improved && stable) break;
+          const improved = curScore >= startScore * 1.05 || curScore >= peakScore * 0.93;
+          const stable = Math.abs(curScore - prevScore) <= Math.max(peakScore * 0.07, 1);
+          if (improved && stable) break;
 
           prevScore = curScore;
         }
 
-        // 鎖住這次遠端對焦，同一連拍 session 後續張數不再重跑長對焦
         liveFocusLocked = true;
         if (liveAutoFocusBtn) {
           liveAutoFocusBtn.className = 'px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 text-[11px] font-bold shrink-0';
@@ -1758,7 +1757,8 @@
       liveIsCapturing = true;
       liveShutterBtn.classList.add('opacity-60');
       liveFocusHint.textContent = '自動對焦遠處文字中...';
-      if (!liveFocusLocked) {
+      // 每張連拍都顯示對焦點（遠端文字區）
+      {
         const frameRect = liveA4Frame.getBoundingClientRect();
         liveFocusRing.style.left = `${Math.round(frameRect.width * 0.5)}px`;
         liveFocusRing.style.top = `${Math.round(frameRect.height * 0.20)}px`;
