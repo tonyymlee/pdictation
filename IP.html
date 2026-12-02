@@ -1254,23 +1254,17 @@
         liveTorchBtn.classList.add('hidden');
       }
 
-      // 4. 開啟相機後 450ms 主動觸發一次中央單次對焦，確保一開始就鎖準紙面文字
+      // 4. 開啟相機後 400ms 主動對準中上方遠端區域 (y=0.28)，讓預覽一開始就看清遠處文字
       if (caps.focusMode && caps.focusMode.includes('single-shot')) {
         if (liveAutoFocusTimer) clearTimeout(liveAutoFocusTimer);
         liveAutoFocusTimer = setTimeout(async () => {
           if (!liveVideoTrack || liveFocusLocked) return;
           try {
             const c = { focusMode: 'single-shot' };
+            if (caps.pointsOfInterest) c.pointsOfInterest = [{ x: 0.5, y: 0.28 }];
             await liveVideoTrack.applyConstraints({ advanced: [c] });
-            setTimeout(async () => {
-              if (liveVideoTrack && !liveFocusLocked && caps.focusMode.includes('continuous')) {
-                try {
-                  await liveVideoTrack.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
-                } catch (_) {}
-              }
-            }, 650);
           } catch (_) {}
-        }, 450);
+        }, 400);
       }
 
       if (
@@ -1639,18 +1633,90 @@
       return dataUrl;
     }
 
+    function measureTopRegionSharpness() {
+      if (!liveCameraVideo || !liveCameraVideo.videoWidth || !liveCameraVideo.videoHeight) return 0;
+      const vw = liveCameraVideo.videoWidth;
+      const vh = liveCameraVideo.videoHeight;
+      const sw = 160;
+      const sh = 72;
+      const tmp = document.createElement('canvas');
+      tmp.width = sw;
+      tmp.height = sh;
+      const tctx = tmp.getContext('2d', { willReadFrequently: true });
+      // 取畫面中上方（遠端文字區 y: 12% ~ 45%）
+      tctx.drawImage(
+        liveCameraVideo,
+        Math.round(vw * 0.18),
+        Math.round(vh * 0.12),
+        Math.round(vw * 0.64),
+        Math.round(vh * 0.33),
+        0, 0, sw, sh
+      );
+      const data = tctx.getImageData(0, 0, sw, sh).data;
+      let energy = 0;
+      const stride = sw * 4;
+      for (let y = 1; y < sh - 1; y += 2) {
+        let p = (y * sw + 1) * 4;
+        for (let x = 1; x < sw - 1; x += 2) {
+          const c = (data[p] * 77 + data[p + 1] * 150 + data[p + 2] * 29) >> 8;
+          const r = (data[p + 4] * 77 + data[p + 5] * 150 + data[p + 6] * 29) >> 8;
+          const d = (data[p + stride] * 77 + data[p + stride + 1] * 150 + data[p + stride + 2] * 29) >> 8;
+          const gx = c - r;
+          const gy = c - d;
+          energy += gx * gx + gy * gy;
+          p += 8;
+        }
+      }
+      tmp.width = 0;
+      tmp.height = 0;
+      return energy;
+    }
+
     async function triggerPreCaptureAutofocus() {
       if (!liveVideoTrack || liveFocusLocked || typeof liveVideoTrack.getCapabilities !== 'function') return;
       const caps = liveVideoTrack.getCapabilities();
-      if (!caps.focusMode || !caps.focusMode.includes('single-shot')) return;
+      const supportsSingle = caps.focusMode && caps.focusMode.includes('single-shot');
+      const supportsCont = caps.focusMode && caps.focusMode.includes('continuous');
+      if (!supportsSingle && !supportsCont) return;
+
       try {
-        // 斜拍景深最佳化（1/3 遠端對焦法）：對焦點設於中上方 y=0.36，讓遠處文字與近處文字同時落在景深清晰範圍內
-        const c = { focusMode: 'single-shot' };
-        if (caps.pointsOfInterest) {
-          c.pointsOfInterest = [{ x: 0.5, y: 0.36 }];
+        // 先重設為 continuous 再切 single-shot + 遠端對焦點 (0.5, 0.28)，強制鏡頭馬達重新掃描遠處文字
+        if (supportsCont && supportsSingle) {
+          try {
+            await liveVideoTrack.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+          } catch (_) {}
         }
-        await liveVideoTrack.applyConstraints({ advanced: [c] });
-        await new Promise((r) => setTimeout(r, 240));
+
+        const focusConstraint = { focusMode: supportsSingle ? 'single-shot' : 'continuous' };
+        if (caps.pointsOfInterest) {
+          focusConstraint.pointsOfInterest = [{ x: 0.5, y: 0.28 }];
+        }
+        try {
+          await liveVideoTrack.applyConstraints({ advanced: [focusConstraint] });
+        } catch (_) {
+          if (supportsSingle) {
+            await liveVideoTrack.applyConstraints({ advanced: [{ focusMode: 'single-shot' }] });
+          }
+        }
+
+        // 主動輪詢遠端清晰度（每 75ms 檢測一次，最多 600ms），等鏡頭馬達真正對準遠處文字並穩定後才釋放快門！
+        let prevScore = measureTopRegionSharpness();
+        let peakScore = prevScore;
+        let stableTicks = 0;
+        const maxChecks = 8; // 8 * 75ms = 600ms max
+
+        for (let i = 0; i < maxChecks; i++) {
+          await new Promise((r) => setTimeout(r, 75));
+          const curScore = measureTopRegionSharpness();
+          if (curScore > peakScore) {
+            peakScore = curScore;
+            stableTicks = 0;
+          } else if (i >= 2 && curScore >= peakScore * 0.96 && Math.abs(curScore - prevScore) <= peakScore * 0.04) {
+            stableTicks++;
+            if (stableTicks >= 2) break; // 遠端清晰度已達峰值且穩定，立即拍攝
+          }
+          prevScore = curScore;
+        }
       } catch (_) {}
     }
 
@@ -1686,7 +1752,15 @@
 
       liveIsCapturing = true;
       liveShutterBtn.classList.add('opacity-60');
-      liveFocusHint.textContent = '對焦防手震拍攝中...';
+      liveFocusHint.textContent = '自動對焦遠處文字中...';
+      if (!liveFocusLocked) {
+        const frameRect = liveA4Frame.getBoundingClientRect();
+        liveFocusRing.style.left = `${Math.round(frameRect.width * 0.5)}px`;
+        liveFocusRing.style.top = `${Math.round(frameRect.height * 0.28)}px`;
+        liveFocusRing.classList.remove('hidden', 'animate-focus-ring');
+        void liveFocusRing.offsetWidth;
+        liveFocusRing.classList.add('animate-focus-ring');
+      }
 
       try {
         const originalDataUrl = await captureHighResFrame();
@@ -1753,14 +1827,7 @@
         liveIsCapturing = false;
         liveShutterBtn.classList.remove('opacity-60');
         liveFocusHint.textContent = 'A4 取景框 • 點擊畫面對焦';
-        if (liveVideoTrack && !liveFocusLocked && typeof liveVideoTrack.getCapabilities === 'function') {
-          const caps = liveVideoTrack.getCapabilities();
-          if (caps.focusMode && caps.focusMode.includes('continuous')) {
-            try {
-              await liveVideoTrack.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
-            } catch (_) {}
-          }
-        }
+        // 保持剛對準遠端文字的焦距，避免切回 continuous 後焦點又飄回近端底部
       }
     }
 
