@@ -316,7 +316,7 @@
               </button>
             </div>
 
-            <!-- Row 2: 單行亮度（預設 +12%）+ 銳利度（預設 20%）+ 重設 -->
+            <!-- Row 2: 單行亮度（預設 +12%）+ 銳利度（預設 33%）+ 重設 -->
             <div class="p-2 sm:px-3 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 flex flex-row items-center gap-2 sm:gap-3 text-left">
               <div class="flex-1 min-w-0">
                 <div class="flex items-center justify-between text-[10px] sm:text-[11px] mb-1 gap-1">
@@ -329,9 +329,9 @@
               <div class="flex-1 min-w-0">
                 <div class="flex items-center justify-between text-[10px] sm:text-[11px] mb-1 gap-1">
                   <label for="sharpnessSlider" class="font-medium text-slate-700 dark:text-slate-300 truncate">銳利度</label>
-                  <span id="sharpnessVal" class="font-bold text-indigo-600 dark:text-indigo-400 tabular-nums shrink-0">20%</span>
+                  <span id="sharpnessVal" class="font-bold text-indigo-600 dark:text-indigo-400 tabular-nums shrink-0">33%</span>
                 </div>
-                <input id="sharpnessSlider" type="range" min="0" max="100" step="5" value="20" class="w-full accent-indigo-600 cursor-pointer h-1.5 bg-slate-200 dark:bg-slate-800 rounded-lg" />
+                <input id="sharpnessSlider" type="range" min="0" max="100" step="1" value="33" class="w-full accent-indigo-600 cursor-pointer h-1.5 bg-slate-200 dark:bg-slate-800 rounded-lg" />
               </div>
 
               <button id="resetAdjustBtn" type="button" class="touch-btn min-h-[32px] px-2.5 py-1 rounded-lg bg-slate-200/70 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-[11px] sm:text-xs font-semibold text-indigo-600 dark:text-indigo-400 shrink-0 transition-colors">
@@ -364,6 +364,7 @@
                 <button type="button" data-fn-code="C" data-fn-label="小練筆" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">小練筆</button>
                 <button type="button" data-fn-code="C" data-fn-label="閱工" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">閱工</button>
                 <button type="button" data-fn-code="C" data-fn-label="補工" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">補工</button>
+                <button type="button" data-fn-code="C" data-fn-label="exam" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">exam</button>
               </div>
 
               <!-- 偵測 / 手動輸入 E 後顯示 -->
@@ -375,10 +376,8 @@
                 <button type="button" data-fn-code="E" data-fn-label="wb" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">wb</button>
                 <button type="button" data-fn-code="E" data-fn-label="cloze" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">cloze</button>
                 <button type="button" data-fn-code="E" data-fn-label="reader" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">reader</button>
+                <button type="button" data-fn-code="E" data-fn-label="exam" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">exam</button>
               </div>
-
-              <!-- 英文作業版本後綴（依 gb / rstb / proof / wb / cloze 顯示，置中） -->
-              <div id="filenameEnVersionShortcuts" class="hidden mt-1.5 flex flex-wrap gap-1.5 justify-center"></div>
 
               <!-- 手動輸入 M 後顯示 -->
               <div id="filenameMShortcuts" class="hidden mt-2 flex flex-wrap gap-1.5">
@@ -399,6 +398,9 @@
                 <button type="button" data-fn-code="科" data-fn-label="科工" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">科工</button>
                 <button type="button" data-fn-code="科" data-fn-label="exam" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">exam</button>
               </div>
+
+              <!-- 作業 / 考試細分後綴快捷列（顯示於主選項下方） -->
+              <div id="filenameSubShortcuts" class="hidden mt-2 space-y-1.5"></div>
             </div>
           </div>
         </div>
@@ -747,7 +749,7 @@
     let globalScanFilter = 'bw';          // 預設黑白 ('bw' | 'none')
     let globalBrightness = 12;            // -60 ~ +60（預設 +12%）
     let textBrightMode = 'full';          // 'text'=文 | 'full'=全
-    let globalSharpness = 20;             // 0 ~ 100（預設 20%）
+    let globalSharpness = 33;             // 0 ~ 100（預設 33%）
     let selectedOrientation = 'portrait'; // 'portrait' | 'landscape'
     let selectedMargin = 0;               // 預設無邊距 (0 | 10 | 20)
     let selectedImageFit = 'cover';       // 預設填滿 ('cover' | 'contain')
@@ -1619,8 +1621,7 @@
     const filenameMShortcuts = document.getElementById('filenameMShortcuts');
     const filenameRenShortcuts = document.getElementById('filenameRenShortcuts');
     const filenameKeShortcuts = document.getElementById('filenameKeShortcuts');
-    const filenameEnVersionShortcuts = document.getElementById('filenameEnVersionShortcuts');
-    const filenameLangCycleBtn = document.getElementById('filenameLangCycleBtn');
+    const filenameSubShortcuts = document.getElementById('filenameSubShortcuts');
     let detectedFilenameLang = null; // 'C' | 'E' | 'M' | '人' | '科' | null
 
     // 顯示標籤 ↔ 內部代碼
@@ -1641,10 +1642,6 @@
     };
 
     // 英文作業類型 → 版本後綴按鈕
-    // gb → v1u/v2u/v3u  → P4e_gbv1u
-    // rstb → v1m/v2m/v3m → P4e_rstbv1m
-    // proof / wb → v1/v2/v3 → P4e_proofv1_ / P4e_wbv1_
-    // cloze → ex → P4e_cloze_ex
     const EN_VERSION_MAP = {
       gb: [
         { label: 'v1u', suffix: 'v1u' },
@@ -1671,15 +1668,21 @@
       ]
     };
 
-    const EN_VERSION_STRIP_RE = /(v[123]u|v[123]m|v[123]_?|_ex)$/i;
+    // Exam 狀態
+    let examState = {
+      lang: null,       // 'C' | 'E' | 'M' | '人' | '科'
+      skill1: '',       // 'reading' | 'writing' | 'listening' | ''
+      num1: '1',        // '1' | '2' | '3' | ''
+      sub2: ''          // 'reading' | 'writing' | 'listening' | '1' | '2' | ''
+    };
 
     function hideFilenameShortcuts() {
       Object.values(filenameShortcutWraps).forEach((el) => {
         if (el) el.classList.add('hidden');
       });
-      if (filenameEnVersionShortcuts) {
-        filenameEnVersionShortcuts.classList.add('hidden');
-        filenameEnVersionShortcuts.innerHTML = '';
+      if (filenameSubShortcuts) {
+        filenameSubShortcuts.classList.add('hidden');
+        filenameSubShortcuts.innerHTML = '';
       }
     }
 
@@ -1692,7 +1695,6 @@
     /** 從檔名解析英文作業類型（gb / rstb / proof / wb / cloze …） */
     function getEnglishHomeworkTypeFromFilename(val) {
       const v = (val || '').trim().toLowerCase();
-      // 較長關鍵字優先，避免 gb 誤匹配
       const known = ['rstb', 'proof', 'cloze', 'reader', 'dict', 'gb', 'wb'];
       for (const t of known) {
         const re = new RegExp(`^[a-z]{1,2}\\d{1,2}e[_]?${t}`, 'i');
@@ -1701,15 +1703,157 @@
       return null;
     }
 
+    /** 檢查目前輸入是否為某科的 exam 模式 */
+    function detectExamContextFromFilename(val) {
+      const v = (val || '').trim();
+      const m = v.match(/^([A-Za-z]{1,2}\d{1,2})([cCeEmM人科])_exam(.*)$/i);
+      if (!m) return null;
+      const rawLang = m[2];
+      const normLang = (rawLang === '人' || rawLang === '科') ? rawLang : rawLang.toUpperCase();
+      return { prefix: m[1], lang: normLang, tail: m[3] || '' };
+    }
+
+    function parseExamTail(lang, tail) {
+      const t = (tail || '').trim().toLowerCase();
+      if (lang === 'C' || lang === 'E') {
+        // 支援格式: 1_reading, 1, _1_reading, _reading 等
+        const skills = ['reading', 'writing', 'listening'];
+        let num1 = '';
+        let skill1 = '';
+
+        const tokens = t.split('_').filter(Boolean);
+        if (tokens.length > 0 && /^[123]/.test(tokens[0])) {
+          num1 = tokens[0].charAt(0);
+          const restFirst = tokens[0].slice(1);
+          if (skills.includes(restFirst)) {
+            skill1 = restFirst;
+          } else if (tokens.length > 1 && skills.includes(tokens[1])) {
+            skill1 = tokens[1];
+          }
+        } else if (tokens.length > 0 && skills.includes(tokens[0])) {
+          skill1 = tokens[0];
+          if (tokens.length > 1 && ['1', '2', '3'].includes(tokens[1])) {
+            num1 = tokens[1];
+          }
+        }
+        return { lang, skill1, num1, sub2: '' };
+      }
+
+      if (lang === 'M') {
+        // e.g. 1_1 -> num1='1', sub2='1'
+        const m = t.match(/^([123])(?:_([12]))?$/);
+        if (m) {
+          return { lang, skill1: '', num1: m[1], sub2: m[2] || '' };
+        }
+        return { lang, skill1: '', num1: '', sub2: '' };
+      }
+
+      if (lang === '人' || lang === '科') {
+        // e.g. 1 -> num1='1'
+        const m = t.match(/^([123])$/);
+        if (m) {
+          return { lang, skill1: '', num1: m[1], sub2: '' };
+        }
+        return { lang, skill1: '', num1: '', sub2: '' };
+      }
+
+      return { lang, skill1: '', num1: '', sub2: '' };
+    }
+
+    function buildExamFilename(prefix, state) {
+      const code = filenameLangCode(state.lang);
+      const base = `${prefix}${code}_exam`;
+      if (state.lang === 'C' || state.lang === 'E') {
+        if (state.num1 && state.skill1) return `${base}${state.num1}_${state.skill1}`;
+        if (state.num1) return `${base}${state.num1}`;
+        if (state.skill1) return `${base}_${state.skill1}`;
+        return base;
+      }
+      if (state.lang === 'M') {
+        if (state.num1 && state.sub2) return `${base}${state.num1}_${state.sub2}`;
+        if (state.num1) return `${base}${state.num1}`;
+        return base;
+      }
+      if (state.lang === '人' || state.lang === '科') {
+        if (state.num1) return `${base}${state.num1}`;
+        return base;
+      }
+      return base;
+    }
+
+    function renderExamShortcuts(state) {
+      if (!filenameSubShortcuts) return;
+      const btnHtml = (group, val, label, isActive) => {
+        const cls = isActive
+          ? 'fn-exam-btn touch-btn px-2 py-1 rounded-lg border border-indigo-500 bg-indigo-600 text-[11px] font-semibold text-white'
+          : 'fn-exam-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200';
+        return `<button type="button" data-exam-group="${group}" data-exam-val="${val}" class="${cls}">${label}</button>`;
+      };
+
+      const rows = [];
+      if (state.lang === 'C' || state.lang === 'E') {
+        // Row 1: sub (1, 2, 3)
+        rows.push(
+          `<div class="flex flex-wrap gap-1.5 justify-center">${
+            ['1', '2', '3']
+              .map((n) => btnHtml('num1', n, n, state.num1 === n))
+              .join('')
+          }</div>`
+        );
+        // Row 2: sub-sub (reading, writing, listening)
+        rows.push(
+          `<div class="flex flex-wrap gap-1.5 justify-center">${
+            ['reading', 'writing', 'listening']
+              .map((s) => btnHtml('skill1', s, s, state.skill1 === s))
+              .join('')
+          }</div>`
+        );
+      } else if (state.lang === 'M') {
+        // Row 1: sub 1, 2, 3
+        rows.push(
+          `<div class="flex flex-wrap gap-1.5 justify-center">${
+            ['1', '2', '3']
+              .map((n) => btnHtml('num1', n, n, state.num1 === n))
+              .join('')
+          }</div>`
+        );
+        // Row 2: sub-sub 1, 2
+        rows.push(
+          `<div class="flex flex-wrap gap-1.5 justify-center">${
+            ['1', '2']
+              .map((n) => btnHtml('sub2', n, n, state.sub2 === n))
+              .join('')
+          }</div>`
+        );
+      } else if (state.lang === '人' || state.lang === '科') {
+        // Row 1: sub 1, 2, 3
+        rows.push(
+          `<div class="flex flex-wrap gap-1.5 justify-center">${
+            ['1', '2', '3']
+              .map((n) => btnHtml('num1', n, n, state.num1 === n))
+              .join('')
+          }</div>`
+        );
+      }
+
+      if (rows.length > 0) {
+        filenameSubShortcuts.innerHTML = rows.join('');
+        filenameSubShortcuts.classList.remove('hidden');
+      } else {
+        filenameSubShortcuts.classList.add('hidden');
+        filenameSubShortcuts.innerHTML = '';
+      }
+    }
+
     function renderEnVersionShortcuts(hwType, activeSuffix) {
-      if (!filenameEnVersionShortcuts) return;
+      if (!filenameSubShortcuts) return;
       const options = EN_VERSION_MAP[hwType];
       if (!options || !options.length) {
-        filenameEnVersionShortcuts.classList.add('hidden');
-        filenameEnVersionShortcuts.innerHTML = '';
+        filenameSubShortcuts.classList.add('hidden');
+        filenameSubShortcuts.innerHTML = '';
         return;
       }
-      filenameEnVersionShortcuts.innerHTML = options
+      const btns = options
         .map((opt) => {
           const active = activeSuffix === opt.suffix;
           const cls = active
@@ -1718,19 +1862,29 @@
           return `<button type="button" data-ver-suffix="${opt.suffix}" class="${cls}">${opt.label}</button>`;
         })
         .join('');
-      filenameEnVersionShortcuts.classList.remove('hidden');
+      filenameSubShortcuts.innerHTML = `<div class="flex flex-wrap gap-1.5 justify-center">${btns}</div>`;
+      filenameSubShortcuts.classList.remove('hidden');
     }
 
-    function syncEnVersionShortcutsFromInput() {
-      if (!filenameEnVersionShortcuts) return;
+    function syncSubShortcutsFromInput() {
+      if (!filenameSubShortcuts) return;
       const val = (pdfFilenameInput.value || '').trim();
-      const hwType = getEnglishHomeworkTypeFromFilename(val);
-      if (!hwType || !EN_VERSION_MAP[hwType]) {
-        filenameEnVersionShortcuts.classList.add('hidden');
-        filenameEnVersionShortcuts.innerHTML = '';
+
+      // 1. 優先檢查是否為 exam 模式
+      const examCtx = detectExamContextFromFilename(val);
+      if (examCtx) {
+        examState = parseExamTail(examCtx.lang, examCtx.tail);
+        renderExamShortcuts(examState);
         return;
       }
-      // 偵測目前已選的版本後綴
+
+      // 2. 英文作業版本後綴 (gb / rstb / proof / wb / cloze)
+      const hwType = getEnglishHomeworkTypeFromFilename(val);
+      if (!hwType || !EN_VERSION_MAP[hwType]) {
+        filenameSubShortcuts.classList.add('hidden');
+        filenameSubShortcuts.innerHTML = '';
+        return;
+      }
       let activeSuffix = null;
       const lower = val.toLowerCase();
       for (const opt of EN_VERSION_MAP[hwType]) {
@@ -1755,7 +1909,6 @@
       const hwType = getEnglishHomeworkTypeFromFilename(val);
       if (!hwType || !EN_VERSION_MAP[hwType]) return;
 
-      // 固定基底：P4e_gb / P4e_proof / P4e_cloze …
       const base = `${prefix}e_${hwType}`;
       pdfFilenameInput.value = `${base}${suffix}`;
       filenameManuallyEdited = true;
@@ -1772,15 +1925,24 @@
       renderEnVersionShortcuts(hwType, suffix);
     }
 
+    function highlightActiveMainShortcut(lang, label) {
+      const wrap = filenameShortcutWraps[lang];
+      if (!wrap) return;
+      wrap.querySelectorAll('.fn-shortcut-btn').forEach((btn) => {
+        const active = (btn.getAttribute('data-fn-label') || '').toLowerCase() === (label || '').toLowerCase();
+        btn.className = active
+          ? 'fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-indigo-500 bg-indigo-600 text-[11px] font-semibold text-white'
+          : 'fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200';
+      });
+    }
+
     function showFilenameShortcuts(lang) {
       detectedFilenameLang = lang;
       hideFilenameShortcuts();
       const wrap = filenameShortcutWraps[lang];
       if (wrap) wrap.classList.remove('hidden');
       syncLangCycleBtn(lang);
-      if (lang === 'E') {
-        syncEnVersionShortcutsFromInput();
-      }
+      syncSubShortcutsFromInput();
     }
 
     // 檔名前綴：優先使用輸入框已輸入的年級（如 P4 / P5），否則用系統學年
@@ -1807,30 +1969,35 @@
       const prefix = getTypedGradePrefix();
       const code = filenameLangCode(lang);
       const lab = filenameLabelForCode(label);
+
+      if (lab === 'exam') {
+        if (lang === 'C' || lang === 'E') {
+          examState = { lang, skill1: 'reading', num1: '1', sub2: '' };
+        } else if (lang === 'M') {
+          examState = { lang, skill1: '', num1: '1', sub2: '1' };
+        } else {
+          // 人 / 科
+          examState = { lang, skill1: '', num1: '1', sub2: '' };
+        }
+        pdfFilenameInput.value = buildExamFilename(prefix, examState);
+        filenameManuallyEdited = true;
+        showFilenameShortcuts(lang);
+        highlightActiveMainShortcut(lang, label);
+        invalidatePdfCache();
+        return;
+      }
+
       const defaultVer = (lang === 'E' && EN_VERSION_MAP[lab] && EN_VERSION_MAP[lab][0])
         ? EN_VERSION_MAP[lab][0].suffix
         : '';
-      // e.g. P4e_gbv1u / P4e_rstbv1m / P4c_中默 / P4m_思訓 / P4人_温工 / P4科_科工
       pdfFilenameInput.value = `${prefix}${code}_${lab}${defaultVer}`;
       filenameManuallyEdited = true;
       showFilenameShortcuts(lang);
+      highlightActiveMainShortcut(lang, label);
       invalidatePdfCache();
-      const wrap = filenameShortcutWraps[lang];
-      if (wrap) {
-        wrap.querySelectorAll('.fn-shortcut-btn').forEach((btn) => {
-          const active = btn.getAttribute('data-fn-label') === label;
-          btn.className = active
-            ? 'fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-indigo-500 bg-indigo-600 text-[11px] font-semibold text-white'
-            : 'fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200';
-        });
-      }
-      if (lang === 'E') {
-        syncEnVersionShortcutsFromInput();
-      }
     }
 
     function setFilenameLang(lang, keepSuffix) {
-      // 切換科目：保留輸入框已有的年級前綴
       const val = (pdfFilenameInput.value || '').trim();
       const prefix = getTypedGradePrefix();
       const code = filenameLangCode(lang);
@@ -1864,14 +2031,42 @@
       });
     });
 
-    // 英文版本後綴按鈕（v1u / v1m / v1 / ex …）
-    if (filenameEnVersionShortcuts) {
-      filenameEnVersionShortcuts.addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-ver-suffix]');
-        if (!btn) return;
-        e.preventDefault();
-        e.stopPropagation();
-        applyEnVersionSuffix(btn.getAttribute('data-ver-suffix'));
+    // 細分快捷列點擊（英文作業版本後綴 + 各科 exam 細分按鈕）
+    if (filenameSubShortcuts) {
+      filenameSubShortcuts.addEventListener('click', (e) => {
+        const verBtn = e.target.closest('[data-ver-suffix]');
+        if (verBtn) {
+          e.preventDefault();
+          e.stopPropagation();
+          applyEnVersionSuffix(verBtn.getAttribute('data-ver-suffix'));
+          return;
+        }
+
+        const examBtn = e.target.closest('[data-exam-group]');
+        if (examBtn) {
+          e.preventDefault();
+          e.stopPropagation();
+          const group = examBtn.getAttribute('data-exam-group');
+          const val = examBtn.getAttribute('data-exam-val');
+          const prefix = getTypedGradePrefix();
+          const currentCtx = detectExamContextFromFilename(pdfFilenameInput.value);
+          const lang = (currentCtx && currentCtx.lang) || examState.lang || detectedFilenameLang || 'C';
+
+          examState.lang = lang;
+          if (group === 'skill1') {
+            examState.skill1 = examState.skill1 === val ? '' : val;
+          } else if (group === 'num1') {
+            examState.num1 = examState.num1 === val ? '' : val;
+          } else if (group === 'sub2') {
+            examState.sub2 = examState.sub2 === val ? '' : val;
+          }
+
+          pdfFilenameInput.value = buildExamFilename(prefix, examState);
+          filenameManuallyEdited = true;
+          highlightActiveMainShortcut(lang, 'exam');
+          renderExamShortcuts(examState);
+          invalidatePdfCache();
+        }
       });
     }
 
@@ -2201,9 +2396,9 @@ brightnessSlider.addEventListener('input', () => {
     resetAdjustBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       globalBrightness = 12;
-      globalSharpness = 20;
+      globalSharpness = 33;
       brightnessSlider.value = 12;
-      sharpnessSlider.value = 20;
+      sharpnessSlider.value = 33;
       syncAdjustLabels();
       reprocessAllImages(null);
     });
@@ -2442,7 +2637,7 @@ brightnessSlider.addEventListener('input', () => {
       }
     }
 
-    function processImageWithRectAndFilter(img, cropRect, filterMode = 'bw', brightness = 12, sharpness = 20, textMode = false) {
+    function processImageWithRectAndFilter(img, cropRect, filterMode = 'bw', brightness = 12, sharpness = 33, textMode = false) {
       const hasCrop = !!cropRect;
       const needsPixelFilter = filterMode !== 'none' || brightness !== 0 || sharpness > 0 || textMode;
 
