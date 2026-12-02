@@ -1714,24 +1714,34 @@
     }
 
     function parseExamTail(lang, tail) {
-      const t = (tail || '').trim().toLowerCase();
+      const raw = (tail || '').trim();
       if (lang === 'C' || lang === 'E') {
-        // 支援格式: 1_reading, 1, _1_reading, _reading 等
-        const skills = ['reading', 'writing', 'listening'];
+        const skills = lang === 'C' ? ['閱讀', '寫作', '聆聽'] : ['reading', 'writing', 'listening'];
+        const normSkill = (s) => {
+          const low = (s || '').toLowerCase();
+          if (lang === 'C') {
+            if (skills.includes(s)) return s;
+            if (low === 'reading') return '閱讀';
+            if (low === 'writing') return '寫作';
+            if (low === 'listening') return '聆聽';
+            return '';
+          }
+          return skills.includes(low) ? low : '';
+        };
         let num1 = '';
         let skill1 = '';
 
-        const tokens = t.split('_').filter(Boolean);
+        const tokens = raw.split('_').filter(Boolean);
         if (tokens.length > 0 && /^[123]/.test(tokens[0])) {
           num1 = tokens[0].charAt(0);
-          const restFirst = tokens[0].slice(1);
-          if (skills.includes(restFirst)) {
+          const restFirst = normSkill(tokens[0].slice(1));
+          if (restFirst) {
             skill1 = restFirst;
-          } else if (tokens.length > 1 && skills.includes(tokens[1])) {
-            skill1 = tokens[1];
+          } else if (tokens.length > 1 && normSkill(tokens[1])) {
+            skill1 = normSkill(tokens[1]);
           }
-        } else if (tokens.length > 0 && skills.includes(tokens[0])) {
-          skill1 = tokens[0];
+        } else if (tokens.length > 0 && normSkill(tokens[0])) {
+          skill1 = normSkill(tokens[0]);
           if (tokens.length > 1 && ['1', '2', '3'].includes(tokens[1])) {
             num1 = tokens[1];
           }
@@ -1796,7 +1806,10 @@
         const subBtns = ['1', '2', '3']
           .map((n) => btnHtml('num1', n, n, state.num1 === n))
           .join('');
-        const subSubBtns = ['reading', 'writing', 'listening']
+        const skillList = state.lang === 'C'
+          ? ['閱讀', '寫作', '聆聽']
+          : ['reading', 'writing', 'listening'];
+        const subSubBtns = skillList
           .map((s) => btnHtml('skill1', s, s, state.skill1 === s))
           .join('');
         rows.push(
@@ -1957,7 +1970,9 @@
       const lab = filenameLabelForCode(label);
 
       if (lab === 'exam') {
-        if (lang === 'C' || lang === 'E') {
+        if (lang === 'C') {
+          examState = { lang, skill1: '閱讀', num1: '1', sub2: '' };
+        } else if (lang === 'E') {
           examState = { lang, skill1: 'reading', num1: '1', sub2: '' };
         } else if (lang === 'M') {
           examState = { lang, skill1: '', num1: '1', sub2: '1' };
