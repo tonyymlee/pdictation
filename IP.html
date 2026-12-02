@@ -313,9 +313,9 @@
                 黑白
               </button>
 
-              <!-- 文/全（不使用高亮樣式） -->
-              <button id="cycleTextBrightBtn" type="button" title="文：文字區亮度比設定低 15%；全：整圖同一亮度" class="touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0">
-                全
+              <!-- 文 / 深文 / 全（不使用高亮樣式） -->
+              <button id="cycleTextBrightBtn" type="button" title="文：文字區亮度 -12%；深文：文字區亮度 -28%；全：整圖同一亮度" class="touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0">
+                文
               </button>
 
               <!-- 方向切換：直向 / 橫向 -->
@@ -779,7 +779,12 @@
     let farFocusEnabled = true;           // 連拍自動遠焦（預設開）
     let globalScanFilter = 'bw';          // 預設黑白 ('bw' | 'none')
     let globalBrightness = 12;            // -60 ~ +60（預設 +12%）
-    let textBrightMode = 'full';          // 'text'=文 | 'full'=全
+    let textBrightMode = 'text12';        // 'text12'=文(-12%) | 'text28'=深文(-28%) | 'full'=全(0%)
+    function getTextBrightnessOffset() {
+      if (textBrightMode === 'text12') return -12;
+      if (textBrightMode === 'text28') return -28;
+      return 0;
+    }
     let globalSharpness = 33;             // 0 ~ 100（預設 33%）
     let selectedOrientation = 'portrait'; // 'portrait' | 'landscape'
     let selectedMargin = 0;               // 預設無邊距 (0 | 10 | 20)
@@ -1827,7 +1832,7 @@
           globalScanFilter,
           globalBrightness,
           globalSharpness,
-          textBrightMode === 'text'
+          getTextBrightnessOffset()
         );
 
         const finalDataUrl = processed ? processed.dataUrl : originalDataUrl;
@@ -2627,7 +2632,7 @@
             mode,
             globalBrightness + (item.brightnessOffset || 0),
             globalSharpness,
-            textBrightMode === 'text',
+            getTextBrightnessOffset(),
             overlayEl
           );
           if (processed) {
@@ -2653,16 +2658,24 @@
     const cycleTextBrightBtn = document.getElementById('cycleTextBrightBtn');
     function syncTextBrightBtn() {
       if (!cycleTextBrightBtn) return;
-      cycleTextBrightBtn.textContent = textBrightMode === 'text' ? '文' : '全';
+      const labelMap = { text12: '文', text28: '深文', full: '全' };
+      cycleTextBrightBtn.textContent = labelMap[textBrightMode] || '文';
       // 與黑白鈕相同：不高亮
       cycleTextBrightBtn.className = 'touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0';
     }
     if (cycleTextBrightBtn) {
       cycleTextBrightBtn.addEventListener('click', () => {
-        textBrightMode = textBrightMode === 'text' ? 'full' : 'text';
+        const order = ['text12', 'text28', 'full'];
+        const nextIdx = (order.indexOf(textBrightMode) + 1) % order.length;
+        textBrightMode = order[nextIdx];
         syncTextBrightBtn();
         if (images.length > 0) reprocessAllImages();
-        showStatus(textBrightMode === 'text' ? '文模式：文字區亮度比設定低 15%。' : '全模式：整圖使用同一亮度。', 'info');
+        const msgMap = {
+          text12: '文模式：文字區亮度比設定低 12%（其餘區域維持設定亮度）。',
+          text28: '深文模式：文字區亮度比設定低 28%（其餘區域維持設定亮度）。',
+          full: '全模式：整圖所有區域使用同一設定亮度。'
+        };
+        showStatus(msgMap[textBrightMode], 'info');
       });
       syncTextBrightBtn();
     }
@@ -2732,9 +2745,11 @@ brightnessSlider.addEventListener('input', () => {
       return loadImageElement(dataUrl);
     }
 
-    function applyPostProcess(imgData, w, h, filterMode, brightness, sharpness, textMode = false) {
+    function applyPostProcess(imgData, w, h, filterMode, brightness, sharpness, textBrightOffset = 0) {
       const data = imgData.data;
-      const textBrightness = brightness - 15;
+      const offsetVal = typeof textBrightOffset === 'number' ? textBrightOffset : (textBrightOffset ? -12 : 0);
+      const textMode = offsetVal !== 0;
+      const textBrightness = brightness + offsetVal;
 
       if (filterMode === 'bw') {
         const len = w * h;
@@ -3011,7 +3026,7 @@ brightnessSlider.addEventListener('input', () => {
           for (let x = 0; x < w; x++) {
             const idx = y * w + x;
             const i = idx * 4;
-            const bri = (textMode && isText && isText[idx]) ? (brightness - 15) : brightness;
+            const bri = (textMode && isText && isText[idx]) ? textBrightness : brightness;
             if (filterMode === 'enhance') {
               data[i]     = (data[i]     - 20) * 1.22 + bri;
               data[i + 1] = (data[i + 1] - 20) * 1.22 + bri;
@@ -3026,11 +3041,12 @@ brightnessSlider.addEventListener('input', () => {
       }
     }
 
-    function processImageWithRectAndFilter(img, cropRect, filterMode = 'bw', brightness = 12, sharpness = 33, textMode = false, overlayImg = null) {
+    function processImageWithRectAndFilter(img, cropRect, filterMode = 'bw', brightness = 12, sharpness = 33, textBrightOffset = 0, overlayImg = null) {
       const hasCrop = !!cropRect;
       const hasOverlay = !!overlayImg;
+      const hasTextOffset = typeof textBrightOffset === 'number' ? textBrightOffset !== 0 : !!textBrightOffset;
       // 「原圖」模式（filterMode === 'none'）直接保留原始色彩與畫質，不套用灰階/二值化；有裁切或塗鴉層時仍輸出裁切/合成結果
-      const needsPixelFilter = filterMode !== 'none' && (filterMode === 'bw' || filterMode === 'enhance' || brightness !== 0 || sharpness > 0 || textMode);
+      const needsPixelFilter = filterMode !== 'none' && (filterMode === 'bw' || filterMode === 'enhance' || brightness !== 0 || sharpness > 0 || hasTextOffset);
 
       if (!hasCrop && !needsPixelFilter && !hasOverlay) {
         return { dataUrl: img.src, width: img.naturalWidth, height: img.naturalHeight };
@@ -3058,7 +3074,7 @@ brightnessSlider.addEventListener('input', () => {
 
       if (needsPixelFilter) {
         const imgData = ctx.getImageData(0, 0, outW, outH);
-        applyPostProcess(imgData, outW, outH, filterMode, brightness, sharpness, textMode);
+        applyPostProcess(imgData, outW, outH, filterMode, brightness, sharpness, textBrightOffset);
         ctx.putImageData(imgData, 0, 0);
       }
 
@@ -3673,7 +3689,7 @@ brightnessSlider.addEventListener('input', () => {
         activeCropFilter,
         globalBrightness + (images[idx].brightnessOffset || 0),
         globalSharpness,
-        textBrightMode === 'text'
+        getTextBrightnessOffset()
       );
 
       if (processed) {
@@ -3835,7 +3851,7 @@ brightnessSlider.addEventListener('input', () => {
         item.scanFilter || globalScanFilter,
         globalBrightness + (item.brightnessOffset || 0),
         globalSharpness,
-        textBrightMode === 'text',
+        getTextBrightnessOffset(),
         null
       );
       drawBaseImg = await loadImageElement(baseProcessed ? baseProcessed.dataUrl : item.dataUrl);
@@ -4198,7 +4214,7 @@ brightnessSlider.addEventListener('input', () => {
             images[idx].scanFilter || globalScanFilter,
             globalBrightness + (images[idx].brightnessOffset || 0),
             globalSharpness,
-            textBrightMode === 'text',
+            getTextBrightnessOffset(),
             overlayEl
           );
           if (processed) {
@@ -4472,7 +4488,7 @@ brightnessSlider.addEventListener('input', () => {
             globalScanFilter,
             globalBrightness,
             globalSharpness,
-            textBrightMode === 'text'
+            getTextBrightnessOffset()
           );
 
           images.push({
@@ -4698,7 +4714,7 @@ brightnessSlider.addEventListener('input', () => {
         globalScanFilter,
         globalBrightness,
         globalSharpness,
-        textBrightMode === 'text'
+        getTextBrightnessOffset()
       );
       images.push({
         id: 'img_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8),
@@ -4976,7 +4992,7 @@ brightnessSlider.addEventListener('input', () => {
         try {
           const imgEl = await loadImageElement(item.originalDataUrl);
           const overlayEl = item.drawOverlayDataUrl ? await loadImageElement(item.drawOverlayDataUrl) : null;
-          const processed = processImageWithRectAndFilter(imgEl, item.cropRect, mode, effectiveBrightness, globalSharpness, textBrightMode === 'text', overlayEl);
+          const processed = processImageWithRectAndFilter(imgEl, item.cropRect, mode, effectiveBrightness, globalSharpness, getTextBrightnessOffset(), overlayEl);
           if (processed) {
             item.dataUrl = processed.dataUrl;
             item.width = processed.width;
