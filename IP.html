@@ -279,6 +279,11 @@
                 裁切
               </button>
 
+              <!-- 遠焦：連拍時自動對準遠處文字（預設開） -->
+              <button id="farFocusToggle" type="button" role="switch" aria-checked="true" title="點擊開關自動遠焦（連拍時對準遠處文字）" class="touch-btn px-2.5 py-1 rounded-xl border border-emerald-600 bg-emerald-600 text-xs font-semibold text-white transition-all shrink-0">
+                遠焦
+              </button>
+
               <!-- 黑白 / 原圖（不使用高亮樣式） -->
               <button id="cycleFilterBtn" type="button" title="點擊切換黑白或原圖" class="touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0">
                 黑白
@@ -747,6 +752,7 @@
     // 應用程式狀態
     let images = [];
     let autoCropEnabled = true;
+    let farFocusEnabled = true;           // 連拍自動遠焦（預設開）
     let globalScanFilter = 'bw';          // 預設黑白 ('bw' | 'none')
     let globalBrightness = 12;            // -60 ~ +60（預設 +12%）
     let textBrightMode = 'full';          // 'text'=文 | 'full'=全
@@ -808,6 +814,7 @@
     const autoCropTrack = document.getElementById('autoCropTrack');
     const autoCropKnob = document.getElementById('autoCropKnob');
     const autoCropLabel = document.getElementById('autoCropLabel');
+    const farFocusToggle = document.getElementById('farFocusToggle');
 
     const cycleFilterBtn = document.getElementById('cycleFilterBtn');
     const cycleOrientationBtn = document.getElementById('cycleOrientationBtn');
@@ -1256,11 +1263,11 @@
         liveTorchBtn.classList.add('hidden');
       }
 
-      // 4. 開啟相機後 150ms 主動對準更上方遠端區域 (y=0.20)，讓預覽一開始就看清遠處文字
-      if (caps.focusMode && caps.focusMode.includes('single-shot')) {
+      // 4. 開啟相機後 150ms 主動對準更上方遠端區域 (y=0.20)，讓預覽一開始就看清遠處文字（需開啟「遠焦」）
+      if (farFocusEnabled && caps.focusMode && caps.focusMode.includes('single-shot')) {
         if (liveAutoFocusTimer) clearTimeout(liveAutoFocusTimer);
         liveAutoFocusTimer = setTimeout(async () => {
-          if (!liveVideoTrack || liveFocusLocked) return;
+          if (!liveVideoTrack || liveFocusLocked || !farFocusEnabled) return;
           try {
             const c = { focusMode: 'single-shot' };
             if (caps.pointsOfInterest) c.pointsOfInterest = [{ x: 0.5, y: 0.20 }];
@@ -1676,7 +1683,8 @@
     }
 
     async function triggerPreCaptureAutofocus() {
-      // 每張連拍都重新對焦（不再因 liveFocusLocked 跳過），但用最短等待
+      // 遠焦關閉時跳過；開啟時每張連拍都重新對焦，但用最短等待
+      if (!farFocusEnabled) return;
       if (!liveVideoTrack || typeof liveVideoTrack.getCapabilities !== 'function') return;
       const caps = liveVideoTrack.getCapabilities();
       const supportsSingle = caps.focusMode && caps.focusMode.includes('single-shot');
@@ -1756,9 +1764,9 @@
 
       liveIsCapturing = true;
       liveShutterBtn.classList.add('opacity-60');
-      liveFocusHint.textContent = '自動對焦遠處文字中...';
-      // 每張連拍都顯示對焦點（遠端文字區）
-      {
+      if (farFocusEnabled) {
+        liveFocusHint.textContent = '自動對焦遠處文字中...';
+        // 每張連拍都顯示對焦點（遠端文字區）
         const frameRect = liveA4Frame.getBoundingClientRect();
         liveFocusRing.style.left = `${Math.round(frameRect.width * 0.5)}px`;
         liveFocusRing.style.top = `${Math.round(frameRect.height * 0.20)}px`;
@@ -2457,6 +2465,24 @@
       autoCropEnabled = !autoCropEnabled;
       syncAutoCropUI();
     });
+
+    function syncFarFocusUI() {
+      if (!farFocusToggle) return;
+      farFocusToggle.setAttribute('aria-checked', String(farFocusEnabled));
+      farFocusToggle.className = farFocusEnabled
+        ? 'touch-btn px-2.5 py-1 rounded-xl border border-emerald-600 bg-emerald-600 text-xs font-semibold text-white transition-all shrink-0'
+        : 'touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 transition-all shrink-0';
+    }
+
+    if (farFocusToggle) {
+      farFocusToggle.addEventListener('click', (e) => {
+        e.stopPropagation();
+        farFocusEnabled = !farFocusEnabled;
+        syncFarFocusUI();
+        showStatus(farFocusEnabled ? '已開啟自動遠焦（連拍會對準遠處文字）' : '已關閉自動遠焦', 'info');
+      });
+      syncFarFocusUI();
+    }
 
     function syncFilterButtonUI() {
       const isBW = globalScanFilter === 'bw';
