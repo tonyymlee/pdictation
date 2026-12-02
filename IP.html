@@ -313,8 +313,8 @@
                 黑白
               </button>
 
-              <!-- 文 / 深文 / 全（不使用高亮樣式） -->
-              <button id="cycleTextBrightBtn" type="button" title="文：文字區亮度 -12%；深文：文字區亮度 -28%；全：整圖同一亮度" class="touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0">
+              <!-- 文 / 全 / 深（不使用高亮樣式） -->
+              <button id="cycleTextBrightBtn" type="button" title="文：文字區亮度 -12%；全：整圖同一亮度；深：文字區亮度 -28%" class="touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0">
                 文
               </button>
 
@@ -779,7 +779,7 @@
     let farFocusEnabled = true;           // 連拍自動遠焦（預設開）
     let globalScanFilter = 'bw';          // 預設黑白 ('bw' | 'none')
     let globalBrightness = 12;            // -60 ~ +60（預設 +12%）
-    let textBrightMode = 'text12';        // 'text12'=文(-12%) | 'text28'=深文(-28%) | 'full'=全(0%)
+    let textBrightMode = 'text12';        // 'text12'=文(-12%) | 'full'=全(0%) | 'text28'=深(-28%)
     function getTextBrightnessOffset() {
       if (textBrightMode === 'text12') return -12;
       if (textBrightMode === 'text28') return -28;
@@ -2658,22 +2658,22 @@
     const cycleTextBrightBtn = document.getElementById('cycleTextBrightBtn');
     function syncTextBrightBtn() {
       if (!cycleTextBrightBtn) return;
-      const labelMap = { text12: '文', text28: '深文', full: '全' };
+      const labelMap = { text12: '文', full: '全', text28: '深' };
       cycleTextBrightBtn.textContent = labelMap[textBrightMode] || '文';
       // 與黑白鈕相同：不高亮
       cycleTextBrightBtn.className = 'touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0';
     }
     if (cycleTextBrightBtn) {
       cycleTextBrightBtn.addEventListener('click', () => {
-        const order = ['text12', 'text28', 'full'];
+        const order = ['text12', 'full', 'text28'];
         const nextIdx = (order.indexOf(textBrightMode) + 1) % order.length;
         textBrightMode = order[nextIdx];
         syncTextBrightBtn();
         if (images.length > 0) reprocessAllImages();
         const msgMap = {
           text12: '文模式：文字區亮度比設定低 12%（其餘區域維持設定亮度）。',
-          text28: '深文模式：文字區亮度比設定低 28%（其餘區域維持設定亮度）。',
-          full: '全模式：整圖所有區域使用同一設定亮度。'
+          full: '全模式：整圖所有區域使用同一設定亮度。',
+          text28: '深模式：文字區亮度比設定低 28%（其餘區域維持設定亮度）。'
         };
         showStatus(msgMap[textBrightMode], 'info');
       });
