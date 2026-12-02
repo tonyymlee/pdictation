@@ -1649,10 +1649,9 @@
       const caps = liveVideoTrack.getCapabilities();
       if (!caps.focusMode || !caps.focusMode.includes('single-shot')) return;
       try {
+        // 使用全畫面多點自動對焦（不鎖死單一點），讓斜拍時前後景深更均衡
         const c = { focusMode: 'single-shot' };
-        if (caps.pointsOfInterest) c.pointsOfInterest = [{ x: 0.5, y: 0.5 }];
         await liveVideoTrack.applyConstraints({ advanced: [c] });
-        // 等待鏡頭馬達完成對焦（約 220ms）
         await new Promise((r) => setTimeout(r, 220));
       } catch (_) {}
     }
@@ -2664,11 +2663,13 @@ brightnessSlider.addEventListener('input', () => {
           }
         }
 
-        const bgRadius = Math.max(18, Math.round(Math.min(w, h) * 0.032));
-        const sharpAmount = sharpness > 0 ? (sharpness / 100) * 1.1 : 0;
+        // 雙尺度局部背景：大視窗應對斜拍遠近明暗落差，小視窗捕捉微弱模糊筆畫
+        const bgRadius = Math.max(16, Math.round(Math.min(w, h) * 0.026));
+        const fineRadius = Math.max(6, Math.round(Math.min(w, h) * 0.009));
+        const sharpAmount = sharpness > 0 ? (sharpness / 100) * 1.35 : 0;
         const globalPivotFull = 148 - brightness;
         const globalPivotText = 148 - textBrightness;
-        const contrast = 2.85;
+        const contrast = 3.05;
         const bwOut = new Uint8Array(len);
 
         for (let y = 0; y < h; y++) {
@@ -2678,33 +2679,60 @@ brightnessSlider.addEventListener('input', () => {
           const satY0 = y0 * w1;
           const satY1 = y1 * w1;
 
+          const fy0 = Math.max(0, y - fineRadius);
+          const fy1 = Math.min(h, y + fineRadius + 1);
+          const fsatY0 = fy0 * w1;
+          const fsatY1 = fy1 * w1;
+
           for (let x = 0; x < w; x++) {
             const idx = row + x;
-            let val = denoised[idx];
+            const rawVal = denoised[idx];
+            let val = rawVal;
 
-            if (sharpAmount > 0 && x > 0 && x < w - 1 && y > 0 && y < h - 1) {
-              const avg = (denoised[idx - 1] + denoised[idx + 1] + denoised[idx - w] + denoised[idx + w]) * 0.25;
-              const diff = val - avg;
-              if (Math.abs(diff) > 10) {
-                val += diff * sharpAmount;
-              }
-            }
-
-            // 計算局部紙張背景亮度，並與全域門檻混合
+            // 計算大尺度與細尺度局部背景亮度
             const x0 = Math.max(0, x - bgRadius);
             const x1 = Math.min(w, x + bgRadius + 1);
             const localArea = (x1 - x0) * (y1 - y0);
             const localSum = lumSat[satY1 + x1] - lumSat[satY0 + x1] - lumSat[satY1 + x0] + lumSat[satY0 + x0];
             const localMean = localSum / localArea;
 
-            // 局部紙面偏移量：紙面微暗處（例如陰影或灰塊）自動降低門檻使其漂白成純白
-            const localShift = Math.max(-28, Math.min(18, (localMean - 175) * 0.55));
+            const fx0 = Math.max(0, x - fineRadius);
+            const fx1 = Math.min(w, x + fineRadius + 1);
+            const fineArea = (fx1 - fx0) * (fy1 - fy0);
+            const fineSum = lumSat[fsatY1 + fx1] - lumSat[fsatY0 + fx1] - lumSat[fsatY1 + fx0] + lumSat[fsatY0 + fx0];
+            const fineMean = fineSum / fineArea;
+
+            // 遠端微糊文字增強：只要比周圍背景暗（即使是柔和邊緣 diff >= 3），就進行反銳化補償
+            if (sharpAmount > 0 && x > 1 && x < w - 2 && y > 1 && y < h - 2) {
+              const avg1 = (denoised[idx - 1] + denoised[idx + 1] + denoised[idx - w] + denoised[idx + w]) * 0.25;
+              const avg2 = (denoised[idx - 2] + denoised[idx + 2] + denoised[idx - w * 2] + denoised[idx + w * 2]) * 0.25;
+              const diff1 = rawVal - avg1;
+              const diff2 = rawVal - avg2;
+              if (Math.abs(diff1) > 3) {
+                val += diff1 * sharpAmount;
+              }
+              if (diff2 < -4) {
+                // 對遠端景深微糊的細筆畫給予額外邊緣收緊，不放大亮噪點
+                val += diff2 * (sharpAmount * 0.55);
+              }
+            }
+
+            // 自適應局部紙面基準：全面跟隨斜拍造成的遠暗近亮梯度（不再受限於 -28）
+            const adaptiveBg = Math.max(localMean, fineMean);
+            const localShift = Math.max(-68, Math.min(24, (adaptiveBg - 175) * 0.85));
             let pivot = globalPivotFull + localShift;
+
+            // 遠端微弱筆畫救援：若像素明顯低於緊鄰紙面（fineMean - rawVal >= 9），自動提高門檻保留筆畫
+            const strokeDrop = fineMean - rawVal;
+            if (strokeDrop >= 9) {
+              const rescueBoost = Math.min(22, (strokeDrop - 8) * 1.15);
+              pivot += rescueBoost;
+            }
 
             if (textMode && x > 0 && x < w - 1 && y > 0 && y < h - 1) {
               const localAvg = (denoised[idx - 1] + denoised[idx + 1] + denoised[idx - w] + denoised[idx + w]) * 0.25;
-              if (denoised[idx] < localAvg - 8 || denoised[idx] < localMean - 18) {
-                pivot = globalPivotText + localShift;
+              if (rawVal < localAvg - 6 || strokeDrop >= 9) {
+                pivot = Math.max(pivot, globalPivotText + localShift + (strokeDrop >= 9 ? 10 : 0));
               }
             }
 
