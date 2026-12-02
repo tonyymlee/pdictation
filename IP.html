@@ -373,7 +373,7 @@
               <div class="flex items-center justify-between mb-1 gap-2">
                 <div class="flex items-center gap-1.5">
                   <label for="pdfFilename" class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">輸出檔案名稱</label>
-                  <button id="copyFilenameBtn" type="button" title="複製輸出檔案名稱（含 .pdf）" class="touch-btn min-h-[26px] px-2 py-0.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-bold shadow-xs transition-colors">
+                  <button id="copyFilenameBtn" type="button" title="複製輸出檔案名稱（含 .pdf）" class="touch-btn min-h-[34px] px-3.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm font-bold shadow-xs transition-all">
                     抄
                   </button>
                 </div>
@@ -2379,10 +2379,14 @@
           } catch (_) {}
         }
         if (copied) {
-          const origText = copyFilenameBtn.textContent;
+          const normalClass = 'touch-btn min-h-[34px] px-3.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm font-bold shadow-xs transition-all';
+          const activeClass = 'touch-btn min-h-[34px] px-3.5 py-1 rounded-xl border border-emerald-600 bg-emerald-600 text-white text-sm font-bold shadow-sm transition-all';
           copyFilenameBtn.textContent = '已抄';
-          setTimeout(() => {
-            copyFilenameBtn.textContent = origText;
+          copyFilenameBtn.className = activeClass;
+          if (copyFilenameBtn._resetTimer) clearTimeout(copyFilenameBtn._resetTimer);
+          copyFilenameBtn._resetTimer = setTimeout(() => {
+            copyFilenameBtn.textContent = '抄';
+            copyFilenameBtn.className = normalClass;
           }, 1200);
           showStatus(`已複製檔名：${fullFilename}`, 'success');
         } else {
