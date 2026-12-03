@@ -182,9 +182,12 @@
 
       handles.forEach((h) => {
         const isDragging = dragMode === h.key;
+        const r = isDragging ? 15 : 12;
+        const hx = Math.max(r + 1, Math.min(drawW - r - 1, h.x));
+        const hy = Math.max(r + 1, Math.min(drawH - r - 1, h.y));
         ctx.save();
         ctx.beginPath();
-        ctx.arc(h.x, h.y, isDragging ? 15 : 12, 0, Math.PI * 2);
+        ctx.arc(hx, hy, r, 0, Math.PI * 2);
         ctx.fillStyle = isDragging ? 'rgba(99, 102, 241, 0.95)' : 'rgba(16, 185, 129, 0.92)';
         ctx.fill();
         ctx.lineWidth = 2.5;
@@ -192,7 +195,7 @@
         ctx.stroke();
 
         ctx.beginPath();
-        ctx.arc(h.x, h.y, 2.5, 0, Math.PI * 2);
+        ctx.arc(hx, hy, 2.5, 0, Math.PI * 2);
         ctx.fillStyle = '#ffffff';
         ctx.fill();
         ctx.restore();

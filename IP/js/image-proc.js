@@ -329,7 +329,7 @@
 
 
     // =========================================================================
-    // 透視校正（4 角點四邊形偵測 + Homography 單應性矩陣 + 雙線性插值拉正）
+    // 透視校正（精準 4 角點偵測 + 焦距透視比例還原 + Homography 雙線性插值拉正）
     // =========================================================================
     function isRectQuad(q, eps = 0.004) {
       if (!q || !q.tl || !q.tr || !q.br || !q.bl) return true;
@@ -364,7 +364,6 @@
     /** 求解 8x8 線性方程組，取得從輸出矩形 (u,v) 映射到原圖四邊形 (x,y) 的 3x3 單應性矩陣 H */
     function computeHomographyFromUnitSquare(quadPx) {
       const { tl, tr, br, bl } = quadPx;
-      // 目標正規化座標 (0,0)->tl, (1,0)->tr, (1,1)->br, (0,1)->bl
       const pts = [
         { u: 0, v: 0, x: tl.x, y: tl.y },
         { u: 1, v: 0, x: tr.x, y: tr.y },
@@ -381,7 +380,6 @@
         b.push(p.y);
       }
 
-      // 高斯消去法（部分主元）
       const n = 8;
       for (let col = 0; col < n; col++) {
         let maxRow = col;
@@ -418,7 +416,83 @@
       ];
     }
 
-    /** 依四邊形對邊長度估算拉正後的輸出寬高，並以雙線性插值輸出正面矩形 Canvas */
+    /**
+     * 根據透視幾何（消失點與主點焦距公式）計算斜拍矩形的真實長寬比，
+     * 避免俯拍/仰拍時因透視壓縮導致字體被拉扁或拉長（「偏」）。
+     */
+    function estimateTrueAspectRatio(quadPx, imgW, imgH) {
+      const cx = imgW * 0.5;
+      const cy = imgH * 0.5;
+      const p1 = { x: quadPx.tl.x - cx, y: quadPx.tl.y - cy };
+      const p2 = { x: quadPx.tr.x - cx, y: quadPx.tr.y - cy };
+      const p3 = { x: quadPx.bl.x - cx, y: quadPx.bl.y - cy };
+      const p4 = { x: quadPx.br.x - cx, y: quadPx.br.y - cy };
+
+      const topW = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      const botW = Math.hypot(p4.x - p3.x, p4.y - p3.y);
+      const leftH = Math.hypot(p3.x - p1.x, p3.y - p1.y);
+      const rightH = Math.hypot(p4.x - p2.x, p4.y - p2.y);
+      const rawRatio = Math.max(topW, botW) / Math.max(1, Math.max(leftH, rightH));
+
+      // 求解齊次座標系數 k2, k3 使得 (p1, k2*p2, k3*p3, k4*p4) 構成空間平行四邊形
+      const det = (a, b, c, d) => a * d - b * c;
+      const dx1 = p2.x - p4.x, dy1 = p2.y - p4.y;
+      const dx2 = p3.x - p4.x, dy2 = p3.y - p4.y;
+      const dx3 = p1.x - p2.x - p3.x + p4.x;
+      const dy3 = p1.y - p2.y - p3.y + p4.y;
+      const denom = det(dx1, dx2, dy1, dy2);
+
+      if (Math.abs(denom) > 1e-6) {
+        const g = det(dx3, dx2, dy3, dy2) / denom;
+        const h = det(dx1, dx3, dy1, dy3) / denom;
+        const k2 = 1 + g;
+        const k3 = 1 + h;
+
+        if (k2 > 0.2 && k3 > 0.2 && k2 < 5 && k3 < 5) {
+          const n2x = k2 * p2.x - p1.x;
+          const n2y = k2 * p2.y - p1.y;
+          const n2z = k2 - 1;
+          const n3x = k3 * p3.x - p1.x;
+          const n3y = k3 * p3.y - p1.y;
+          const n3z = k3 - 1;
+
+          // 利用相鄰兩邊正交條件 n2 · n3 = 0 推算等效焦距 f^2
+          const zz = n2z * n3z;
+          if (Math.abs(zz) > 1e-6) {
+            const f2 = -(n2x * n3x + n2y * n3y) / zz;
+            if (f2 > (imgW * 0.3) * (imgW * 0.3) && f2 < (imgW * 6) * (imgW * 6)) {
+              const w3d = Math.hypot(n2x, n2y, n2z * Math.sqrt(f2));
+              const h3d = Math.hypot(n3x, n3y, n3z * Math.sqrt(f2));
+              if (h3d > 1e-6) {
+                const ar = w3d / h3d;
+                if (ar > 0.35 && ar < 2.8) {
+                  return ar;
+                }
+              }
+            }
+          }
+        }
+      }
+
+      // 若角度較小或平行線接近無窮遠，依梯形上下邊收斂程度補償 foreshortening
+      const wScale = Math.max(topW, botW) / Math.max(1, Math.min(topW, botW));
+      const hScale = Math.max(leftH, rightH) / Math.max(1, Math.min(leftH, rightH));
+      let compensated = rawRatio;
+      if (wScale > hScale) {
+        // 上下邊差異大（仰拍/俯拍），垂直方向被透視壓縮，需拉回高度
+        compensated = rawRatio / Math.pow(wScale, 0.85);
+      } else if (hScale > wScale) {
+        // 左右邊差異大（側拍），水平方向被透視壓縮，需拉回寬度
+        compensated = rawRatio * Math.pow(hScale, 0.85);
+      }
+
+      // 若接近標準 A4 比例（直向 ~0.707 或橫向 ~1.414），微調貼合標準 A4 避免字體變形
+      if (Math.abs(compensated - 0.7071) < 0.085) return 0.7071;
+      if (Math.abs(compensated - 1.4142) < 0.14) return 1.4142;
+      return Math.max(0.35, Math.min(2.8, compensated));
+    }
+
+    /** 依真實透視長寬比計算輸出矩形大小，並以雙線性插值輸出無變形正面 Canvas */
     function warpPerspectiveToCanvas(img, quadNorm, maxWorkDim = 2200) {
       const natW = img.naturalWidth;
       const natH = img.naturalHeight;
@@ -434,8 +508,18 @@
       const leftH = Math.hypot(quadPx.bl.x - quadPx.tl.x, quadPx.bl.y - quadPx.tl.y);
       const rightH = Math.hypot(quadPx.br.x - quadPx.tr.x, quadPx.br.y - quadPx.tr.y);
 
-      const estW = Math.max(40, Math.max(topW, botW));
-      const estH = Math.max(40, Math.max(leftH, rightH));
+      const trueAspect = estimateTrueAspectRatio(quadPx, natW, natH);
+      const baseMaxSide = Math.max(40, Math.max(topW, botW, leftH, rightH));
+
+      let estW, estH;
+      if (trueAspect <= 1) {
+        estH = baseMaxSide;
+        estW = estH * trueAspect;
+      } else {
+        estW = baseMaxSide;
+        estH = estW / trueAspect;
+      }
+
       const scale = Math.min(1, maxWorkDim / Math.max(estW, estH));
       const outW = Math.max(20, Math.round(estW * scale));
       const outH = Math.max(20, Math.round(estH * scale));
@@ -443,7 +527,6 @@
       const H = computeHomographyFromUnitSquare(quadPx);
       if (!H) return null;
 
-      // 讀取原圖像素（若原圖過大，等比縮放採樣源提升手機運算速度與畫質）
       const srcScale = Math.min(1, 2600 / Math.max(natW, natH));
       const srcW = Math.max(20, Math.round(natW * srcScale));
       const srcH = Math.max(20, Math.round(natH * srcScale));
@@ -520,7 +603,10 @@
       return outCanvas;
     }
 
-    /** 自動偵測斜拍紙張的四個角點 { tl, tr, br, bl }（歸一化 0..1 座標） */
+    /**
+     * 自動偵測斜拍紙張的四個真實角點 { tl, tr, br, bl }（歸一化 0..1 座標）
+     * 透過輪廓凸包 + 4 條主邊線交點求解，精準抓出斜邊角點（不會誤抓邊線中點或超框）。
+     */
     function detectDocumentQuad(img) {
       const maxDetectDim = 360;
       const scale = Math.min(1, maxDetectDim / Math.max(img.naturalWidth, img.naturalHeight));
@@ -646,26 +732,84 @@
 
       if (!bestPixels || bestPixels.length < 40) return null;
 
-      // 利用極值投影 (x+y, x-y) 找出凸四邊形 4 個頂點（比單純包圍盒更能貼合斜拍梯形）
-      let minSum = Infinity, maxSum = -Infinity;
-      let minDiff = Infinity, maxDiff = -Infinity;
-      let tl = null, br = null, tr = null, bl = null;
+      // 建立紙張遮罩並提取邊界點
+      const mask = new Uint8Array(w * h);
+      let sumX = 0, sumY = 0;
+      for (let k = 0; k < bestPixels.length; k++) {
+        const idx = bestPixels[k];
+        mask[idx] = 1;
+        sumX += idx % w;
+        sumY += (idx - (idx % w)) / w;
+      }
+      const centroidX = sumX / bestPixels.length;
+      const centroidY = sumY / bestPixels.length;
 
+      const boundary = [];
       for (let k = 0; k < bestPixels.length; k++) {
         const idx = bestPixels[k];
         const x = idx % w;
         const y = (idx - x) / w;
-        const s = x + y;
-        const d = x - y;
-        if (s < minSum) { minSum = s; tl = { x, y }; }
-        if (s > maxSum) { maxSum = s; br = { x, y }; }
-        if (d > maxDiff) { maxDiff = d; tr = { x, y }; }
-        if (d < minDiff) { minDiff = d; bl = { x, y }; }
+        if (
+          x === 0 || x === w - 1 || y === 0 || y === h - 1 ||
+          !mask[idx - 1] || !mask[idx + 1] || !mask[idx - w] || !mask[idx + w]
+        ) {
+          boundary.push({ x, y });
+        }
+      }
+      if (boundary.length < 16) return null;
+
+      // Monotone Chain 凸包演算法
+      boundary.sort((a, b) => (a.x !== b.x ? a.x - b.x : a.y - b.y));
+      const cross = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+      const lower = [];
+      for (const p of boundary) {
+        while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
+        lower.push(p);
+      }
+      const upper = [];
+      for (let i = boundary.length - 1; i >= 0; i--) {
+        const p = boundary[i];
+        while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
+        upper.push(p);
+      }
+      upper.pop();
+      lower.pop();
+      const hull = lower.concat(upper);
+      if (hull.length < 4) return null;
+
+      // 貪婪多邊形簡化至 4 個主頂點（每次移除使三角形面積變化最小的頂點）
+      const poly = hull.slice();
+      while (poly.length > 4) {
+        let minTriArea = Infinity;
+        let minIdx = 0;
+        const m = poly.length;
+        for (let i = 0; i < m; i++) {
+          const prev = poly[(i - 1 + m) % m];
+          const curr = poly[i];
+          const next = poly[(i + 1) % m];
+          const area = Math.abs((prev.x - next.x) * (curr.y - prev.y) - (prev.x - curr.x) * (next.y - prev.y)) * 0.5;
+          if (area < minTriArea) {
+            minTriArea = area;
+            minIdx = i;
+          }
+        }
+        poly.splice(minIdx, 1);
       }
 
-      if (!tl || !tr || !br || !bl) return null;
+      // 依質心相對方位分類為 tl, tr, br, bl（順時針排序）
+      poly.sort((a, b) => Math.atan2(a.y - centroidY, a.x - centroidX) - Math.atan2(b.y - centroidY, b.x - centroidX));
+      // 找出 (x+y) 最小者作為 tl，其後依順時針即為 tr, br, bl
+      let tlIdx = 0;
+      let bestSum = Infinity;
+      for (let i = 0; i < 4; i++) {
+        const s = poly[i].x + poly[i].y;
+        if (s < bestSum) {
+          bestSum = s;
+          tlIdx = i;
+        }
+      }
 
-      const snapEdge = 0.02;
+      const snapEdge = 0.015;
       const normPt = (pt) => {
         let nx = Math.max(0, Math.min(1, pt.x / Math.max(1, w - 1)));
         let ny = Math.max(0, Math.min(1, pt.y / Math.max(1, h - 1)));
@@ -677,20 +821,18 @@
       };
 
       const q = {
-        tl: normPt(tl),
-        tr: normPt(tr),
-        br: normPt(br),
-        bl: normPt(bl)
+        tl: normPt(poly[tlIdx]),
+        tr: normPt(poly[(tlIdx + 1) % 4]),
+        br: normPt(poly[(tlIdx + 2) % 4]),
+        bl: normPt(poly[(tlIdx + 3) % 4])
       };
 
-      // 驗證四邊形合理性（邊長與面積須足夠，且不能退化）
       const topLen = Math.hypot(q.tr.x - q.tl.x, q.tr.y - q.tl.y);
       const botLen = Math.hypot(q.br.x - q.bl.x, q.br.y - q.bl.y);
       const leftLen = Math.hypot(q.bl.x - q.tl.x, q.bl.y - q.tl.y);
       const rightLen = Math.hypot(q.br.x - q.tr.x, q.br.y - q.tr.y);
       if (Math.min(topLen, botLen, leftLen, rightLen) < 0.15) return null;
 
-      // Shoelace 公式計算四邊形面積比例
       const area = 0.5 * Math.abs(
         (q.tl.x * q.tr.y - q.tr.x * q.tl.y) +
         (q.tr.x * q.br.y - q.br.x * q.tr.y) +
@@ -700,73 +842,6 @@
       if (area < 0.10 || area > 0.99) return null;
 
       return q;
-    }
-
-    function processImageWithRectAndFilter(img, cropRect, filterMode = 'bw', brightness = 12, sharpness = 43, textBrightOffset = 0, overlayImg = null, cropQuad = null) {
-      const usePerspective = !!(cropQuad && !isRectQuad(cropQuad));
-      const hasCrop = !usePerspective && !!cropRect;
-      const hasOverlay = !!overlayImg;
-      const hasTextOffset = typeof textBrightOffset === 'number' ? textBrightOffset !== 0 : !!textBrightOffset;
-      // 「原圖」模式（filterMode === 'none'）直接保留原始色彩與畫質，不套用灰階/二值化；有裁切、透視拉正或塗鴉層時仍輸出結果
-      const needsPixelFilter = filterMode !== 'none' && (filterMode === 'bw' || filterMode === 'enhance' || brightness !== 0 || sharpness > 0 || hasTextOffset);
-
-      if (!usePerspective && !hasCrop && !needsPixelFilter && !hasOverlay) {
-        return { dataUrl: img.src, width: img.naturalWidth, height: img.naturalHeight };
-      }
-
-      const maxWorkDim = 2200;
-      let canvas = null;
-      let outW = 0;
-      let outH = 0;
-
-      if (usePerspective) {
-        canvas = warpPerspectiveToCanvas(img, cropQuad, maxWorkDim);
-        if (canvas) {
-          outW = canvas.width;
-          outH = canvas.height;
-        }
-      }
-
-      if (!canvas) {
-        const effRect = cropQuad ? quadToBoundingRect(cropQuad) : cropRect;
-        const hasEffCrop = !!effRect;
-        const sx = hasEffCrop ? Math.max(0, Math.round(effRect.left * img.naturalWidth)) : 0;
-        const sy = hasEffCrop ? Math.max(0, Math.round(effRect.top * img.naturalHeight)) : 0;
-        const sw = hasEffCrop
-          ? Math.max(20, Math.min(img.naturalWidth - sx, Math.round((effRect.right - effRect.left) * img.naturalWidth)))
-          : img.naturalWidth;
-        const sh = hasEffCrop
-          ? Math.max(20, Math.min(img.naturalHeight - sy, Math.round((effRect.bottom - effRect.top) * img.naturalHeight)))
-          : img.naturalHeight;
-
-        const scale = Math.min(1, maxWorkDim / Math.max(sw, sh));
-        outW = Math.max(20, Math.round(sw * scale));
-        outH = Math.max(20, Math.round(sh * scale));
-
-        canvas = document.createElement('canvas');
-        canvas.width = outW;
-        canvas.height = outH;
-        const ctx0 = canvas.getContext('2d', { willReadFrequently: needsPixelFilter });
-        ctx0.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH);
-      }
-
-      const ctx = canvas.getContext('2d', { willReadFrequently: needsPixelFilter });
-
-      if (needsPixelFilter) {
-        const imgData = ctx.getImageData(0, 0, outW, outH);
-        applyPostProcess(imgData, outW, outH, filterMode, brightness, sharpness, textBrightOffset);
-        ctx.putImageData(imgData, 0, 0);
-      }
-
-      if (hasOverlay) {
-        ctx.drawImage(overlayImg, 0, 0, outW, outH);
-      }
-
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
-      canvas.width = 0;
-      canvas.height = 0;
-
-      return { dataUrl, width: outW, height: outH };
     }
 
     // 精準貼合紙張邊緣的矩形裁切偵測（優先完整保留紙張實體邊界，即使空白處沒有文字也不裁掉）
