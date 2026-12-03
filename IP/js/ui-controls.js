@@ -532,7 +532,7 @@
       filenameManuallyEdited = true;
     }
 
-    /** 強制把游標限制在結尾 _Fill / _Ans 之前（禁止游標停在 _Fill / _Ans 內部或後方） */
+    /** 強制把游標定位在結尾 _Fill / _Ans 之前（只停在 _Fill / _Ans 正前方，不停在其他位置） */
     function placeCursorBeforeEndTag() {
       if (!pdfFilenameInput) return;
       if (document.activeElement !== pdfFilenameInput) return;
@@ -540,20 +540,15 @@
       const m = val.match(/_(fill|ans)$/i);
       if (!m) return;
       const tagStart = val.length - m[0].length;
-      const selStart = pdfFilenameInput.selectionStart;
-      const selEnd = pdfFilenameInput.selectionEnd;
-      if (typeof selStart === 'number' && typeof selEnd === 'number' && (selStart > tagStart || selEnd > tagStart)) {
-        try {
-          pdfFilenameInput.setSelectionRange(Math.min(selStart, tagStart), Math.min(selEnd, tagStart));
-        } catch (_) {}
-      }
+      try {
+        pdfFilenameInput.setSelectionRange(tagStart, tagStart);
+      } catch (_) {}
     }
 
-    /** 即時修正在 _Fill / _Ans 後方輸入的文字，將其搬移到 _Fill / _Ans 之前並把游標留在新輸入文字後方 */
+    /** 即時修正在 _Fill / _Ans 後方輸入的文字，將其搬移到 _Fill / _Ans 之前並把游標留在 _Fill / _Ans 正前方 */
     function enforceInputBeforeEndTag() {
       if (!pdfFilenameInput) return;
       const val = pdfFilenameInput.value || '';
-      // 若結尾是 `_Fillxxx` 或 `_Ansxxx`（代表在 _Fill / _Ans 後面打字）
       const m = val.match(/^(.*?)(_(?:fill|ans))(.+)$/i);
       if (m) {
         const before = m[1];
@@ -586,21 +581,10 @@
         setTimeout(placeCursorBeforeEndTag, 0);
         setTimeout(placeCursorBeforeEndTag, 50);
       });
-      pdfFilenameInput.addEventListener('keyup', () => {
-        placeCursorBeforeEndTag();
-      });
-      pdfFilenameInput.addEventListener('select', () => {
-        placeCursorBeforeEndTag();
-      });
       pdfFilenameInput.addEventListener('blur', () => {
         normalizeFilenameEndTag(null);
       });
     }
-    document.addEventListener('selectionchange', () => {
-      if (document.activeElement === pdfFilenameInput) {
-        placeCursorBeforeEndTag();
-      }
-    });
 
     if (appendFillBtn) {
       appendFillBtn.addEventListener('click', (e) => {
