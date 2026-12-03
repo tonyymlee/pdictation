@@ -471,37 +471,93 @@
       });
     }
 
-    // Fill / Ans 互斥結尾標籤（不可同時存在於檔名中）
+    // Fill / Ans 互斥結尾標籤（不可同時存在於檔名中，且永遠置於最後）
     const appendFillBtn = document.getElementById('appendFillBtn');
     const appendAnsBtn = document.getElementById('appendAnsBtn');
 
+    function extractAllEndTags(val) {
+      const matches = (val || '').match(/_(fill|ans)(?=$|[^a-zA-Z])/gi) || [];
+      if (!matches.length) return null;
+      const last = matches[matches.length - 1].slice(1).toLowerCase();
+      return last === 'ans' ? 'Ans' : 'Fill';
+    }
+
+    function stripAllEndTags(val) {
+      return (val || '')
+        .replace(/\.pdf$/i, '')
+        .replace(/_(fill|ans)(?=$|[^a-zA-Z])/gi, '')
+        .replace(/__+/g, '_')
+        .replace(/_+$/g, '');
+    }
+
     function getActiveEndTag() {
       const val = ((pdfFilenameInput && pdfFilenameInput.value) || '').trim();
-      if (/_Ans$/i.test(val)) return 'Ans';
-      return 'Fill';
+      const found = extractAllEndTags(val);
+      return found || 'Fill';
     }
 
     function syncEndTagButtons() {
       const val = ((pdfFilenameInput && pdfFilenameInput.value) || '').trim();
-      const hasFill = /_Fill$/i.test(val);
-      const hasAns = /_Ans$/i.test(val);
+      const found = extractAllEndTags(val);
+      const hasFill = found === 'Fill';
+      const hasAns = found === 'Ans';
       const baseCls = 'fn-end-tag-btn touch-btn min-h-[34px] px-3 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-bold shadow-xs transition-all';
       const activeCls = 'fn-end-tag-btn touch-btn min-h-[34px] px-3 py-1 rounded-xl border border-indigo-500 bg-indigo-600 text-white text-xs sm:text-sm font-bold shadow-sm transition-all';
       if (appendFillBtn) appendFillBtn.className = hasFill ? activeCls : baseCls;
       if (appendAnsBtn) appendAnsBtn.className = hasAns ? activeCls : baseCls;
     }
 
-    function applyFilenameEndTag(tag) {
+    /**
+     * 正規化檔名中的 _Fill / _Ans：
+     * - 移除檔名中間或重複的 _fill / _ans
+     * - 若指定 forcedTag（如按 Fill / Ans 按鈕），則使用 forcedTag 並置於最後
+     * - 若未指定 forcedTag（如失焦 blur / 按輸出按鈕），若原本含有 _fill 或 _ans 則移到最後並去重
+     */
+    function normalizeFilenameEndTag(forcedTag = null) {
       if (!pdfFilenameInput) return;
-      let val = (pdfFilenameInput.value || defaultFilePrefix).trim();
-      val = val.replace(/\.pdf$/i, '');
-      // 移除既有的 _Fill 或 _Ans（確保兩者不會同時存在）
-      val = val.replace(/(?:_(?:Fill|Ans))+$/gi, '');
-      val = val.replace(/_+$/g, '');
-      pdfFilenameInput.value = `${val}_${tag}`;
-      filenameManuallyEdited = true;
+      const raw = (pdfFilenameInput.value || defaultFilePrefix).trim();
+      const existingTag = extractAllEndTags(raw);
+      const tagToUse = forcedTag || existingTag;
+      const cleanBase = stripAllEndTags(raw) || defaultFilePrefix.replace(/_+$/g, '');
+      const nextVal = tagToUse ? `${cleanBase}_${tagToUse}` : cleanBase;
+      if (pdfFilenameInput.value !== nextVal) {
+        pdfFilenameInput.value = nextVal;
+      }
       syncEndTagButtons();
       invalidatePdfCache();
+    }
+
+    function applyFilenameEndTag(tag) {
+      normalizeFilenameEndTag(tag);
+      filenameManuallyEdited = true;
+    }
+
+    /** 點擊或聚焦輸入框時，若游標落在結尾的 _Fill / _Ans 裡面或後面，自動把游標移到 _Fill / _Ans 之前 */
+    function placeCursorBeforeEndTag() {
+      if (!pdfFilenameInput) return;
+      const val = pdfFilenameInput.value || '';
+      const m = val.match(/_(fill|ans)$/i);
+      if (!m) return;
+      const tagStart = val.length - m[0].length;
+      const selStart = pdfFilenameInput.selectionStart;
+      const selEnd = pdfFilenameInput.selectionEnd;
+      if (selStart === selEnd && selStart > tagStart) {
+        try {
+          pdfFilenameInput.setSelectionRange(tagStart, tagStart);
+        } catch (_) {}
+      }
+    }
+
+    if (pdfFilenameInput) {
+      pdfFilenameInput.addEventListener('focus', () => {
+        setTimeout(placeCursorBeforeEndTag, 0);
+      });
+      pdfFilenameInput.addEventListener('click', () => {
+        setTimeout(placeCursorBeforeEndTag, 0);
+      });
+      pdfFilenameInput.addEventListener('blur', () => {
+        normalizeFilenameEndTag(null);
+      });
     }
 
     if (appendFillBtn) {
@@ -520,19 +576,17 @@
       });
     }
 
-    // 抄（複製輸出檔案名稱，移除 .pdf 與 _Fill / _Ans，並保留 _blank）
+    // 抄（先正規化檔名並將中間 _Fill/_Ans 移至結尾，複製時移除 .pdf 與 _Fill / _Ans，並保留 _blank）
     const copyFilenameBtn = document.getElementById('copyFilenameBtn');
     if (copyFilenameBtn) {
       copyFilenameBtn.addEventListener('click', async (e) => {
         e.preventDefault();
         e.stopPropagation();
+        normalizeFilenameEndTag(null);
         const rawName = (typeof getSanitizedFilename === 'function')
           ? getSanitizedFilename()
-          : ((pdfFilenameInput && pdfFilenameInput.value) || defaultFilePrefix).trim().replace(/[<>:"/\\|?*]+/g, '-');
-        const cleanedBase = rawName
-          .replace(/\.pdf$/i, '')
-          .replace(/(?:_(?:Fill|Ans))+$/gi, '')
-          .replace(/_+$/g, '');
+          : ((pdfFilenameInput && pdfFilenameInput.value) || defaultFilePrefix).trim().replace(/[<>:"/\|?*]+/g, '-');
+        const cleanedBase = stripAllEndTags(rawName);
         const fullFilename = `${cleanedBase}_blank`;
         let copied = false;
         if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {

@@ -70,6 +70,9 @@
     }
 
     function getSanitizedFilename() {
+      if (typeof normalizeFilenameEndTag === 'function') {
+        normalizeFilenameEndTag(null);
+      }
       const raw = (pdfFilenameInput.value || defaultFilePrefix).trim();
       const cleaned = raw.replace(/[<>:"/\\|?*]+/g, '-').replace(/\.pdf$/i, '') || defaultFilePrefix;
       return `${cleaned}.pdf`;
@@ -206,6 +209,9 @@
 
     // 匯出 JPG：把已匯入／處理後的照片下載成真正的圖片檔（不是檔名圖）
     function getJpgBaseName() {
+      if (typeof normalizeFilenameEndTag === 'function') {
+        normalizeFilenameEndTag(null);
+      }
       const raw = (pdfFilenameInput.value || defaultFilePrefix).trim();
       let cleaned = raw.replace(/[<>:"/\\|?*]+/g, '-').replace(/\.pdf$/i, '').replace(/_+$/g, '');
       cleaned = cleaned.trim() || defaultFilePrefix.replace(/_+$/g, '');
