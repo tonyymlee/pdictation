@@ -47,9 +47,9 @@
         { label: 'v3', suffix: 'v3_' }
       ],
       wb: [
-        { label: 'v1', suffix: 'v1_' },
-        { label: 'v2', suffix: 'v2_' },
-        { label: 'v3', suffix: 'v3_' }
+        { label: 'v1w', suffix: 'v1w' },
+        { label: 'v2w', suffix: 'v2w' },
+        { label: 'v3w', suffix: 'v3w' }
       ],
       cloze: [
         { label: 'ex', suffix: '_ex' }
