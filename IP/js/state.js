@@ -38,7 +38,7 @@
       if (textBrightMode === 'text28') return -28;
       return 0;
     }
-    let globalSharpness = 33;             // 0 ~ 100（預設 33%）
+    let globalSharpness = 43;             // 0 ~ 100（預設 43%）
     let selectedOrientation = 'portrait'; // 'portrait' | 'landscape'
     let selectedMargin = 0;               // 預設無邊距 (0 | 10 | 20)
     let selectedImageFit = 'cover';       // 預設填滿 ('cover' | 'contain')

@@ -327,7 +327,7 @@
       }
     }
 
-    function processImageWithRectAndFilter(img, cropRect, filterMode = 'bw', brightness = 12, sharpness = 33, textBrightOffset = 0, overlayImg = null) {
+    function processImageWithRectAndFilter(img, cropRect, filterMode = 'bw', brightness = 12, sharpness = 43, textBrightOffset = 0, overlayImg = null) {
       const hasCrop = !!cropRect;
       const hasOverlay = !!overlayImg;
       const hasTextOffset = typeof textBrightOffset === 'number' ? textBrightOffset !== 0 : !!textBrightOffset;

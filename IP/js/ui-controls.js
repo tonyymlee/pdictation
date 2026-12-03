@@ -856,9 +856,9 @@ brightnessSlider.addEventListener('input', () => {
     resetAdjustBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       globalBrightness = 12;
-      globalSharpness = 33;
+      globalSharpness = 43;
       brightnessSlider.value = 12;
-      sharpnessSlider.value = 33;
+      sharpnessSlider.value = 43;
       syncAdjustLabels();
       reprocessAllImages(null);
     });
