@@ -463,7 +463,7 @@
       copyFilenameBtn.addEventListener('click', async (e) => {
         e.preventDefault();
         e.stopPropagation();
-        const fullFilename = getSanitizedFilename().replace(/\.pdf$/i, '');
+        const fullFilename = `${getSanitizedFilename().replace(/\.pdf$/i, '')}_blank`;
         let copied = false;
         if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
           try {
