@@ -1,0 +1,763 @@
+    // =========================================================================
+    // 自訂相簿瀏覽（格線 + 編號選取，類似系統相簿 UI）
+    // =========================================================================
+    function openGalleryModal() {
+      galleryModal.classList.remove('hidden');
+      pushHistoryLayer('gallery');
+      renderGalleryGrid();
+    }
+
+    function closeGalleryModal() {
+      closeModalByLayer('gallery', false);
+    }
+
+    // 必須在同一個使用者手勢內同步呼叫 click()，不可 setTimeout，否則手機無法開啟相簿
+    // 每次動態建立「無 capture」的 input，避免系統選單出現相機／偏向拍照
+    // accept 含 PDF，讓「檔案」選單會列出 PDF
+    function pickGalleryPhotos() {
+      try {
+        // image/* + PDF → Samsung 等系統常見選單：相機 / 我的檔案 / 檔案（且檔案內可見 PDF）
+        if (galleryFileInput) {
+          galleryFileInput.removeAttribute('capture');
+          try { galleryFileInput.capture = undefined; } catch (_) {}
+          galleryFileInput.setAttribute('accept', 'image/*,application/pdf,.pdf');
+          galleryFileInput.multiple = true;
+        }
+
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.multiple = true;
+        input.accept = 'image/*,application/pdf,.pdf';
+        input.removeAttribute('capture');
+        input.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none;z-index:-1;';
+        input.setAttribute('aria-hidden', 'true');
+        input.tabIndex = -1;
+
+        const cleanup = () => {
+          try { input.remove(); } catch (_) {}
+        };
+
+        input.addEventListener('change', async () => {
+          try {
+            if (input.files && input.files.length > 0) {
+              if (galleryModal.classList.contains('hidden')) {
+                openGalleryModal();
+              }
+              await addFilesToGallery(input.files);
+            }
+          } finally {
+            cleanup();
+          }
+        });
+
+        // 取消選擇時也清掉節點（部分瀏覽器不會觸發 change）
+        input.addEventListener('cancel', cleanup);
+        setTimeout(cleanup, 120000);
+
+        document.body.appendChild(input);
+        input.click();
+      } catch (err) {
+        console.error('無法開啟相簿選擇:', err);
+        // 後備：用頁面上的 galleryFileInput
+        try {
+          if (galleryFileInput) {
+            galleryFileInput.removeAttribute('capture');
+            galleryFileInput.value = '';
+            galleryFileInput.click();
+          }
+        } catch (err2) {
+          showStatus('無法開啟相簿，請再試一次。', 'error');
+        }
+      }
+    }
+
+    function renderGalleryGrid() {
+      const hasItems = galleryItems.length > 0;
+      galleryEmpty.classList.toggle('hidden', hasItems);
+      galleryFooter.classList.toggle('hidden', !hasItems);
+      galleryGrid.innerHTML = '';
+
+      galleryItems.forEach((item) => {
+        const selIdx = gallerySelectedIds.indexOf(item.id);
+        const isSelected = selIdx !== -1;
+        const cell = document.createElement('button');
+        cell.type = 'button';
+        cell.dataset.galleryId = item.id;
+        cell.className = 'relative aspect-square overflow-hidden bg-slate-200 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500';
+        cell.innerHTML = `
+          <img src="${item.dataUrl}" alt="" class="w-full h-full object-cover select-none pointer-events-none" draggable="false" />
+          <span class="absolute top-1.5 left-1.5 w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold shadow-sm ${
+            isSelected
+              ? 'bg-indigo-600 text-white'
+              : 'bg-black/25 border-2 border-white/90 text-transparent'
+          }">${isSelected ? (selIdx + 1) : ''}</span>
+        `;
+        cell.addEventListener('click', () => toggleGallerySelect(item.id));
+        galleryGrid.appendChild(cell);
+      });
+
+      const n = gallerySelectedIds.length;
+      gallerySelectedCount.textContent = String(n);
+      galleryConfirmBtn.disabled = n === 0;
+    }
+
+    function toggleGallerySelect(id) {
+      const idx = gallerySelectedIds.indexOf(id);
+      if (idx === -1) {
+        gallerySelectedIds.push(id);
+      } else {
+        gallerySelectedIds.splice(idx, 1);
+      }
+      renderGalleryGrid();
+    }
+
+    async function addFilesToGallery(fileList) {
+      const raw = Array.from(fileList || []);
+      if (raw.length === 0) return;
+
+      // 寬鬆過濾：有 image MIME、副檔名是圖片、或 type 空白（部分手機相簿）
+      const files = raw.filter((f) => {
+        const t = (f.type || '').toLowerCase();
+        const n = (f.name || '').toLowerCase();
+        if (t.startsWith('image/') || t === 'application/pdf') return true;
+        if (!t && f.size > 0) return true;
+        return /\.(jpe?g|png|webp|gif|bmp|heic|heif|tif|tiff|pdf)$/i.test(n);
+      });
+
+      if (files.length === 0) {
+        showStatus('請選擇圖片或 PDF 檔案。', 'error');
+        return;
+      }
+
+      showStatus(`正在載入 ${files.length} 張照片到相簿...`, 'info');
+
+      let ok = 0;
+      for (const file of files) {
+        try {
+          if ((file.type || '').toLowerCase() === 'application/pdf' || /\.pdf$/i.test(file.name || '')) {
+            const pages = await expandPdfToPageImages(file);
+            for (const page of pages) {
+              const id = 'gal_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8);
+              galleryItems.push({ id: id, name: page.name, dataUrl: page.dataUrl });
+              ok++;
+            }
+            continue;
+          }
+          const dataUrl = await readFileAsDataURL(file);
+          if (!dataUrl || typeof dataUrl !== 'string') continue;
+          const id = 'gal_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8);
+          galleryItems.push({
+            id,
+            name: file.name || `照片_${galleryItems.length + 1}.jpg`,
+            dataUrl
+          });
+          gallerySelectedIds.push(id);
+          ok++;
+        } catch (err) {
+          console.error('載入相簿圖片失敗:', err);
+        }
+      }
+
+      renderGalleryGrid();
+
+      if (ok > 0) {
+        showStatus(`已載入 ${ok} 張，請勾選後按「確認加入」。`, 'success');
+      } else {
+        showStatus('無法讀取所選圖片，請再試一次。', 'error');
+      }
+    }
+
+    async function confirmGallerySelection() {
+      if (gallerySelectedIds.length === 0) return;
+
+      const selected = gallerySelectedIds
+        .map((id) => galleryItems.find((g) => g.id === id))
+        .filter(Boolean);
+
+      // 轉成 File-like 流程：直接走既有 handleFiles 邏輯需要 File，這裡改為自行加入
+      const wasEmpty = images.length === 0;
+      showStatus(
+        autoCropEnabled
+          ? `正在載入並自動矩形裁切 ${selected.length} 張圖片...`
+          : `正在載入 ${selected.length} 張圖片...`,
+        'info'
+      );
+
+      let croppedCount = 0;
+      for (const item of selected) {
+        try {
+          const originalDataUrl = item.dataUrl;
+          const imgEl = await loadImageElement(originalDataUrl);
+
+          let cropRect = null;
+          let isCropped = false;
+          if (autoCropEnabled) {
+            const detected = detectDocumentRect(imgEl);
+            if (detected) {
+              cropRect = detected;
+              isCropped = true;
+              croppedCount++;
+            }
+          }
+
+          const processed = processImageWithRectAndFilter(
+            imgEl,
+            cropRect,
+            globalScanFilter,
+            globalBrightness,
+            globalSharpness,
+            getTextBrightnessOffset()
+          );
+
+          images.push({
+            id: 'img_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8),
+            name: item.name,
+            originalDataUrl,
+            dataUrl: processed ? processed.dataUrl : originalDataUrl,
+            rotation: 0,
+            width: processed ? processed.width : imgEl.naturalWidth,
+            height: processed ? processed.height : imgEl.naturalHeight,
+            cropRect,
+            isCropped,
+            scanFilter: globalScanFilter,
+            brightnessOffset: 0
+          });
+        } catch (err) {
+          console.error('加入圖片失敗:', err);
+        }
+      }
+
+      // 清空相簿暫存並關閉
+      galleryItems = [];
+      gallerySelectedIds = [];
+      closeGalleryModal();
+      invalidatePdfCache();
+      renderGrid();
+
+      if (wasEmpty && images.length > 0) {
+        detectFirstLineLanguage(images[0].dataUrl);
+      }
+
+      if (autoCropEnabled && croppedCount > 0) {
+        showStatus(`已加入 ${selected.length} 張圖片（自動矩形裁切 ${croppedCount} 張）。`, 'success');
+      } else {
+        showStatus(`已加入 ${selected.length} 張圖片。`, 'success');
+      }
+    }
+
+    galleryBackBtn.addEventListener('click', closeGalleryModal);
+    galleryAddMoreBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      pickGalleryPhotos();
+    });
+    galleryEmptyPickBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      pickGalleryPhotos();
+    });
+    galleryConfirmBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      confirmGallerySelection();
+    });
+
+    galleryFileInput.addEventListener('change', async (e) => {
+      const files = e.target.files;
+      if (!files || files.length === 0) return;
+      // 確保相簿畫面已開啟
+      if (galleryModal.classList.contains('hidden')) {
+        openGalleryModal();
+      }
+      await addFilesToGallery(files);
+      try { galleryFileInput.value = ''; } catch (_) {}
+    });
+
+    // =========================================================================
+    // 檔案上傳與拍照事件
+    // =========================================================================
+    browseBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      // accept 含 PDF，讓系統「檔案」選單會列出 PDF
+      try { fileInput.removeAttribute('capture'); } catch (_) {}
+      fileInput.setAttribute('accept', 'image/*,application/pdf,.pdf');
+      fileInput.value = '';
+      fileInput.click();
+    });
+    cameraBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openLiveCameraModal();
+    });
+    addMoreBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      try { fileInput.removeAttribute('capture'); } catch (_) {}
+      fileInput.setAttribute('accept', 'image/*,application/pdf,.pdf');
+      fileInput.value = '';
+      fileInput.click();
+    });
+
+    dropZone.addEventListener('click', (e) => {
+      if (!e.target.closest('button') && !e.target.closest('.no-drop-click')) {
+        try { fileInput.removeAttribute('capture'); } catch (_) {}
+        fileInput.setAttribute('accept', 'image/*,application/pdf,.pdf');
+        fileInput.value = '';
+        fileInput.click();
+      }
+    });
+
+    // 保留舊 fileInput 供相容（若有外部觸發）
+    fileInput.addEventListener('change', (e) => {
+      handleFiles(e.target.files);
+      try { fileInput.value = ''; } catch (_) {}
+    });
+
+    cameraInput.addEventListener('change', (e) => {
+      handleFiles(e.target.files);
+      try { cameraInput.value = ''; } catch (_) {}
+    });
+
+    dropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropZone.classList.add('drag-over');
+    });
+
+    dropZone.addEventListener('dragleave', () => {
+      dropZone.classList.remove('drag-over');
+    });
+
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('drag-over');
+      handleFiles(e.dataTransfer.files);
+    });
+
+    // 尺寸按鈕已移除
+
+    clearAllBtn.addEventListener('click', () => {
+      images = [];
+      filenameManuallyEdited = false;
+      pdfFilenameInput.value = defaultFilePrefix;
+      ocrDetectBadge.classList.add('hidden');
+      showFilenameShortcuts('科');
+      invalidatePdfCache();
+      renderGrid();
+      showStatus('已清除所有圖片。', 'info');
+    });
+
+    // =========================================================================
+    // 圖片載入、自動矩形裁切與預覽格線
+    // =========================================================================
+    function invalidatePdfCache() {
+      lastGeneratedBlob = null;
+      // share removed
+    }
+
+    function readFileAsDataURL(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function isPdfFile(file) {
+      const t = (file.type || '').toLowerCase();
+      const n = (file.name || '').toLowerCase();
+      return t === 'application/pdf' || n.endsWith('.pdf');
+    }
+
+    function isImageFile(file) {
+      const t = (file.type || '').toLowerCase();
+      const n = (file.name || '').toLowerCase();
+      if (t.startsWith('image/')) return true;
+      return /\.(jpe?g|png|webp|gif|bmp|heic|heif|tif|tiff)$/i.test(n);
+    }
+
+    async function expandPdfToPageImages(file) {
+      if (typeof pdfjsLib === 'undefined') {
+        throw new Error('PDF.js 未載入');
+      }
+      try {
+        pdfjsLib.GlobalWorkerOptions.workerSrc =
+          'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      } catch (_) {}
+
+      const data = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data }).promise;
+      const base = (file.name || 'document').replace(/\.pdf$/i, '');
+      const pages = [];
+      const maxPages = Math.min(pdf.numPages, 50);
+
+      for (let i = 1; i <= maxPages; i++) {
+        showStatus('正在讀取 PDF 第 ' + i + ' / ' + maxPages + ' 頁…', 'info');
+        const page = await pdf.getPage(i);
+        const unscaled = page.getViewport({ scale: 1 });
+        const scale = Math.min(2.5, 2000 / Math.max(unscaled.width, unscaled.height));
+        const viewport = page.getViewport({ scale });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.floor(viewport.width);
+        canvas.height = Math.floor(viewport.height);
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        await page.render({ canvasContext: ctx, viewport }).promise;
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+        pages.push({
+          name: base + '_p' + i + '.jpg',
+          dataUrl,
+          width: canvas.width,
+          height: canvas.height
+        });
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+      return pages;
+    }
+
+    async function pushProcessedImageFromDataUrl(originalDataUrl, name) {
+      const imgEl = await loadImageElement(originalDataUrl);
+      let cropRect = null;
+      let isCropped = false;
+      if (autoCropEnabled) {
+        const detected = detectDocumentRect(imgEl);
+        if (detected) {
+          cropRect = detected;
+          isCropped = true;
+        }
+      }
+      const processed = processImageWithRectAndFilter(
+        imgEl,
+        cropRect,
+        globalScanFilter,
+        globalBrightness,
+        globalSharpness,
+        getTextBrightnessOffset()
+      );
+      images.push({
+        id: 'img_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8),
+        name: name || ('掃描_' + (images.length + 1) + '.jpg'),
+        originalDataUrl,
+        dataUrl: processed ? processed.dataUrl : originalDataUrl,
+        rotation: 0,
+        width: processed ? processed.width : imgEl.naturalWidth,
+        height: processed ? processed.height : imgEl.naturalHeight,
+        cropRect,
+        isCropped,
+        scanFilter: globalScanFilter,
+        brightnessOffset: 0
+      });
+      return isCropped;
+    }
+
+    async function handleFiles(fileList) {
+      const raw = Array.from(fileList || []);
+      const files = raw.filter((f) => isImageFile(f) || isPdfFile(f));
+      if (files.length === 0) {
+        showStatus('請選擇圖片（JPG、PNG…）或 PDF 檔案。', 'error');
+        return;
+      }
+
+      const wasEmpty = images.length === 0;
+      showStatus('正在載入檔案…', 'info');
+
+      let added = 0;
+      let croppedCount = 0;
+      let pdfPages = 0;
+
+      for (const file of files) {
+        try {
+          if (isPdfFile(file)) {
+            const pages = await expandPdfToPageImages(file);
+            for (const page of pages) {
+              const cropped = await pushProcessedImageFromDataUrl(page.dataUrl, page.name);
+              if (cropped) croppedCount++;
+              added++;
+              pdfPages++;
+            }
+          } else {
+            const originalDataUrl = await readFileAsDataURL(file);
+            const cropped = await pushProcessedImageFromDataUrl(
+              originalDataUrl,
+              file.name || ('掃描_' + (images.length + 1) + '.jpg')
+            );
+            if (cropped) croppedCount++;
+            added++;
+          }
+        } catch (err) {
+          console.error('載入失敗:', err);
+          showStatus('無法載入「' + (file.name || '檔案') + '」', 'error');
+        }
+      }
+
+      invalidatePdfCache();
+      renderGrid();
+
+      if (wasEmpty && images.length > 0) {
+        detectFirstLineLanguage(images[0].dataUrl);
+      }
+
+      if (added === 0) {
+        showStatus('沒有成功加入任何頁面。', 'error');
+      } else if (pdfPages > 0) {
+        showStatus('已加入 ' + added + ' 頁（含 PDF ' + pdfPages + ' 頁）。', 'success');
+      } else if (autoCropEnabled && croppedCount > 0) {
+        showStatus('已加入 ' + added + ' 張圖片（自動裁切 ' + croppedCount + ' 張）。', 'success');
+      } else {
+        showStatus('已加入 ' + added + ' 張圖片。', 'success');
+      }
+    }
+
+    function updatePdfPageCount() {
+      const hasImages = images.length > 0;
+      const totalPdfPages = images.length;
+
+      convertBtn.disabled = !hasImages || isConverting;
+      headerConvertBtn.disabled = !hasImages || isConverting;
+      mobileConvertBtn.disabled = !hasImages || isConverting;
+      if (mobileExportJpgBtn) mobileExportJpgBtn.disabled = !hasImages || isConverting;
+
+      if (hasImages) {
+        headerCountBadge.textContent = totalPdfPages;
+        headerCountBadge.classList.remove('hidden');
+        mobileCountBadge.textContent = totalPdfPages;
+        mobileCountBadge.classList.remove('hidden');
+        if (mobileJpgCountBadge) {
+          mobileJpgCountBadge.textContent = totalPdfPages;
+          mobileJpgCountBadge.classList.remove('hidden');
+        }
+        convertBtnText.textContent = `合併 ${totalPdfPages} 頁並下載 PDF`;
+        mobileConvertText.textContent = '建立 PDF';
+        if (mobileExportJpgText) mobileExportJpgText.textContent = '匯出 JPG';
+      } else {
+        headerCountBadge.classList.add('hidden');
+        mobileCountBadge.classList.add('hidden');
+        if (mobileJpgCountBadge) mobileJpgCountBadge.classList.add('hidden');
+        convertBtnText.textContent = '合併並下載 PDF';
+        mobileConvertText.textContent = '建立 PDF';
+        if (mobileExportJpgText) mobileExportJpgText.textContent = '匯出 JPG';
+      }
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, (m) => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+      }[m]));
+    }
+
+    function renderGrid() {
+      const hasImages = images.length > 0;
+      workspaceHeader.classList.toggle('hidden', !hasImages);
+      clearAllBtn.classList.toggle('hidden', !hasImages);
+      emptyStateHint.classList.toggle('hidden', hasImages);
+      imageCount.textContent = images.length;
+
+      imageGrid.innerHTML = '';
+
+      images.forEach((item, index) => {
+        const card = document.createElement('div');
+        card.dataset.id = item.id;
+        card.className = 'page-card group bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm hover:border-indigo-300 dark:hover:border-indigo-700 transition-all animate-fade-in flex flex-col';
+
+        card.innerHTML = `
+          <div class="relative aspect-[4/3] bg-slate-100 dark:bg-slate-950 flex items-center justify-center overflow-hidden p-2">
+            <img
+              src="${item.dataUrl}"
+              alt="${escapeHtml(item.name)}"
+              class="max-w-full max-h-full object-contain transition-transform duration-200 select-none pointer-events-none"
+              style="transform: rotate(${item.rotation}deg);"
+            />
+            <div class="absolute top-2 left-2 flex items-center gap-1">
+              <span class="bg-slate-900/80 text-white text-[11px] font-bold px-2 py-0.5 rounded-lg backdrop-blur-xs">
+                第 ${index + 1} 頁
+              </span>
+              ${item.isCropped ? '<span class="bg-emerald-600/90 text-white text-[10px] font-semibold px-1.5 py-0.5 rounded-md">已裁切</span>' : ''}
+            </div>
+            ${showPageNumbers ? `<span class="absolute bottom-2 right-2 bg-white/95 text-slate-900 border border-slate-300 text-[8.5px] font-semibold px-1.5 py-0.5 rounded shadow-xs pointer-events-none">Page ${index + 1}/${images.length}</span>` : ''}
+            <button
+              type="button"
+              data-action="dim"
+              data-id="${item.id}"
+              class="absolute top-2 right-11 w-8 h-8 rounded-lg border flex items-center justify-center shadow-xs transition-colors ${item.brightnessOffset === -18 ? 'bg-amber-500/20 border-amber-400 text-amber-400' : 'bg-white/90 dark:bg-slate-800/90 text-amber-500 dark:text-amber-400 border-slate-200 dark:border-slate-700 hover:bg-amber-50 dark:hover:bg-slate-700'}"
+              title="${item.brightnessOffset === -18 ? '已降低亮度 18%（點擊還原）' : '降低此頁亮度 18%'}"
+              aria-label="降低此頁亮度 18%"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="drag-handle absolute top-2 right-2 w-10 h-10 rounded-xl bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 flex items-center justify-center cursor-grab active:cursor-grabbing shadow-md"
+              title="按住拖曳排序"
+              aria-label="按住拖曳排序"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 8h16M4 16h16" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="p-3 flex items-center justify-between gap-2 border-t border-slate-100 dark:border-slate-800">
+            <div class="min-w-0">
+              <p class="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</p>
+              <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">${item.width} × ${item.height}px${item.rotation ? ` • 旋轉 ${item.rotation}°` : ''}</p>
+            </div>
+
+            <div class="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                data-action="move-up"
+                data-id="${item.id}"
+                class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center transition-colors disabled:opacity-30"
+                title="上移一頁"
+                aria-label="上移一頁"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                data-action="move-down"
+                data-id="${item.id}"
+                class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center transition-colors disabled:opacity-30"
+                title="下移一頁"
+                aria-label="下移一頁"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                data-action="crop"
+                data-id="${item.id}"
+                class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-emerald-50 dark:bg-slate-800 dark:hover:bg-emerald-950/70 text-slate-600 hover:text-emerald-600 dark:text-slate-300 dark:hover:text-emerald-400 flex items-center justify-center transition-colors"
+                title="矩形裁切與邊框調整"
+                aria-label="矩形裁切與邊框調整"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M6 2v14a2 2 0 002 2h14M18 22V8a2 2 0 00-2-2H2" />
+                </svg>
+              </button>
+
+              <button
+                type="button"
+                data-action="draw"
+                data-id="${item.id}"
+                class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-cyan-50 dark:bg-slate-800 dark:hover:bg-cyan-950/50 text-slate-600 hover:text-cyan-500 dark:text-slate-300 dark:hover:text-cyan-300 flex items-center justify-center transition-colors"
+                title="畫筆 / 橡皮擦"
+                aria-label="畫筆與橡皮擦"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                </svg>
+              </button>
+
+              <button
+                type="button"
+                data-action="rotate"
+                data-id="${item.id}"
+                class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/70 text-slate-600 hover:text-indigo-600 dark:text-slate-300 dark:hover:text-indigo-400 flex items-center justify-center transition-colors"
+                title="順時針旋轉 90°"
+                aria-label="順時針旋轉 90 度"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+              </button>
+
+              <button
+                type="button"
+                data-action="delete"
+                data-id="${item.id}"
+                class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-rose-50 dark:bg-slate-800 dark:hover:bg-rose-950/60 text-slate-600 hover:text-rose-600 dark:text-slate-300 dark:hover:text-rose-400 flex items-center justify-center transition-colors"
+                title="移除此頁"
+                aria-label="移除此頁"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        `;
+
+        imageGrid.appendChild(card);
+      });
+
+      initSortable();
+      updatePdfPageCount();
+    }
+
+    imageGrid.addEventListener('click', async (e) => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const { action, id } = btn.dataset;
+      const idx = images.findIndex((i) => i.id === id);
+      if (idx === -1) return;
+
+      if (action === 'dim') {
+        const item = images[idx];
+        item.brightnessOffset = item.brightnessOffset === -18 ? 0 : -18;
+        const effectiveBrightness = globalBrightness + item.brightnessOffset;
+        const mode = item.scanFilter || globalScanFilter;
+        try {
+          const imgEl = await loadImageElement(item.originalDataUrl);
+          const overlayEl = item.drawOverlayDataUrl ? await loadImageElement(item.drawOverlayDataUrl) : null;
+          const processed = processImageWithRectAndFilter(imgEl, item.cropRect, mode, effectiveBrightness, globalSharpness, getTextBrightnessOffset(), overlayEl);
+          if (processed) {
+            item.dataUrl = processed.dataUrl;
+            item.width = processed.width;
+            item.height = processed.height;
+          }
+          invalidatePdfCache();
+          renderGrid();
+          showStatus(
+            item.brightnessOffset === -18
+              ? `第 ${idx + 1} 頁亮度已降低 18%（目前 ${effectiveBrightness > 0 ? '+' : ''}${effectiveBrightness}%）。`
+              : `第 ${idx + 1} 頁已還原預設亮度。`,
+            'info'
+          );
+        } catch (err) {
+          console.error('調整單頁亮度失敗:', err);
+        }
+      } else if (action === 'move-up') {
+        const i = images.findIndex((x) => x.id === id);
+        if (i > 0) {
+          const t = images[i - 1];
+          images[i - 1] = images[i];
+          images[i] = t;
+          invalidatePdfCache();
+          renderGrid();
+        }
+      } else if (action === 'move-down') {
+        const i = images.findIndex((x) => x.id === id);
+        if (i >= 0 && i < images.length - 1) {
+          const t = images[i + 1];
+          images[i + 1] = images[i];
+          images[i] = t;
+          invalidatePdfCache();
+          renderGrid();
+        }
+      } else if (action === 'draw') {
+        openDrawModal(id);
+      } else if (action === 'crop') {
+        openCropModal(id);
+      } else if (action === 'rotate') {
+        images[idx].rotation = (images[idx].rotation + 90) % 360;
+        invalidatePdfCache();
+        renderGrid();
+      } else if (action === 'delete') {
+        images.splice(idx, 1);
+        invalidatePdfCache();
+        renderGrid();
+      }
+    });
+
+    // =========================================================================
