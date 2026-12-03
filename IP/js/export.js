@@ -395,5 +395,8 @@
     }
 
     showFilenameShortcuts('科');
+    if (typeof highlightActiveMainShortcut === 'function') {
+      highlightActiveMainShortcut('科', '科工');
+    }
     renderGrid();
   

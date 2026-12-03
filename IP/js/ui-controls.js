@@ -26,7 +26,10 @@
       '科': filenameKeShortcuts
     };
 
-    // 英文作業類型 → 版本後綴按鈕（v1, v2, v3 後方皆加底線 _；proof 支援 sub-sub ex1~ex3；wb 支援 sub-sub 1~3）
+    // 英文作業類型 → 版本後綴按鈕
+    // proof / wb：按鈕顯示 v1, v2, v3，寫入檔名為 v1_, v2_, v3_
+    // proof：sub-sub 只有一個選項 'ex'（例如 P4e_proof_v1_ex_Fill）
+    // wb：沒有 sub-sub 選項（例如 P4e_wb_v1_Fill）
     const EN_VERSION_MAP = {
       gb: [
         { label: 'v1u', suffix: 'v1u' },
@@ -39,22 +42,21 @@
         { label: 'v3m', suffix: 'v3m' }
       ],
       proof: [
-        { label: 'v1_', suffix: 'v1_' },
-        { label: 'v2_', suffix: 'v2_' },
-        { label: 'v3_', suffix: 'v3_' }
+        { label: 'v1', suffix: 'v1_' },
+        { label: 'v2', suffix: 'v2_' },
+        { label: 'v3', suffix: 'v3_' }
       ],
       wb: [
-        { label: 'v1_', suffix: 'v1_' },
-        { label: 'v2_', suffix: 'v2_' },
-        { label: 'v3_', suffix: 'v3_' }
+        { label: 'v1', suffix: 'v1_' },
+        { label: 'v2', suffix: 'v2_' },
+        { label: 'v3', suffix: 'v3_' }
       ],
       cloze: [
         { label: 'ex', suffix: '_ex' }
       ]
     };
 
-    const PROOF_SUB_OPTIONS = ['ex1', 'ex2', 'ex3'];
-    const WB_SUB_OPTIONS = ['1', '2', '3'];
+    const PROOF_SUB_OPTIONS = ['ex'];
 
     // Exam 狀態
     let examState = {
@@ -82,10 +84,10 @@
 
     /** 從檔名解析英文作業類型（gb / rstb / proof / wb / cloze …） */
     function getEnglishHomeworkTypeFromFilename(val) {
-      const v = (val || '').trim().toLowerCase();
+      const v = stripAllEndTags(val || '').trim().toLowerCase();
       const known = ['rstb', 'proof', 'cloze', 'reader', 'dict', 'gb', 'wb'];
       for (const t of known) {
-        const re = new RegExp(`^[a-z]{1,2}\d{1,2}e[_]?${t}`, 'i');
+        const re = new RegExp(`^[a-z]{1,2}\\d{1,2}e[_]?${t}(?:$|_)`, 'i');
         if (re.test(v)) return t;
       }
       return null;
@@ -93,7 +95,7 @@
 
     /** 檢查目前輸入是否為某科的 exam 模式 */
     function detectExamContextFromFilename(val) {
-      const v = (val || '').trim();
+      const v = stripAllEndTags(val || '').trim();
       const m = v.match(/^([A-Za-z]{1,2}\d{1,2})([cCeEmM人科])_exam(.*)$/i);
       if (!m) return null;
       const rawLang = m[2];
@@ -102,7 +104,7 @@
     }
 
     function parseExamTail(lang, tail) {
-      const raw = (tail || '').trim();
+      const raw = stripAllEndTags(tail || '').trim();
       if (lang === 'C' || lang === 'E') {
         const skills = lang === 'C' ? ['閱讀', '寫作', '聆聽'] : ['reading', 'writing', 'listening'];
         const normSkill = (s) => {
@@ -233,7 +235,6 @@
 
     function getSubSubListForHw(hwType) {
       if (hwType === 'proof') return PROOF_SUB_OPTIONS;
-      if (hwType === 'wb') return WB_SUB_OPTIONS;
       return null;
     }
 
@@ -242,7 +243,7 @@
       const options = EN_VERSION_MAP[hwType] || [];
       let activeVer = null;
       for (const opt of options) {
-        const baseNoUnderscore = opt.suffix.replace(/_+$/, '').toLowerCase();
+        const baseNoUnderscore = opt.suffix.replace(/^_+|_+$/g, '').toLowerCase();
         const re = new RegExp(`_${hwType}_?${baseNoUnderscore}(?:_|$)`, 'i');
         if (re.test(clean)) {
           activeVer = opt.suffix;
@@ -271,7 +272,7 @@
     }
 
     function buildEnHwBase(prefix, hwType, verSuffix, subSubVal) {
-      const verClean = (verSuffix || 'v1_').replace(/_+$/, '');
+      const verClean = (verSuffix || 'v1_').replace(/^_+|_+$/g, '');
       const subSubList = getSubSubListForHw(hwType);
       if (subSubList && subSubList.length > 0) {
         const subVal = subSubVal || subSubList[0];
@@ -289,9 +290,10 @@
         return;
       }
 
+      const chosenVer = activeSuffix || options[0].suffix;
       const verBtns = options
         .map((opt) => {
-          const active = activeSuffix === opt.suffix;
+          const active = chosenVer === opt.suffix;
           const cls = active
             ? 'fn-ver-btn touch-btn px-2 py-1 rounded-lg border border-indigo-500 bg-indigo-600 text-[11px] font-semibold text-white'
             : 'fn-ver-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200';
@@ -422,7 +424,7 @@
     /** 英文標籤轉小寫；中文等維持原樣 */
     function filenameLabelForCode(label) {
       if (!label) return '';
-      if (/^[ -]+$/.test(label)) return label.toLowerCase();
+      if (/^[\x00-\x7F]+$/.test(label)) return label.toLowerCase();
       return label;
     }
 
@@ -460,8 +462,8 @@
         const base = buildEnHwBase(prefix, lab, firstVer, firstSubSub);
         pdfFilenameInput.value = `${base}_${endTag}`;
         filenameManuallyEdited = true;
-        showFilenameShortcuts(lang);
-        highlightActiveMainShortcut(lang, label);
+        showFilenameShortcuts('E');
+        highlightActiveMainShortcut('E', label);
         renderEnVersionShortcuts(lab, firstVer, firstSubSub);
         syncEndTagButtons();
         invalidatePdfCache();
@@ -790,25 +792,21 @@
 
         if (isDefaultPrefix) {
           if (enWords.length >= 3 && enLetterCount >= zhCount * 2) {
-            pdfFilenameInput.value = `${gradePrefix}e_${endTag}`;
-            showFilenameShortcuts('E');
-            syncEndTagButtons();
-            invalidatePdfCache();
+            const firstEn = getLeftmostShortcutLabel('E') || 'dict';
+            applyFilenameShortcut('E', firstEn);
+            filenameManuallyEdited = false;
           } else if (zhCount >= 3 && zhCount * 2 > enLetterCount) {
-            pdfFilenameInput.value = `${gradePrefix}c_${endTag}`;
-            showFilenameShortcuts('C');
-            syncEndTagButtons();
-            invalidatePdfCache();
+            const firstZh = getLeftmostShortcutLabel('C') || '中默';
+            applyFilenameShortcut('C', firstZh);
+            filenameManuallyEdited = false;
           } else if (enLetterCount > zhCount) {
-            pdfFilenameInput.value = `${gradePrefix}e_${endTag}`;
-            showFilenameShortcuts('E');
-            syncEndTagButtons();
-            invalidatePdfCache();
+            const firstEn = getLeftmostShortcutLabel('E') || 'dict';
+            applyFilenameShortcut('E', firstEn);
+            filenameManuallyEdited = false;
           } else if (zhCount > 0) {
-            pdfFilenameInput.value = `${gradePrefix}c_${endTag}`;
-            showFilenameShortcuts('C');
-            syncEndTagButtons();
-            invalidatePdfCache();
+            const firstZh = getLeftmostShortcutLabel('C') || '中默';
+            applyFilenameShortcut('C', firstZh);
+            filenameManuallyEdited = false;
           } else {
             hideFilenameShortcuts();
           }

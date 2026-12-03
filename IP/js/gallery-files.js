@@ -353,6 +353,7 @@
       filenameManuallyEdited = false;
       pdfFilenameInput.value = `${defaultFilePrefix}Fill`;
       showFilenameShortcuts('科');
+      if (typeof highlightActiveMainShortcut === 'function') highlightActiveMainShortcut('科', '科工');
       if (typeof syncEndTagButtons === 'function') syncEndTagButtons();
       invalidatePdfCache();
       renderGrid();
