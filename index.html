@@ -1,299 +1,601 @@
 <!DOCTYPE html>
-<html lang="zh-HK" class="light">
+<html lang="zh-Hant" class="dark">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>默書小幫手 | Primary Dictation Hub</title>
-    
-    <!-- High-Clarity Rainbow Geometric "A" Browser Tab Favicon -->
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpolygon points='50,0 20,50 38,50 50,29' fill='%23a2d128'/%3E%3Cpolygon points='50,0 50,29 62,50 80,50' fill='%231db954'/%3E%3Cpolygon points='20,50 38,50 31,61 0,61' fill='%23f5b000'/%3E%3Cpolygon points='80,50 62,50 69,61 100,61' fill='%230f4c81'/%3E%3Cpolygon points='38,50 50,29 62,50 50,50' fill='%23108ee9'/%3E%3Cpolygon points='38,50 50,50 50,65' fill='%23c2185b'/%3E%3Cpolygon points='62,50 50,50 50,65' fill='%236a1b9a'/%3E%3Cpolygon points='0,61 31,61 15,81' fill='%23e53935'/%3E%3Cpolygon points='100,61 69,61 85,81' fill='%230288d1'/%3E%3Cpolygon points='31,61 50,65 50,72' fill='%23d81b60'/%3E%3Cpolygon points='69,61 50,65 50,72' fill='%234a148c'/%3E%3Cpolygon points='0,61 15,81 0,100' fill='%23c62828'/%3E%3Cpolygon points='100,61 85,81 100,100' fill='%230277bd'/%3E%3Cpolygon points='15,81 31,61 23,100' fill='%23d32f2f'/%3E%3Cpolygon points='85,81 69,61 77,100' fill='%2301579b'/%3E%3Cpolygon points='15,81 23,100 0,100' fill='%23b71c1c'/%3E%3Cpolygon points='85,81 77,100 100,100' fill='%23004d40'/%3E%3C/svg%3E">
-
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            darkMode: 'class',
-            theme: {
-                extend: {
-                    colors: {
-                        primary: {
-                            50: '#f0f5ff',
-                            100: '#e0ebff',
-                            500: '#3b82f6',
-                            600: '#2563eb',
-                            700: '#1d4ed8',
-                        }
-                    },
-                    fontFamily: {
-                        sans: ['-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', '"Helvetica Neue"', 'Arial', '"Noto Sans TC"', 'sans-serif'],
-                    }
-                }
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
+  <meta id="themeColorMeta" name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>PDF merge — 圖片合併與文件掃描工具</title>
+  <meta name="application-name" content="PDF merge" />
+  <meta name="apple-mobile-web-app-title" content="PDF merge" />
+  <link rel="icon" type="image/png" sizes="64x64" href="assets/icon-64.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png" />
+  <link rel="manifest" href="manifest.json" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            // 主色調 #80f0ff（青藍）— 仍沿用 indigo-* class 名稱
+            indigo: {
+              50:  '#e8fdff',
+              100: '#c5f9ff',
+              200: '#9af4ff',
+              300: '#80f0ff',
+              400: '#5ce8f8',
+              500: '#2fd4e8',
+              600: '#14b8cc',
+              700: '#0f93a6',
+              800: '#0f7585',
+              900: '#125f6c',
+              950: '#083f49'
             }
+          }
         }
-    </script>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    
-    <style>
-        body {
-            min-height: 100vh;
-            min-height: -webkit-fill-available;
-            background-color: #fdfbf7;
-            margin: 0;
-            padding: 0;
-        }
-
-        .classroom-bg {
-            background-color: #fefcf9;
-            background-repeat: no-repeat;
-            background-position: center center;
-            background-size: cover;
-            background-attachment: fixed;
-        }
-
-        .dark .classroom-bg {
-            background-color: #0b0d14;
-        }
-
-        .glass-card {
-            background: rgba(255, 255, 255, 0.90);
-            backdrop-filter: blur(16px);
-            -webkit-backdrop-filter: blur(16px);
-            border: 1px solid rgba(255, 255, 255, 0.85);
-            box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.05);
-        }
-
-        .dark .glass-card {
-            background: rgba(20, 24, 38, 0.88);
-            backdrop-filter: blur(16px);
-            -webkit-backdrop-filter: blur(16px);
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.3);
-        }
-
-        .card-hover {
-            transition: all 0.22s cubic-bezier(0.4, 0, 0.2, 1);
-        }
-
-        .card-hover:hover {
-            transform: translateY(-3px) scale(1.02);
-        }
-
-        .card-hover:active {
-            transform: translateY(-1px) scale(0.98);
-        }
-    </style>
+      }
+    };
+    (function () {
+      const savedTheme = localStorage.getItem('pdfmerge_theme');
+      const isDark = savedTheme !== 'light';
+      document.documentElement.classList.toggle('dark', isDark);
+      const meta = document.getElementById('themeColorMeta');
+      if (meta) meta.setAttribute('content', isDark ? '#0f172a' : '#14b8cc');
+    })();
+  </script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <link rel="stylesheet" href="styles.css?v=3" />
 </head>
-<body class="classroom-bg text-slate-800 dark:text-slate-100 flex flex-col items-center pt-0 px-3 sm:px-5 pb-5 select-none relative overflow-x-hidden min-h-screen">
+<body class="min-h-screen flex flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-200">
 
-    <!-- Virtual Classroom Background Graphic -->
-    <div class="fixed inset-0 pointer-events-none z-0 opacity-90 dark:opacity-20 flex justify-between items-between">
-        <!-- Top-Left Corner Graphic -->
-        <svg class="absolute top-0 left-0 w-48 h-48 sm:w-72 sm:h-72" viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M-30 -30 Q120 -10 140 70 Q160 150 50 180 Q-20 200 -40 100 Z" fill="#FDF2F8" class="dark:fill-rose-950/20"/>
-            <g transform="translate(20, 25) rotate(42)">
-                <rect x="0" y="0" width="10" height="55" rx="2" fill="#FB923C"/>
-                <polygon points="0,55 5,66 10,55" fill="#FED7AA"/>
-                <polygon points="3,62 5,66 7,62" fill="#1E293B"/>
-                <rect x="0" y="-8" width="10" height="8" rx="1" fill="#F43F5E"/>
-            </g>
-            <g transform="translate(65, 18) rotate(-22)">
-                <rect x="0" y="0" width="14" height="75" rx="2" fill="#60A5FA" opacity="0.85"/>
-                <line x1="0" y1="12" x2="6" y2="12" stroke="white" stroke-width="1.5"/>
-                <line x1="0" y1="24" x2="10" y2="24" stroke="white" stroke-width="1.5"/>
-                <line x1="0" y1="36" x2="6" y2="36" stroke="white" stroke-width="1.5"/>
-                <line x1="0" y1="48" x2="10" y2="48" stroke="white" stroke-width="1.5"/>
-            </g>
-            <g transform="translate(15, 95) rotate(-12)">
-                <rect x="0" y="0" width="24" height="30" rx="2" fill="#3B82F6"/>
-                <rect x="24" y="0" width="24" height="30" rx="2" fill="#60A5FA"/>
-                <rect x="3" y="3" width="18" height="24" fill="white" rx="1"/>
-                <rect x="27" y="3" width="18" height="24" fill="white" rx="1"/>
-                <line x1="7" y1="9" x2="16" y2="9" stroke="#CBD5E1" stroke-width="1.5"/>
-                <line x1="7" y1="15" x2="16" y2="15" stroke="#CBD5E1" stroke-width="1.5"/>
-                <line x1="31" y1="9" x2="40" y2="9" stroke="#CBD5E1" stroke-width="1.5"/>
-                <line x1="31" y1="15" x2="40" y2="15" stroke="#CBD5E1" stroke-width="1.5"/>
-            </g>
-            <circle cx="95" cy="55" r="16" stroke="#38BDF8" stroke-width="2" fill="none" opacity="0.5"/>
-            <polygon points="140,20 155,40 125,40" stroke="#F43F5E" stroke-width="2" fill="none" opacity="0.6"/>
-            <path d="M 120,70 L 132,60 L 144,70 L 132,80 Z" stroke="#EAB308" stroke-width="2" fill="none" opacity="0.6"/>
-        </svg>
+  <!-- 頂部導覽列 -->
+  <header class="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-30 transition-colors">
+    <div class="max-w-6xl mx-auto px-3.5 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 overflow-hidden">
+          <img src="assets/icon-192-4.png" alt="PDF merge" class="w-full h-full object-contain" />
+        </div>
+        <div class="truncate">
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white leading-none truncate">PDF merge</h1>
+          <p class="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">圖片轉 PDF 與文件掃描工具</p>
+        </div>
+      </div>
 
-        <!-- Bottom-Right Corner Graphic -->
-        <svg class="absolute bottom-0 right-0 w-52 h-52 sm:w-80 sm:h-80" viewBox="0 0 260 260" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M280 280 L120 280 Q90 180 160 110 Q220 50 280 120 Z" fill="#ECFDF5" class="dark:fill-emerald-950/20"/>
-            <g transform="translate(130, 130) rotate(-14)">
-                <rect x="0" y="0" width="50" height="60" rx="4" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="2"/>
-                <rect x="0" y="0" width="50" height="12" rx="2" fill="#10B981"/>
-                <line x1="10" y1="20" x2="40" y2="20" stroke="#94A3B8" stroke-width="1.5"/>
-                <line x1="10" y1="28" x2="40" y2="28" stroke="#94A3B8" stroke-width="1.5"/>
-                <line x1="10" y1="36" x2="40" y2="36" stroke="#94A3B8" stroke-width="1.5"/>
-                <line x1="10" y1="44" x2="30" y2="44" stroke="#94A3B8" stroke-width="1.5"/>
-            </g>
-            <g transform="translate(165, 60) rotate(22)">
-                <polygon points="0,60 60,60 60,0" fill="#FBBF24" opacity="0.8"/>
-                <polygon points="12,50 48,50 48,14" fill="#FEFCF9" class="dark:fill-slate-900"/>
-            </g>
-            <g transform="translate(100, 100) rotate(-50)">
-                <rect x="0" y="0" width="9" height="65" rx="2" fill="#EAB308"/>
-                <polygon points="0,65 4.5,76 9,65" fill="#FEF08A"/>
-                <polygon points="3,72 4.5,76 6,72" fill="#1E293B"/>
-                <rect x="0" y="-8" width="9" height="8" rx="1" fill="#F43F5E"/>
-            </g>
-            <g transform="translate(200, 190) rotate(10)">
-                <rect x="0" y="0" width="28" height="16" rx="3" fill="#A855F7"/>
-                <rect x="14" y="0" width="14" height="16" rx="1" fill="#E2E8F0"/>
-            </g>
-            <circle cx="120" cy="190" r="14" stroke="#F43F5E" stroke-width="2" fill="none" opacity="0.5"/>
-            <polygon points="75,210 90,230 60,230" stroke="#10B981" stroke-width="2" fill="none" opacity="0.6"/>
-        </svg>
+      <div class="flex items-center gap-2 shrink-0">
+        <!-- 深淺色模式切換按鈕 -->
+        <button id="themeToggleBtn" type="button" aria-label="切換深色或淺色模式" title="切換模式" class="touch-btn w-10 h-10 sm:w-auto sm:px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 inline-flex items-center justify-center gap-1.5 transition-colors">
+          <svg class="w-4 h-4 text-amber-400 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+          </svg>
+          <svg class="w-4 h-4 text-indigo-600 block dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+          </svg>
+          <span id="themeToggleText" class="hidden sm:inline text-xs font-semibold">淺色模式</span>
+        </button>
+
+        <button id="clearAllBtn" type="button" class="hidden touch-btn px-3 py-2 text-xs sm:text-sm font-medium text-rose-600 dark:text-rose-400 bg-rose-50 hover:bg-rose-100 active:bg-rose-200 dark:bg-rose-950/50 dark:hover:bg-rose-900/60 rounded-xl transition-colors">
+          全部清除
+        </button>
+
+        <button id="headerConvertBtn" type="button" disabled class="hidden sm:inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 disabled:cursor-not-allowed rounded-xl shadow-sm transition-all">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          <span>建立 PDF</span>
+          <span id="headerCountBadge" class="hidden bg-indigo-500 text-white text-xs px-2 py-0.5 rounded-full">0</span>
+        </button>
+      </div>
     </div>
+  </header>
 
-    <div class="w-full max-w-xs sm:max-w-sm flex flex-col items-center z-10 relative mt-0">
-        
-        <!-- Header Card Component (Flush against top edge) -->
-        <header class="w-full glass-card rounded-b-2xl rounded-t-none px-3.5 py-2.5 mb-2 shadow-sm flex items-center justify-between">
-            <div class="flex items-center space-x-3">
-                <!-- Exact Matching Open Book & Pencil Icon -->
-                <div class="w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center shrink-0">
-                    <svg class="w-full h-full object-contain drop-shadow-sm" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
-                        <defs>
-                            <linearGradient id="bookGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-                                <stop offset="0%" stop-color="#ffa500"/>
-                                <stop offset="100%" stop-color="#ff2a00"/>
-                            </linearGradient>
-                        </defs>
-                        <!-- Left Page -->
-                        <path d="M 12,68 C 12,68 28,62 46,67 L 46,20 C 28,15 12,20 12,20 Z" fill="none" stroke="url(#bookGrad)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
-                        <!-- Right Page -->
-                        <path d="M 88,68 C 88,68 72,62 54,67 L 54,20 C 72,15 88,20 88,20 Z" fill="none" stroke="url(#bookGrad)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
-                        <!-- Center Spine -->
-                        <path d="M 46,20 C 49,22 51,22 54,20 L 54,67 C 51,65 49,65 46,67 Z" fill="#ff5500" opacity="0.8"/>
-                        <!-- Bottom Wavy Pages -->
-                        <path d="M 10,76 C 20,71 34,79 50,75 C 66,71 80,79 90,75" stroke="#ff0000" stroke-width="5" stroke-linecap="round" fill="none"/>
-                        <path d="M 14,84 C 24,79 38,87 50,83 C 62,79 76,87 86,83" stroke="#ff0000" stroke-width="4" stroke-linecap="round" fill="none"/>
-                        <!-- Diagonal Pencil -->
-                        <g transform="translate(56, 10) rotate(42)">
-                            <!-- Eraser -->
-                            <rect x="0" y="0" width="13" height="15" rx="3" fill="#ffb6c1"/>
-                            <!-- Metal Ferrule -->
-                            <rect x="0" y="15" width="13" height="6" fill="#e2e8f0"/>
-                            <!-- Orange Barrel -->
-                            <rect x="0" y="21" width="13" height="38" fill="#ffb703"/>
-                            <!-- Wood Tip -->
-                            <polygon points="0,59 6.5,70 13,59" fill="#ffdab9"/>
-                            <!-- Graphite Lead -->
-                            <polygon points="4.5,65 6.5,70 8.5,65" fill="#1e293b"/>
-                        </g>
-                    </svg>
-                </div>
-                <div>
-                    <h1 class="text-xl sm:text-2xl font-black tracking-tight leading-none text-slate-900 dark:text-white">默書小幫手</h1>
-                    <p class="text-xs font-black text-indigo-600 dark:text-indigo-400 tracking-wider uppercase mt-1">PRIMARY DICTATION HUB</p>
-                </div>
+  <!-- 主要內容 -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 pt-3 sm:pt-6 pb-28 lg:pb-10">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-8 items-start">
+
+      <!-- 左欄：上傳、精簡設定與頁面排列區 -->
+      <div class="lg:col-span-12 space-y-4">
+
+        <!-- 精簡上傳與掃描控制區 -->
+        <div id="dropZone" class="border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-2xl p-3.5 sm:p-5 text-center transition-all hover:border-indigo-400 dark:hover:border-indigo-500 cursor-pointer">
+          <!-- 注意：手機上 file input 不可用 display:none，否則系統相簿可能無法開啟 -->
+          <!-- 選圖：不帶 capture；accept 含 PDF，讓「檔案」選單會列出 PDF -->
+          <input id="fileInput" type="file" accept="image/*,application/pdf,.pdf" multiple class="sr-only-file" tabindex="-1" aria-hidden="true" />
+          <!-- 拍照專用（僅「立即拍照掃描」使用） -->
+          <input id="cameraInput" type="file" accept="image/*" capture="environment" class="sr-only-file" tabindex="-1" aria-hidden="true" />
+          <input id="galleryFileInput" type="file" accept="image/*,application/pdf,.pdf" multiple class="sr-only-file" tabindex="-1" aria-hidden="true" />
+
+          <h2 class="text-base sm:text-lg font-bold text-slate-800 dark:text-slate-100">加入或拍攝掃描文件</h2>
+
+          <div class="mt-2.5 grid grid-cols-2 gap-2 max-w-md mx-auto">
+            <button id="browseBtn" type="button" class="touch-btn inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50 hover:bg-indigo-100 active:bg-indigo-200 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/70 border border-indigo-200 dark:border-indigo-800 rounded-xl transition-colors">
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+              </svg>
+              <span>選擇圖片 / PDF</span>
+            </button>
+
+            <button id="cameraBtn" type="button" class="touch-btn inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 rounded-xl shadow-sm transition-colors">
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+              </svg>
+              <span>立即拍照掃描</span>
+            </button>
+          </div>
+
+          <!-- 精簡控制列：Row 1（頁碼 + 裁切 + 黑白 + 方向 + 無邊距 + 填滿 + 高畫質），Row 2（亮度/銳利度/重設），Row 3（輸出檔案名稱） -->
+          <div class="no-drop-click mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2 cursor-default">
+            <!-- Row 1: 全部切換按鈕 -->
+            <div class="flex flex-wrap items-center justify-center gap-1.5">
+              <!-- 頁碼（無開關圖示，僅高亮） -->
+              <button id="pageNumberToggle" type="button" role="switch" aria-checked="true" title="點擊開關右下角頁碼" class="touch-btn px-2.5 py-1 rounded-xl border border-emerald-600 bg-emerald-600 text-xs font-semibold text-white transition-all shrink-0">
+                頁碼
+              </button>
+
+              <!-- 裁切（無開關圖示，僅高亮） -->
+              <button id="autoCropToggle" type="button" role="switch" aria-checked="true" title="點擊開關自動矩形裁切" class="touch-btn px-2.5 py-1 rounded-xl border border-emerald-600 bg-emerald-600 text-xs font-semibold text-white transition-all shrink-0">
+                裁切
+              </button>
+
+              <!-- 遠焦：連拍時自動對準遠處文字（預設開） -->
+              <button id="farFocusToggle" type="button" role="switch" aria-checked="true" title="點擊開關自動遠焦（連拍時對準遠處文字）" class="touch-btn px-2.5 py-1 rounded-xl border border-emerald-600 bg-emerald-600 text-xs font-semibold text-white transition-all shrink-0">
+                遠焦
+              </button>
+
+              <!-- 黑白 / 原圖（不使用高亮樣式） -->
+              <button id="cycleFilterBtn" type="button" title="點擊切換黑白或原圖" class="touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0">
+                黑白
+              </button>
+
+              <!-- 文 / 全 / 深（不使用高亮樣式） -->
+              <button id="cycleTextBrightBtn" type="button" title="文：文字區亮度 -12%；全：整圖同一亮度；深：文字區亮度 -28%" class="touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0">
+                文
+              </button>
+
+              <!-- 方向切換：直向 / 橫向 -->
+              <button id="cycleOrientationBtn" type="button" title="點擊切換直向或橫向" class="touch-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0">
+                <span id="cycleOrientationIcon" class="w-2.5 h-3.5 border-[1.5px] border-current rounded-[2px] inline-block"></span>
+                <span id="cycleOrientationText">直向</span>
+              </button>
+
+              <!-- 邊距切換：預設無邊距（無邊距 / 窄邊距 / 標準） -->
+              <button id="cycleMarginBtn" type="button" title="點擊切換邊距（無邊距 / 窄邊距 / 標準）" class="touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0">
+                無邊距
+              </button>
+
+              <!-- 縮放切換：預設填滿（(填滿) / (不裁切)） -->
+              <button id="cycleFitBtn" type="button" title="點擊切換圖片縮放（填滿 / 不裁切）" class="touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0">
+                (填滿)
+              </button>
+
+              <!-- 畫質切換：高畫質 / 中畫質 / 原畫質 -->
+              <button id="cycleQualityBtn" type="button" title="點擊切換圖片畫質（高畫質 / 中畫質 / 原畫質）" class="touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0">
+                高畫質
+              </button>
+
+              <!-- 紙張尺寸：A4 ↔ F4 ↔ Fit -->
+              <button id="cyclePaperBtn" type="button" title="點擊切換紙張尺寸（A4 / F4 / Fit）" class="touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0">
+                A4
+              </button>
             </div>
 
-            <!-- Dark / Light Theme Toggle Button -->
-            <button id="themeToggleBtn" onclick="toggleTheme()" class="w-8 h-8 rounded-full bg-slate-200/70 dark:bg-slate-800/80 hover:bg-slate-300 dark:hover:bg-slate-700 flex items-center justify-center transition-colors text-amber-500 dark:text-amber-400">
-                <i class="fa-solid fa-sun text-sm dark:hidden"></i>
-                <i class="fa-solid fa-moon text-sm hidden dark:block"></i>
-            </button>
-        </header>
+            <!-- Row 2: 單行亮度（預設 +12%）+ 銳利度（預設 43%）+ 重設 -->
+            <div class="p-2 sm:px-3 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 flex flex-row items-center gap-2 sm:gap-3 text-left">
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center justify-between text-[10px] sm:text-[11px] mb-1 gap-1">
+                  <label for="brightnessSlider" class="font-medium text-slate-700 dark:text-slate-300 truncate">亮度</label>
+                  <span id="brightnessVal" class="font-bold text-indigo-600 dark:text-indigo-400 tabular-nums shrink-0">+12%</span>
+                </div>
+                <input id="brightnessSlider" type="range" min="-60" max="60" step="1" value="12" class="w-full accent-indigo-600 cursor-pointer h-1.5 bg-slate-200 dark:bg-slate-800 rounded-lg" />
+              </div>
 
-        <!-- Section Title Banner -->
-        <div class="text-center my-1.5">
-            <h2 class="text-base sm:text-lg font-black bg-clip-text text-transparent bg-gradient-to-r from-indigo-600 via-purple-600 to-teal-500 dark:from-indigo-400 dark:via-purple-300 dark:to-teal-300 tracking-wide">
-                開啟智能聽寫之旅
-            </h2>
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center justify-between text-[10px] sm:text-[11px] mb-1 gap-1">
+                  <label for="sharpnessSlider" class="font-medium text-slate-700 dark:text-slate-300 truncate">銳利度</label>
+                  <span id="sharpnessVal" class="font-bold text-indigo-600 dark:text-indigo-400 tabular-nums shrink-0">43%</span>
+                </div>
+                <input id="sharpnessSlider" type="range" min="0" max="100" step="1" value="43" class="w-full accent-indigo-600 cursor-pointer h-1.5 bg-slate-200 dark:bg-slate-800 rounded-lg" />
+              </div>
+
+              <button id="resetAdjustBtn" type="button" class="touch-btn min-h-[32px] px-2.5 py-1 rounded-lg bg-slate-200/70 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-[11px] sm:text-xs font-semibold text-indigo-600 dark:text-indigo-400 shrink-0 transition-colors">
+                重設
+              </button>
+            </div>
+
+            <!-- Row 3: 輸出檔案名稱（依學年日期自動帶入 P4~U4，並偵測中/英文） -->
+            <div class="max-w-md mx-auto text-left pt-0.5">
+              <div class="flex items-center justify-between mb-1 gap-2">
+                <div class="flex items-center gap-1.5">
+                  <label for="pdfFilename" class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">輸出檔案名稱</label>
+                  <button id="copyFilenameBtn" type="button" title="複製輸出檔案名稱（不含 .pdf）" class="touch-btn min-h-[34px] px-3.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm font-bold shadow-xs transition-all">
+                    抄
+                  </button>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <span id="ocrDetectBadge" class="hidden text-[10px] font-semibold text-emerald-600 dark:text-emerald-400"></span>
+                  <button id="filenameLangCycleBtn" type="button" title="切換科目：中 / 英 / 數 / 人 / 科" class="touch-btn px-2.5 py-0.5 rounded-lg border border-indigo-400/70 bg-indigo-600 text-white text-[11px] font-bold tracking-wide shadow-sm">
+                    科
+                  </button>
+                </div>
+              </div>
+              <div class="relative flex items-center">
+                <input id="pdfFilename" type="text" value="P4科_" placeholder="P4科_" class="touch-btn w-full pl-3 pr-11 py-1.5 text-sm border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+                <span class="absolute right-3 text-xs font-semibold text-slate-400 dark:text-slate-500">.pdf</span>
+              </div>
+
+              <!-- 偵測 / 手動輸入 C 後顯示 -->
+              <div id="filenameZhShortcuts" class="hidden mt-2 flex flex-wrap gap-1.5">
+                <button type="button" data-fn-code="C" data-fn-label="中默" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">中默</button>
+                <button type="button" data-fn-code="C" data-fn-label="寫工" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">寫工</button>
+                <button type="button" data-fn-code="C" data-fn-label="温工" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">温工</button>
+                <button type="button" data-fn-code="C" data-fn-label="實工" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">實工</button>
+                <button type="button" data-fn-code="C" data-fn-label="小練筆" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">小練筆</button>
+                <button type="button" data-fn-code="C" data-fn-label="閱工" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">閱工</button>
+                <button type="button" data-fn-code="C" data-fn-label="補工" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">補工</button>
+                <button type="button" data-fn-code="C" data-fn-label="exam" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">exam</button>
+              </div>
+
+              <!-- 偵測 / 手動輸入 E 後顯示 -->
+              <div id="filenameEnShortcuts" class="hidden mt-2 flex flex-wrap gap-1.5">
+                <button type="button" data-fn-code="E" data-fn-label="dict" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">dict</button>
+                <button type="button" data-fn-code="E" data-fn-label="gb" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">gb</button>
+                <button type="button" data-fn-code="E" data-fn-label="proof" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">proof</button>
+                <button type="button" data-fn-code="E" data-fn-label="rstb" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">rstb</button>
+                <button type="button" data-fn-code="E" data-fn-label="wb" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">wb</button>
+                <button type="button" data-fn-code="E" data-fn-label="cloze" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">cloze</button>
+                <button type="button" data-fn-code="E" data-fn-label="reader" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">reader</button>
+                <button type="button" data-fn-code="E" data-fn-label="exam" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">exam</button>
+              </div>
+
+              <!-- 手動輸入 M 後顯示 -->
+              <div id="filenameMShortcuts" class="hidden mt-2 flex flex-wrap gap-1.5">
+                <button type="button" data-fn-code="M" data-fn-label="思訓" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">思訓</button>
+                <button type="button" data-fn-code="M" data-fn-label="小老工" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">小老工</button>
+                <button type="button" data-fn-code="M" data-fn-label="課工" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">課工</button>
+                <button type="button" data-fn-code="M" data-fn-label="exam" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">exam</button>
+              </div>
+
+              <!-- 手動輸入 人 後顯示 -->
+              <div id="filenameRenShortcuts" class="hidden mt-2 flex flex-wrap gap-1.5">
+                <button type="button" data-fn-code="人" data-fn-label="温工" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">温工</button>
+                <button type="button" data-fn-code="人" data-fn-label="exam" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">exam</button>
+              </div>
+
+              <!-- 手動輸入 / 切換 科 後顯示 -->
+              <div id="filenameKeShortcuts" class="hidden mt-2 flex flex-wrap gap-1.5">
+                <button type="button" data-fn-code="科" data-fn-label="科工" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">科工</button>
+                <button type="button" data-fn-code="科" data-fn-label="exam" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">exam</button>
+              </div>
+
+              <!-- 作業 / 考試細分後綴快捷列（顯示於主選項下方） -->
+              <div id="filenameSubShortcuts" class="hidden mt-2 space-y-1.5"></div>
+            </div>
+          </div>
         </div>
 
-        <!-- 2x2 Grid Layout for Subjects -->
-        <main class="w-full grid grid-cols-2 gap-2.5 sm:gap-3.5 mt-0.5">
-            
-            <!-- 1. 中文科 (Chinese) -->
-            <a href="https://tonyymlee.github.io/pdictation/chi/" class="block text-decoration-none">
-                <div class="glass-card card-hover rounded-2xl aspect-square p-2 sm:p-2.5 flex flex-col items-center justify-center text-center shadow-md hover:shadow-xl cursor-pointer" style="border-top: 2px solid #06611a;">
-                    <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center text-white shadow-md mb-1" style="background: linear-gradient(135deg, #06611a, #0a8f27); box-shadow: 0 4px 12px rgba(6, 97, 26, 0.3);">
-                        <i class="fa-solid fa-brush text-2xl sm:text-3xl"></i>
-                    </div>
-                    <span class="text-xs font-black tracking-wider uppercase px-2 py-0.5 rounded-full mb-0.5" style="color: #06611a; background-color: rgba(6, 97, 26, 0.08); border: 1px solid rgba(6, 97, 26, 0.2);">
-                        CHINESE
-                    </span>
-                    <h3 class="text-xl sm:text-2xl font-black text-slate-900 dark:text-white leading-tight">中文</h3>
-                </div>
-            </a>
+        <!-- 頁面標題列 -->
+        <div id="workspaceHeader" class="hidden flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div class="flex items-center gap-2">
+            <h3 class="text-sm font-semibold text-slate-800 dark:text-slate-100">頁面列表（共 <span id="imageCount">0</span> 頁）</h3>
+            <span class="text-xs text-slate-500 dark:text-slate-400 bg-slate-200/70 dark:bg-slate-800 px-2.5 py-1 rounded-full hidden sm:inline">按住右上角圖示可拖曳排序</span>
+          </div>
 
-            <!-- 2. 英文科 (English) -->
-            <a href="https://tonyymlee.github.io/pdictation/eng/" class="block text-decoration-none">
-                <div class="glass-card card-hover rounded-2xl aspect-square p-2 sm:p-2.5 flex flex-col items-center justify-center text-center shadow-md hover:shadow-xl cursor-pointer" style="border-top: 2px solid #f2570a;">
-                    <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center text-white shadow-md mb-1" style="background: linear-gradient(135deg, #f2570a, #ff7e36); box-shadow: 0 4px 12px rgba(242, 87, 10, 0.3);">
-                        <span class="font-black text-xl sm:text-2xl tracking-tighter">ABC</span>
-                    </div>
-                    <span class="text-xs font-black tracking-wider uppercase px-2 py-0.5 rounded-full mb-0.5" style="color: #f2570a; background-color: rgba(242, 87, 10, 0.08); border: 1px solid rgba(242, 87, 10, 0.2);">
-                        ENGLISH
-                    </span>
-                    <h3 class="text-xl sm:text-2xl font-black text-slate-900 dark:text-white leading-tight">英文</h3>
-                </div>
-            </a>
+          <div class="flex items-center gap-2 ml-auto">
+            <button id="addMoreBtn" type="button" class="touch-btn px-3 py-1.5 text-xs sm:text-sm font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/70 rounded-xl inline-flex items-center gap-1.5 transition-colors">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+              </svg>
+              <span>新增圖片</span>
+            </button>
+          </div>
+        </div>
 
-            <!-- 3. 人文科學 (Humanities & Science) -->
-            <a href="https://tonyymlee.github.io/pdictation/humsci/" class="block text-decoration-none">
-                <div class="glass-card card-hover rounded-2xl aspect-square p-2 sm:p-2.5 flex flex-col items-center justify-center text-center shadow-md hover:shadow-xl cursor-pointer" style="border-top: 2px solid #789ae3;">
-                    <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center text-white shadow-md mb-1" style="background: linear-gradient(135deg, #789ae3, #9ab5ed); box-shadow: 0 4px 12px rgba(120, 154, 227, 0.3);">
-                        <i class="fa-solid fa-earth-asia text-2xl sm:text-3xl"></i>
-                    </div>
-                    <span class="text-[10px] sm:text-[11px] font-black tracking-wider uppercase px-2 py-0.5 rounded-full mb-0.5" style="color: #789ae3; background-color: rgba(120, 154, 227, 0.1); border: 1px solid rgba(120, 154, 227, 0.25);">
-                        HUMANITIES & SCI
-                    </span>
-                    <h3 class="text-xl sm:text-2xl font-black text-slate-900 dark:text-white leading-tight">人文科學</h3>
-                </div>
-            </a>
+        <!-- 圖片格線 -->
+        <div id="imageGrid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5 sm:gap-4"></div>
 
-            <!-- 4. 數學科 (Mathematics) -->
-            <a href="https://tonyymlee.github.io/pdictation/math/" class="block text-decoration-none">
-                <div class="glass-card card-hover rounded-2xl aspect-square p-2 sm:p-2.5 flex flex-col items-center justify-center text-center shadow-md hover:shadow-xl cursor-pointer" style="border-top: 2px solid #a30fa3;">
-                    <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center text-white shadow-md mb-1" style="background: linear-gradient(135deg, #a30fa3, #c92ac9); box-shadow: 0 4px 12px rgba(163, 15, 163, 0.3);">
-                        <i class="fa-solid fa-calculator text-2xl sm:text-3xl"></i>
-                    </div>
-                    <span class="text-xs font-black tracking-wider uppercase px-2 py-0.5 rounded-full mb-0.5" style="color: #a30fa3; background-color: rgba(163, 15, 163, 0.08); border: 1px solid rgba(163, 15, 163, 0.2);">
-                        MATHEMATICS
-                    </span>
-                    <h3 class="text-xl sm:text-2xl font-black text-slate-900 dark:text-white leading-tight">數學</h3>
-                </div>
-            </a>
+        <!-- 空狀態提示 -->
+        <div id="emptyStateHint" class="text-center py-5 text-slate-400 dark:text-slate-500 text-xs sm:text-sm">
+          尚未加入任何圖片。請 <span class="font-medium text-slate-600 dark:text-slate-300">選擇圖片</span> 或 <span class="font-medium text-slate-600 dark:text-slate-300">立即拍照掃描</span>。
+        </div>
+      </div>
 
-        </main>
+      <!-- 隱藏：紙張尺寸 / 桌面轉換 / 狀態（UI 已移除 PDF 輸出區塊） -->
+      <select id="pageSize" class="hidden" aria-hidden="true">
+        <option value="a4" selected>A4</option>
+        <option value="f4">F4</option>
+        <option value="fit">Fit</option>
+      </select>
+      <button id="convertBtn" type="button" class="hidden" aria-hidden="true"></button>
+      <span id="convertBtnText" class="hidden"></span>
+      <div id="statusMessage" class="hidden text-xs font-medium text-center py-2 px-3 rounded-xl fixed bottom-24 left-1/2 -translate-x-1/2 z-40 max-w-sm w-[90%] shadow-lg"></div>
+    </div>
+  </main>
+
+  <!-- 手機版底部固定操作列 -->
+  <div class="lg:hidden fixed bottom-0 inset-x-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 px-3.5 py-2.5 z-30 shadow-[0_-4px_12px_rgba(15,23,42,0.06)] dark:shadow-[0_-4px_16px_rgba(0,0,0,0.4)] transition-colors" style="padding-bottom: max(0.625rem, env(safe-area-inset-bottom));">
+    <div class="max-w-xl mx-auto flex items-center gap-2">
+      <button id="mobileExportJpgBtn" type="button" disabled class="touch-btn flex-1 py-2.5 px-3 text-sm font-semibold text-indigo-700 dark:text-indigo-200 bg-indigo-50 dark:bg-indigo-950/60 active:bg-indigo-100 dark:active:bg-indigo-900/70 border border-indigo-200 dark:border-indigo-800 disabled:opacity-40 disabled:cursor-not-allowed rounded-xl shadow-sm flex items-center justify-center gap-1.5 transition-all min-w-0">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+        </svg>
+        <span id="mobileExportJpgText" class="truncate">匯出 JPG</span>
+        <span id="mobileJpgCountBadge" class="hidden bg-indigo-500 text-white text-xs px-1.5 py-0.5 rounded-full shrink-0">0</span>
+      </button>
+      <button id="mobileConvertBtn" type="button" disabled class="touch-btn flex-1 py-2.5 px-3 text-sm font-semibold text-white bg-indigo-600 active:bg-indigo-700 disabled:bg-slate-300 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 disabled:cursor-not-allowed rounded-xl shadow-sm flex items-center justify-center gap-1.5 transition-all min-w-0">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+        </svg>
+        <span id="mobileConvertText" class="truncate">建立 PDF</span>
+        <span id="mobileCountBadge" class="hidden bg-indigo-500 text-white text-xs px-1.5 py-0.5 rounded-full shrink-0">0</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- 連續拍照全螢幕相機視窗（預設開補光燈恆亮不閃爍 + 嚴格 A4 取景框 + 點擊對焦 + 手動對焦） -->
+  <div id="liveCameraModal" class="hidden fixed inset-0 z-50 bg-black flex flex-col">
+    <!-- 頂部狀態列 -->
+    <div class="px-3.5 py-2.5 bg-black/80 backdrop-blur-sm flex items-center justify-between gap-2 shrink-0 z-10">
+      <div class="flex items-center gap-1.5 min-w-0">
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-600 text-white text-xs font-bold shrink-0">
+          <span>連拍</span>
+          <span id="liveShotCounter" class="tabular-nums">0 / 80</span>
+        </span>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="liveTorchBtn" type="button" class="hidden touch-btn px-2.5 py-1 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold">
+          補光燈：開
+        </button>
+        <button id="liveSwitchCamBtn" type="button" class="hidden touch-btn px-2.5 py-1 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold">
+          切換鏡頭
+        </button>
+        <button id="liveCancelCamBtn" type="button" class="touch-btn w-9 h-9 rounded-xl bg-white/15 hover:bg-white/25 text-white flex items-center justify-center" aria-label="關閉相機">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
     </div>
 
-    <script>
-        function toggleTheme() {
-            const htmlEl = document.documentElement;
-            if (htmlEl.classList.contains('dark')) {
-                htmlEl.classList.remove('dark');
-                localStorage.setItem('theme', 'light');
-            } else {
-                htmlEl.classList.add('dark');
-                localStorage.setItem('theme', 'dark');
-            }
-        }
+    <!-- 相機即時預覽區（固定 A4 比例取景框，框外不會被拍攝） -->
+    <div id="liveVideoWrap" class="relative flex-1 min-h-0 bg-black flex items-center justify-center p-3 overflow-hidden cursor-pointer">
+      <div id="liveA4Frame" class="relative overflow-hidden rounded-xl border-2 border-emerald-400/85 shadow-2xl bg-black">
+        <video id="liveCameraVideo" autoplay playsinline muted class="w-full h-full object-cover"></video>
+        <!-- 快門閃白效果 -->
+        <div id="liveShutterFlash" class="hidden absolute inset-0 bg-white pointer-events-none"></div>
+        <!-- 點擊對焦框 -->
+        <div id="liveFocusRing" class="hidden absolute w-16 h-16 border-2 border-amber-400 rounded-xl pointer-events-none shadow-[0_0_12px_rgba(251,191,36,0.6)]"></div>
+      </div>
+      <!-- 對焦提示 -->
+      <div id="liveFocusHint" class="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-black/60 text-white/85 text-[11px] font-medium backdrop-blur-xs">
+        A4 取景框 • 點擊畫面對焦
+      </div>
+    </div>
 
-        // Automatic Time-Based Theme Logic (Day: 8 AM - 8 PM, Night: 8 PM - 8 AM)
-        (function initTheme() {
-            const savedTheme = localStorage.getItem('theme');
-            if (savedTheme) {
-                if (savedTheme === 'dark') {
-                    document.documentElement.classList.add('dark');
-                } else {
-                    document.documentElement.classList.remove('dark');
-                }
-            } else {
-                const currentHour = new Date().getHours();
-                // 8 AM (8) to 7:59 PM (19) = Day mode; 8 PM (20) to 7:59 AM (7) = Night mode
-                if (currentHour >= 8 && currentHour < 20) {
-                    document.documentElement.classList.remove('dark');
-                } else {
-                    document.documentElement.classList.add('dark');
-                }
-            }
-        })();
-    </script>
+    <!-- 可選手動對焦列（僅在硬體支援 focusDistance 時顯示） -->
+    <div id="liveManualFocusWrap" class="hidden px-4 py-2 bg-black/85 border-t border-white/10 flex items-center gap-2.5 shrink-0">
+      <button id="liveAutoFocusBtn" type="button" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold shrink-0">
+        自動 AF
+      </button>
+      <span class="text-[11px] text-white/70 shrink-0">近</span>
+      <input id="liveFocusSlider" type="range" min="0" max="1" step="0.01" value="0.5" class="flex-1 accent-amber-400 cursor-pointer h-1.5 bg-white/20 rounded-lg" />
+      <span class="text-[11px] text-white/70 shrink-0">遠</span>
+    </div>
+
+    <!-- 底部快門控制列 -->
+    <div class="px-5 py-3.5 bg-black/90 backdrop-blur-sm flex items-center justify-between gap-4 shrink-0" style="padding-bottom: max(1.1rem, env(safe-area-inset-bottom));">
+      <!-- 最新縮圖 -->
+      <div class="w-16 flex items-center justify-start">
+        <div id="liveThumbWrap" class="hidden relative w-12 h-14 rounded-lg overflow-hidden border-2 border-white/70 bg-slate-900">
+          <img id="liveLastThumb" src="" alt="最新拍攝" class="w-full h-full object-cover" />
+          <span id="liveThumbBadge" class="absolute bottom-0 right-0 bg-indigo-600 text-white text-[10px] font-bold px-1 leading-tight">0</span>
+        </div>
+      </div>
+
+      <!-- 大型快門按鈕 -->
+      <button id="liveShutterBtn" type="button" aria-label="拍照" class="w-[70px] h-[70px] rounded-full border-4 border-white bg-white/20 active:scale-95 transition-transform flex items-center justify-center disabled:opacity-40">
+        <span class="w-14 h-14 rounded-full bg-white block"></span>
+      </button>
+
+      <!-- 完成按鈕 -->
+      <div class="w-16 flex items-center justify-end">
+        <button id="liveCameraDoneBtn" type="button" class="touch-btn px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold shadow-sm">
+          完成
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 互動式矩形裁切視窗 -->
+  <div id="cropModal" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex flex-col">
+    <div class="px-4 py-3 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
+      <div class="min-w-0">
+        <h3 class="text-sm sm:text-base font-bold text-white truncate">調整矩形裁切 <span id="cropPageInfo" class="font-semibold text-cyan-300"></span></h3>
+        <p id="cropFileInfo" class="text-[11px] text-slate-400 truncate mt-0.5"></p>
+      </div>
+      <button id="closeCropModalBtn" type="button" class="touch-btn w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center" aria-label="關閉">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- 畫布區 -->
+    <div id="cropCanvasWrap" class="flex-1 min-h-0 flex items-center justify-center p-3 sm:p-6 overflow-hidden">
+      <canvas id="cropCanvas" class="max-w-full max-h-full rounded-lg shadow-2xl cursor-crosshair"></canvas>
+    </div>
+
+    <!-- 底部控制列：2 個切換鈕 + 套用 -->
+    <div class="px-4 py-3 bg-slate-900 border-t border-slate-800 shrink-0" style="padding-bottom: max(0.875rem, env(safe-area-inset-bottom));">
+      <div class="max-w-xl mx-auto flex items-center gap-2">
+        <button id="cropFilterCycleBtn" type="button" title="切換：黑白 ↔ 原圖 ↔ 增亮" class="touch-btn flex-1 py-2.5 px-3 rounded-xl text-xs font-bold border border-cyan-400/60 bg-slate-800 text-cyan-300 transition-all">
+          黑白
+        </button>
+        <button id="cropFrameCycleBtn" type="button" title="切換：自動偵測 ↔ 還原全圖" class="touch-btn flex-1 py-2.5 px-3 rounded-xl text-xs font-bold border border-slate-600 bg-slate-800 text-slate-200 transition-all">
+          自動偵測
+        </button>
+        <button id="cropApplyBtn" type="button" class="touch-btn flex-[1.2] py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold shadow-sm">
+          套用裁切
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 畫筆／橡皮擦編輯視窗 -->
+  <div id="drawModal" class="hidden fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-sm flex flex-col">
+    <div class="px-3 sm:px-4 py-2.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
+      <div class="min-w-0">
+        <h3 class="text-sm sm:text-base font-bold text-white truncate">畫筆 / 橡皮擦 <span id="drawPageInfo" class="font-semibold text-cyan-300"></span></h3>
+        <p id="drawFileInfo" class="text-[11px] text-slate-400 truncate mt-0.5"></p>
+      </div>
+      <button id="closeDrawModalBtn" type="button" class="touch-btn w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center shrink-0" aria-label="關閉">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+
+    <div id="drawCanvasWrap" class="flex-1 min-h-0 flex items-center justify-center p-2 sm:p-4 overflow-hidden bg-slate-950">
+      <div id="drawStage" class="relative inline-block max-w-full max-h-full">
+        <canvas id="drawBgCanvas" class="block max-w-full max-h-full rounded-lg shadow-2xl pointer-events-none"></canvas>
+        <canvas id="drawCanvas" class="absolute inset-0 w-full h-full rounded-lg touch-none" style="touch-action:none;cursor:crosshair;"></canvas>
+        <div id="drawTextOverlay" class="absolute inset-0 overflow-hidden pointer-events-none"></div>
+      </div>
+    </div>
+
+    <div class="px-3 sm:px-4 py-2.5 bg-slate-900 border-t border-slate-800 space-y-2.5 shrink-0" style="padding-bottom: max(0.75rem, env(safe-area-inset-bottom));">
+      <!-- 工具列 -->
+      <div class="max-w-xl mx-auto flex items-center gap-1.5 flex-wrap justify-center">
+        <button type="button" data-draw-tool="pen" id="drawToolPen" class="draw-tool-btn touch-btn px-3 py-1.5 rounded-xl text-xs font-bold border border-cyan-400 bg-cyan-400 text-slate-900">畫筆</button>
+        <button type="button" data-draw-tool="eraser" id="drawToolEraser" class="draw-tool-btn touch-btn px-3 py-1.5 rounded-xl text-xs font-bold border border-slate-600 bg-slate-800 text-slate-200">橡皮擦</button>
+        <button type="button" data-draw-tool="text" id="drawToolText" class="draw-tool-btn touch-btn px-3 py-1.5 rounded-xl text-xs font-bold border border-slate-600 bg-slate-800 text-slate-200">文字批註</button>
+        <button type="button" id="drawUndoBtn" class="touch-btn px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-600 bg-slate-800 text-slate-200">復原</button>
+        <button type="button" id="drawClearBtn" class="touch-btn px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-600 bg-slate-800 text-rose-300">清除塗鴉</button>
+      </div>
+
+      <!-- 文字批註提示 -->
+      <div id="drawTextRow" class="hidden max-w-xl mx-auto text-center">
+        <p class="text-[11px] text-cyan-300/90">點擊照片新增文字框 → 直接在框內打字 → 可拖曳移動</p>
+        <button type="button" id="drawTextCommitBtn" class="touch-btn mt-1.5 px-3 py-1 rounded-lg text-xs font-bold bg-slate-800 border border-cyan-500/50 text-cyan-300">完成目前文字框</button>
+      </div>
+
+      <!-- 筆色：色相滑桿 + 明度滑桿 + 取色器（可選任意色） -->
+      <div id="drawColorRow" class="max-w-xl mx-auto space-y-1.5">
+        <div class="flex items-center gap-2">
+          <span class="text-[10px] text-slate-400 shrink-0 w-8">顏色</span>
+          <span id="drawColorPreview" class="w-7 h-7 rounded-full border-2 border-white shadow shrink-0" style="background:#000000"></span>
+          <input id="drawColorPicker" type="color" value="#000000" class="w-9 h-8 rounded cursor-pointer bg-transparent border-0 p-0 shrink-0" title="開啟完整色盤" />
+          <span id="drawColorHex" class="text-[10px] font-mono text-slate-400 tabular-nums">#000000</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-[10px] text-slate-400 shrink-0 w-8">色相</span>
+          <input id="drawHueSlider" type="range" min="0" max="360" step="1" value="0" class="flex-1 h-2 rounded-lg cursor-pointer"
+            style="background:linear-gradient(to right,#ff0000,#ffff00,#00ff00,#00ffff,#0000ff,#ff00ff,#ff0000);appearance:none;-webkit-appearance:none;border-radius:999px;" />
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-[10px] text-slate-400 shrink-0 w-8">明度</span>
+          <input id="drawLightSlider" type="range" min="0" max="100" step="1" value="0" class="flex-1 h-1.5 rounded-lg bg-slate-700 cursor-pointer" />
+          <span id="drawLightVal" class="text-[11px] font-bold text-cyan-300 tabular-nums w-9 text-right">0%</span>
+        </div>
+      </div>
+
+      <!-- 粗細 -->
+      <div class="max-w-xl mx-auto flex items-center gap-2">
+        <span class="text-[10px] text-slate-400 shrink-0 w-8">粗細</span>
+        <input id="drawBrushSize" type="range" min="4" max="80" step="2" value="16" class="flex-1 h-1.5 rounded-lg bg-slate-700 cursor-pointer" />
+        <span id="drawBrushSizeVal" class="text-[11px] font-bold text-cyan-300 tabular-nums w-9 text-right">16</span>
+      </div>
+
+      <div class="max-w-xl mx-auto flex items-center gap-2">
+        <button id="drawCancelBtn" type="button" class="touch-btn px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700">取消</button>
+        <button id="drawApplyBtn" type="button" class="touch-btn flex-1 py-2.5 px-4 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-900 text-sm font-bold shadow-sm">套用到此頁</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 自訂相簿瀏覽選擇視窗（手機：相簿風格格線，非系統檔案總管） -->
+  <div id="galleryModal" class="hidden fixed inset-0 z-50 bg-white dark:bg-slate-950 flex flex-col">
+    <!-- 頂部導覽 -->
+    <div class="px-3 sm:px-4 h-12 sm:h-14 flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 shrink-0 bg-white dark:bg-slate-950">
+      <button id="galleryBackBtn" type="button" class="touch-btn w-10 h-10 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="返回">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+        </svg>
+      </button>
+      <div class="flex-1 min-w-0 text-center">
+        <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white truncate">所有圖片</h2>
+      </div>
+      <button id="galleryAddMoreBtn" type="button" class="touch-btn px-2.5 py-1.5 rounded-lg text-indigo-600 dark:text-indigo-400 text-xs font-bold hover:bg-indigo-50 dark:hover:bg-indigo-950/50 shrink-0">
+        加入
+      </button>
+    </div>
+
+    <!-- 相簿格線 -->
+    <div id="galleryScroll" class="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-slate-50 dark:bg-slate-950">
+      <div id="galleryGrid" class="grid grid-cols-3 gap-0.5 sm:gap-1 p-0.5 sm:p-1"></div>
+
+      <!-- 空狀態 -->
+      <div id="galleryEmpty" class="flex flex-col items-center justify-center px-6 py-16 text-center">
+        <div class="w-16 h-16 rounded-2xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-500 flex items-center justify-center mb-4">
+          <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+        </div>
+        <p class="text-sm font-semibold text-slate-700 dark:text-slate-200">從相簿載入照片</p>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1.5 max-w-xs">點擊下方按鈕選擇多張圖片，將以相簿格線預覽並勾選後再加入。</p>
+        <button id="galleryEmptyPickBtn" type="button" class="touch-btn mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+          <span>選擇圖片</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 底部確認列 -->
+    <div id="galleryFooter" class="hidden shrink-0 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-4 py-3" style="padding-bottom: max(0.75rem, env(safe-area-inset-bottom));">
+      <div class="max-w-lg mx-auto flex items-center gap-3">
+        <div class="min-w-0 flex-1">
+          <p class="text-sm font-bold text-slate-900 dark:text-white">已選 <span id="gallerySelectedCount">0</span> 張</p>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">點擊縮圖可取消或重新排序選取</p>
+        </div>
+        <button id="galleryConfirmBtn" type="button" disabled class="touch-btn shrink-0 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 dark:disabled:bg-slate-700 disabled:text-slate-500 text-white text-sm font-bold shadow-sm transition-colors">
+          確認加入
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 離開網站確認視窗（手機返回鍵於主畫面時顯示） -->
+  <div id="exitConfirmModal" class="hidden fixed inset-0 z-[60] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-sm rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden animate-fade-in">
+      <div class="px-5 pt-5 pb-2">
+        <h3 class="text-base font-bold text-slate-900 dark:text-white text-center">Do you want to exit?</h3>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-2 text-center">是否要離開此網站？</p>
+      </div>
+      <div class="p-4 flex items-center gap-2.5">
+        <button id="exitConfirmNoBtn" type="button" class="touch-btn flex-1 py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm font-semibold transition-colors">
+          No
+        </button>
+        <button id="exitConfirmYesBtn" type="button" class="touch-btn flex-1 py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-bold shadow-sm transition-colors">
+          Yes
+        </button>
+      </div>
+    </div>
+  </div>
+
+    <script src="js/state.js?v=3"></script>
+  <script src="js/camera.js?v=3"></script>
+  <script src="js/ui-controls.js?v=3"></script>
+  <script src="js/image-proc.js?v=3"></script>
+  <script src="js/editors.js?v=3"></script>
+  <script src="js/gallery-files.js?v=3"></script>
+  <script src="js/export.js?v=3"></script>
 </body>
 </html>
