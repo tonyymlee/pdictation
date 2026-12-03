@@ -844,6 +844,73 @@
       return q;
     }
 
+    function processImageWithRectAndFilter(img, cropRect, filterMode = 'bw', brightness = 12, sharpness = 43, textBrightOffset = 0, overlayImg = null, cropQuad = null) {
+      const usePerspective = !!(cropQuad && !isRectQuad(cropQuad));
+      const hasCrop = !usePerspective && !!cropRect;
+      const hasOverlay = !!overlayImg;
+      const hasTextOffset = typeof textBrightOffset === 'number' ? textBrightOffset !== 0 : !!textBrightOffset;
+      // 「原圖」模式（filterMode === 'none'）直接保留原始色彩與畫質，不套用灰階/二值化；有裁切、透視拉正或塗鴉層時仍輸出結果
+      const needsPixelFilter = filterMode !== 'none' && (filterMode === 'bw' || filterMode === 'enhance' || brightness !== 0 || sharpness > 0 || hasTextOffset);
+
+      if (!usePerspective && !hasCrop && !needsPixelFilter && !hasOverlay) {
+        return { dataUrl: img.src, width: img.naturalWidth, height: img.naturalHeight };
+      }
+
+      const maxWorkDim = 2200;
+      let canvas = null;
+      let outW = 0;
+      let outH = 0;
+
+      if (usePerspective) {
+        canvas = warpPerspectiveToCanvas(img, cropQuad, maxWorkDim);
+        if (canvas) {
+          outW = canvas.width;
+          outH = canvas.height;
+        }
+      }
+
+      if (!canvas) {
+        const effRect = cropQuad ? quadToBoundingRect(cropQuad) : cropRect;
+        const hasEffCrop = !!effRect;
+        const sx = hasEffCrop ? Math.max(0, Math.round(effRect.left * img.naturalWidth)) : 0;
+        const sy = hasEffCrop ? Math.max(0, Math.round(effRect.top * img.naturalHeight)) : 0;
+        const sw = hasEffCrop
+          ? Math.max(20, Math.min(img.naturalWidth - sx, Math.round((effRect.right - effRect.left) * img.naturalWidth)))
+          : img.naturalWidth;
+        const sh = hasEffCrop
+          ? Math.max(20, Math.min(img.naturalHeight - sy, Math.round((effRect.bottom - effRect.top) * img.naturalHeight)))
+          : img.naturalHeight;
+
+        const scale = Math.min(1, maxWorkDim / Math.max(sw, sh));
+        outW = Math.max(20, Math.round(sw * scale));
+        outH = Math.max(20, Math.round(sh * scale));
+
+        canvas = document.createElement('canvas');
+        canvas.width = outW;
+        canvas.height = outH;
+        const ctx0 = canvas.getContext('2d', { willReadFrequently: needsPixelFilter });
+        ctx0.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH);
+      }
+
+      const ctx = canvas.getContext('2d', { willReadFrequently: needsPixelFilter });
+
+      if (needsPixelFilter) {
+        const imgData = ctx.getImageData(0, 0, outW, outH);
+        applyPostProcess(imgData, outW, outH, filterMode, brightness, sharpness, textBrightOffset);
+        ctx.putImageData(imgData, 0, 0);
+      }
+
+      if (hasOverlay) {
+        ctx.drawImage(overlayImg, 0, 0, outW, outH);
+      }
+
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+      canvas.width = 0;
+      canvas.height = 0;
+
+      return { dataUrl, width: outW, height: outH };
+    }
+
     // 精準貼合紙張邊緣的矩形裁切偵測（優先完整保留紙張實體邊界，即使空白處沒有文字也不裁掉）
     function detectDocumentRect(img) {
       const maxDetectDim = 420;
