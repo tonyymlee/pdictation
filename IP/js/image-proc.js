@@ -432,64 +432,31 @@
       const botW = Math.hypot(p4.x - p3.x, p4.y - p3.y);
       const leftH = Math.hypot(p3.x - p1.x, p3.y - p1.y);
       const rightH = Math.hypot(p4.x - p2.x, p4.y - p2.y);
-      const rawRatio = Math.max(topW, botW) / Math.max(1, Math.max(leftH, rightH));
 
-      // 求解齊次座標系數 k2, k3 使得 (p1, k2*p2, k3*p3, k4*p4) 構成空間平行四邊形
-      const det = (a, b, c, d) => a * d - b * c;
-      const dx1 = p2.x - p4.x, dy1 = p2.y - p4.y;
-      const dx2 = p3.x - p4.x, dy2 = p3.y - p4.y;
-      const dx3 = p1.x - p2.x - p3.x + p4.x;
-      const dy3 = p1.y - p2.y - p3.y + p4.y;
-      const denom = det(dx1, dx2, dy1, dy2);
+      const avgW = (topW + botW) * 0.5;
+      const avgH = (leftH + rightH) * 0.5;
+      const rawRatio = avgW / Math.max(1, avgH);
 
-      if (Math.abs(denom) > 1e-6) {
-        const g = det(dx3, dx2, dy3, dy2) / denom;
-        const h = det(dx1, dx3, dy1, dy3) / denom;
-        const k2 = 1 + g;
-        const k3 = 1 + h;
-
-        if (k2 > 0.2 && k3 > 0.2 && k2 < 5 && k3 < 5) {
-          const n2x = k2 * p2.x - p1.x;
-          const n2y = k2 * p2.y - p1.y;
-          const n2z = k2 - 1;
-          const n3x = k3 * p3.x - p1.x;
-          const n3y = k3 * p3.y - p1.y;
-          const n3z = k3 - 1;
-
-          // 利用相鄰兩邊正交條件 n2 · n3 = 0 推算等效焦距 f^2
-          const zz = n2z * n3z;
-          if (Math.abs(zz) > 1e-6) {
-            const f2 = -(n2x * n3x + n2y * n3y) / zz;
-            if (f2 > (imgW * 0.3) * (imgW * 0.3) && f2 < (imgW * 6) * (imgW * 6)) {
-              const w3d = Math.hypot(n2x, n2y, n2z * Math.sqrt(f2));
-              const h3d = Math.hypot(n3x, n3y, n3z * Math.sqrt(f2));
-              if (h3d > 1e-6) {
-                const ar = w3d / h3d;
-                if (ar > 0.35 && ar < 2.8) {
-                  return ar;
-                }
-              }
-            }
-          }
-        }
-      }
-
-      // 若角度較小或平行線接近無窮遠，依梯形上下邊收斂程度補償 foreshortening
+      // 依梯形收斂程度做溫和補償，避免過度拉高或拉扁
       const wScale = Math.max(topW, botW) / Math.max(1, Math.min(topW, botW));
       const hScale = Math.max(leftH, rightH) / Math.max(1, Math.min(leftH, rightH));
       let compensated = rawRatio;
       if (wScale > hScale) {
-        // 上下邊差異大（仰拍/俯拍），垂直方向被透視壓縮，需拉回高度
-        compensated = rawRatio / Math.pow(wScale, 0.85);
+        // 溫和指數 0.42（避免垂直過度拉長）
+        compensated = rawRatio / Math.pow(wScale, 0.42);
       } else if (hScale > wScale) {
-        // 左右邊差異大（側拍），水平方向被透視壓縮，需拉回寬度
-        compensated = rawRatio * Math.pow(hScale, 0.85);
+        compensated = rawRatio * Math.pow(hScale, 0.42);
       }
 
-      // 若接近標準 A4 比例（直向 ~0.707 或橫向 ~1.414），微調貼合標準 A4 避免字體變形
-      if (Math.abs(compensated - 0.7071) < 0.085) return 0.7071;
-      if (Math.abs(compensated - 1.4142) < 0.14) return 1.4142;
-      return Math.max(0.35, Math.min(2.8, compensated));
+      // 混合 65% 原始畫面比例 + 35% 透視補償比例，讓字體高度自然不顯瘦長
+      let blended = rawRatio * 0.65 + compensated * 0.35;
+
+      // 若為直向文件且高度偏長，適度放寬寬高比（略微壓低字體高度約 12%）
+      if (blended < 0.85) {
+        blended = Math.min(0.82, blended * 1.13);
+      }
+
+      return Math.max(0.45, Math.min(2.4, blended));
     }
 
     /** 依真實透視長寬比計算輸出矩形大小，並以雙線性插值輸出無變形正面 Canvas */
