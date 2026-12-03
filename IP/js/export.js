@@ -342,13 +342,14 @@
 
         showStatus(`正在打包 ${total} 張照片…`, 'info');
         const zip = new JSZip();
+        const exportTime = new Date();
         for (let i = 0; i < total; i++) {
           showStatus(`正在加入第 ${i + 1} / ${total} 張…`, 'info');
           const blob = await renderPageToJpegBlob(images[i], quality);
           if (!blob || blob.size < 100) {
             throw new Error(`第 ${i + 1} 頁輸出空白`);
           }
-          zip.file(`${base}_${i + 1}.jpg`, blob);
+          zip.file(`${base}_${i + 1}.jpg`, blob, { date: exportTime });
         }
 
         showStatus('正在產生 ZIP 檔…', 'info');
