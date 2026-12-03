@@ -352,7 +352,6 @@
       images = [];
       filenameManuallyEdited = false;
       pdfFilenameInput.value = `${defaultFilePrefix}Fill`;
-      ocrDetectBadge.classList.add('hidden');
       showFilenameShortcuts('科');
       if (typeof syncEndTagButtons === 'function') syncEndTagButtons();
       invalidatePdfCache();

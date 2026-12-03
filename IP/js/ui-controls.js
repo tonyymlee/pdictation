@@ -642,8 +642,6 @@
       if (typeof Tesseract === 'undefined') return;
       if (filenameManuallyEdited) return;
 
-      ocrDetectBadge.textContent = '偵測語言中...';
-      ocrDetectBadge.classList.remove('hidden');
       hideFilenameShortcuts();
 
       try {
@@ -664,7 +662,6 @@
         canvas.height = 0;
 
         if (filenameManuallyEdited) {
-          ocrDetectBadge.classList.add('hidden');
           return;
         }
 
@@ -684,38 +681,31 @@
         if (isDefaultPrefix) {
           if (enWords.length >= 3 && enLetterCount >= zhCount * 2) {
             pdfFilenameInput.value = `${gradePrefix}e_${endTag}`;
-            ocrDetectBadge.textContent = `偵測為英文 (${gradePrefix}e_)`;
             showFilenameShortcuts('E');
             syncEndTagButtons();
             invalidatePdfCache();
           } else if (zhCount >= 3 && zhCount * 2 > enLetterCount) {
             pdfFilenameInput.value = `${gradePrefix}c_${endTag}`;
-            ocrDetectBadge.textContent = `偵測為中文 (${gradePrefix}c_)`;
             showFilenameShortcuts('C');
             syncEndTagButtons();
             invalidatePdfCache();
           } else if (enLetterCount > zhCount) {
             pdfFilenameInput.value = `${gradePrefix}e_${endTag}`;
-            ocrDetectBadge.textContent = `偵測為英文 (${gradePrefix}e_)`;
             showFilenameShortcuts('E');
             syncEndTagButtons();
             invalidatePdfCache();
           } else if (zhCount > 0) {
             pdfFilenameInput.value = `${gradePrefix}c_${endTag}`;
-            ocrDetectBadge.textContent = `偵測為中文 (${gradePrefix}c_)`;
             showFilenameShortcuts('C');
             syncEndTagButtons();
             invalidatePdfCache();
           } else {
-            ocrDetectBadge.classList.add('hidden');
             hideFilenameShortcuts();
           }
         } else {
-          ocrDetectBadge.classList.add('hidden');
         }
       } catch (err) {
         console.warn('語言偵測失敗:', err);
-        ocrDetectBadge.classList.add('hidden');
       }
     }
 
@@ -746,7 +736,6 @@
 
     pdfFilenameInput.addEventListener('input', () => {
       filenameManuallyEdited = true;
-      ocrDetectBadge.classList.add('hidden');
       syncFilenameShortcutsFromInput();
       syncEndTagButtons();
       invalidatePdfCache();

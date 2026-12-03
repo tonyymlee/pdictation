@@ -115,7 +115,6 @@
     const resetAdjustBtn = document.getElementById('resetAdjustBtn');
 
     const pdfFilenameInput = document.getElementById('pdfFilename');
-    const ocrDetectBadge = document.getElementById('ocrDetectBadge');
 
     pdfFilenameInput.value = `${defaultFilePrefix}Fill`;
     pdfFilenameInput.placeholder = `${defaultFilePrefix}Fill`;
