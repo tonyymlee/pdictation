@@ -532,33 +532,75 @@
       filenameManuallyEdited = true;
     }
 
-    /** 點擊或聚焦輸入框時，若游標落在結尾的 _Fill / _Ans 裡面或後面，自動把游標移到 _Fill / _Ans 之前 */
+    /** 強制把游標限制在結尾 _Fill / _Ans 之前（禁止游標停在 _Fill / _Ans 內部或後方） */
     function placeCursorBeforeEndTag() {
       if (!pdfFilenameInput) return;
+      if (document.activeElement !== pdfFilenameInput) return;
       const val = pdfFilenameInput.value || '';
       const m = val.match(/_(fill|ans)$/i);
       if (!m) return;
       const tagStart = val.length - m[0].length;
       const selStart = pdfFilenameInput.selectionStart;
       const selEnd = pdfFilenameInput.selectionEnd;
-      if (selStart === selEnd && selStart > tagStart) {
+      if (typeof selStart === 'number' && typeof selEnd === 'number' && (selStart > tagStart || selEnd > tagStart)) {
         try {
-          pdfFilenameInput.setSelectionRange(tagStart, tagStart);
+          pdfFilenameInput.setSelectionRange(Math.min(selStart, tagStart), Math.min(selEnd, tagStart));
         } catch (_) {}
       }
     }
 
+    /** 即時修正在 _Fill / _Ans 後方輸入的文字，將其搬移到 _Fill / _Ans 之前並把游標留在新輸入文字後方 */
+    function enforceInputBeforeEndTag() {
+      if (!pdfFilenameInput) return;
+      const val = pdfFilenameInput.value || '';
+      // 若結尾是 `_Fillxxx` 或 `_Ansxxx`（代表在 _Fill / _Ans 後面打字）
+      const m = val.match(/^(.*?)(_(?:fill|ans))(.+)$/i);
+      if (m) {
+        const before = m[1];
+        const tag = m[2].toLowerCase() === '_ans' ? '_Ans' : '_Fill';
+        const typedAfter = m[3];
+        const newBase = `${before}${typedAfter}`;
+        const newVal = `${newBase}${tag}`;
+        pdfFilenameInput.value = newVal;
+        if (document.activeElement === pdfFilenameInput) {
+          try {
+            pdfFilenameInput.setSelectionRange(newBase.length, newBase.length);
+          } catch (_) {}
+        }
+        return;
+      }
+      placeCursorBeforeEndTag();
+    }
+
     if (pdfFilenameInput) {
       pdfFilenameInput.addEventListener('focus', () => {
+        placeCursorBeforeEndTag();
         setTimeout(placeCursorBeforeEndTag, 0);
+        setTimeout(placeCursorBeforeEndTag, 60);
       });
       pdfFilenameInput.addEventListener('click', () => {
+        placeCursorBeforeEndTag();
         setTimeout(placeCursorBeforeEndTag, 0);
+      });
+      pdfFilenameInput.addEventListener('touchend', () => {
+        setTimeout(placeCursorBeforeEndTag, 0);
+        setTimeout(placeCursorBeforeEndTag, 50);
+      });
+      pdfFilenameInput.addEventListener('keyup', () => {
+        placeCursorBeforeEndTag();
+      });
+      pdfFilenameInput.addEventListener('select', () => {
+        placeCursorBeforeEndTag();
       });
       pdfFilenameInput.addEventListener('blur', () => {
         normalizeFilenameEndTag(null);
       });
     }
+    document.addEventListener('selectionchange', () => {
+      if (document.activeElement === pdfFilenameInput) {
+        placeCursorBeforeEndTag();
+      }
+    });
 
     if (appendFillBtn) {
       appendFillBtn.addEventListener('click', (e) => {
@@ -736,6 +778,7 @@
 
     pdfFilenameInput.addEventListener('input', () => {
       filenameManuallyEdited = true;
+      enforceInputBeforeEndTag();
       syncFilenameShortcutsFromInput();
       syncEndTagButtons();
       invalidatePdfCache();
