@@ -301,10 +301,11 @@
         })
         .join('');
 
-      const rows = [`<div class="flex flex-wrap gap-1.5 justify-center">${verBtns}</div>`];
       const subSubList = getSubSubListForHw(hwType);
+      let rowContent = verBtns;
       if (subSubList && subSubList.length > 0) {
         const chosenSub = activeSubSub || subSubList[0];
+        const sepHtml = `<span class="inline-flex items-center px-1 text-xs font-bold text-slate-400 dark:text-slate-500 select-none">-</span>`;
         const subSubBtns = subSubList
           .map((item) => {
             const active = chosenSub === item;
@@ -314,10 +315,10 @@
             return `<button type="button" data-subsub-val="${item}" class="${cls}">${item}</button>`;
           })
           .join('');
-        rows.push(`<div class="flex flex-wrap gap-1.5 justify-center">${subSubBtns}</div>`);
+        rowContent += `${sepHtml}${subSubBtns}`;
       }
 
-      filenameSubShortcuts.innerHTML = rows.join('');
+      filenameSubShortcuts.innerHTML = `<div class="flex flex-wrap items-center gap-1.5 justify-center">${rowContent}</div>`;
       filenameSubShortcuts.classList.remove('hidden');
     }
 
