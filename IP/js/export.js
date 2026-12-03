@@ -372,7 +372,7 @@
       if (!statusMessage) return;
       statusMessage.textContent = text;
       statusMessage.classList.remove('hidden');
-      const base = 'text-xs font-medium text-center py-2 px-3 rounded-xl fixed bottom-24 left-1/2 -translate-x-1/2 z-40 max-w-sm w-[90%] shadow-lg border ';
+      const base = 'text-xs font-medium text-center py-2 px-3 rounded-xl fixed bottom-24 left-1/2 -translate-x-1/2 z-[70] max-w-sm w-[90%] shadow-lg border ';
       if (type === 'error') {
         statusMessage.className = base + 'bg-rose-50 dark:bg-rose-950/90 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800';
       } else if (type === 'success') {

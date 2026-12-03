@@ -627,13 +627,19 @@
 
     async function captureLivePhoto() {
       if (liveIsCapturing || liveSessionShots >= MAX_CONTINUOUS_SHOTS) return;
-      if (!liveCameraVideo.videoWidth || !liveCameraVideo.videoHeight) return;
+      if (!liveCameraVideo) return;
+      if (!liveCameraVideo.videoWidth || !liveCameraVideo.videoHeight) {
+        try { await liveCameraVideo.play(); } catch (_) {}
+        if (!liveCameraVideo.videoWidth || !liveCameraVideo.videoHeight) {
+          liveFocusHint.textContent = '相機畫面載入中，請再按一次快門';
+          return;
+        }
+      }
 
       liveIsCapturing = true;
       liveShutterBtn.classList.add('opacity-60');
       if (farFocusEnabled) {
         liveFocusHint.textContent = '自動對焦遠處文字中...';
-        // 每張連拍都顯示對焦點（遠端文字區）
         const frameRect = liveA4Frame.getBoundingClientRect();
         liveFocusRing.style.left = `${Math.round(frameRect.width * 0.5)}px`;
         liveFocusRing.style.top = `${Math.round(frameRect.height * 0.20)}px`;
@@ -643,49 +649,76 @@
       }
 
       try {
-        const originalDataUrl = await captureHighResFrame();
+        let originalDataUrl = null;
+        try {
+          originalDataUrl = await captureHighResFrame();
+        } catch (capErr) {
+          console.warn('captureHighResFrame 失敗，改用直接擷取:', capErr);
+          originalDataUrl = await captureStabilizedVideoFrame();
+        }
 
-        // 在完成最清晰幀擷取後才觸發快門白閃，避免白閃污染畫面
+        if (!originalDataUrl || typeof originalDataUrl !== 'string') {
+          throw new Error('無法取得相機畫面');
+        }
+
+        // 在完成幀擷取後觸發快門白閃
         liveShutterFlash.classList.remove('hidden', 'animate-shutter-flash');
         void liveShutterFlash.offsetWidth;
         liveShutterFlash.classList.add('animate-shutter-flash');
-        liveFocusHint.textContent = 'A4 取景框 • 點擊畫面對焦';
+
         const wasEmpty = images.length === 0;
         const imgEl = await loadImageElement(originalDataUrl);
 
         let cropRect = null;
         let cropQuad = null;
         let isCropped = false;
-        if (autoCropEnabled) {
-          if (perspectiveCorrectEnabled && typeof detectDocumentQuad === 'function') {
-            const q = detectDocumentQuad(imgEl);
-            if (q && !isRectQuad(q)) {
-              cropQuad = q;
-              cropRect = quadToBoundingRect(q);
-              isCropped = true;
+        let finalDataUrl = originalDataUrl;
+        let finalW = imgEl.naturalWidth || liveCameraVideo.videoWidth;
+        let finalH = imgEl.naturalHeight || liveCameraVideo.videoHeight;
+
+        try {
+          if (autoCropEnabled) {
+            if (perspectiveCorrectEnabled && typeof detectDocumentQuad === 'function') {
+              const q = detectDocumentQuad(imgEl);
+              if (q && typeof isRectQuad === 'function' && !isRectQuad(q)) {
+                cropQuad = q;
+                cropRect = quadToBoundingRect(q);
+                isCropped = true;
+              }
+            }
+            if (!isCropped && typeof detectDocumentRect === 'function') {
+              const detected = detectDocumentRect(imgEl);
+              if (detected) {
+                cropRect = detected;
+                isCropped = true;
+              }
             }
           }
-          if (!isCropped) {
-            const detected = detectDocumentRect(imgEl);
-            if (detected) {
-              cropRect = detected;
-              isCropped = true;
+
+          if (typeof processImageWithRectAndFilter === 'function') {
+            const processed = processImageWithRectAndFilter(
+              imgEl,
+              cropRect,
+              globalScanFilter,
+              globalBrightness,
+              globalSharpness,
+              getTextBrightnessOffset(),
+              null,
+              cropQuad
+            );
+            if (processed && processed.dataUrl) {
+              finalDataUrl = processed.dataUrl;
+              finalW = processed.width;
+              finalH = processed.height;
             }
           }
+        } catch (procErr) {
+          console.warn('影像後製失敗，保留原始拍攝畫面:', procErr);
+          cropRect = null;
+          cropQuad = null;
+          isCropped = false;
+          finalDataUrl = originalDataUrl;
         }
-
-        const processed = processImageWithRectAndFilter(
-          imgEl,
-          cropRect,
-          globalScanFilter,
-          globalBrightness,
-          globalSharpness,
-          getTextBrightnessOffset(),
-          null,
-          cropQuad
-        );
-
-        const finalDataUrl = processed ? processed.dataUrl : originalDataUrl;
 
         images.push({
           id: 'img_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8),
@@ -693,8 +726,8 @@
           originalDataUrl,
           dataUrl: finalDataUrl,
           rotation: 0,
-          width: processed ? processed.width : imgEl.naturalWidth,
-          height: processed ? processed.height : imgEl.naturalHeight,
+          width: finalW,
+          height: finalH,
           cropRect,
           cropQuad,
           isCropped,
@@ -708,7 +741,7 @@
         invalidatePdfCache();
         renderGrid();
 
-        if (wasEmpty && images.length > 0) {
+        if (wasEmpty && images.length > 0 && typeof detectFirstLineLanguage === 'function') {
           detectFirstLineLanguage(images[0].dataUrl);
         }
 
@@ -717,15 +750,25 @@
         }
       } catch (err) {
         console.error('拍照失敗:', err);
+        const msg = (err && err.message) ? err.message : String(err);
+        liveFocusHint.textContent = `拍照失敗：${msg}`;
+        if (typeof showStatus === 'function') {
+          showStatus(`拍照失敗：${msg}`, 'error');
+        }
       } finally {
         liveIsCapturing = false;
         liveShutterBtn.classList.remove('opacity-60');
-        liveFocusHint.textContent = 'A4 取景框 • 點擊畫面對焦';
-        // 保持剛對準遠端文字的焦距，避免切回 continuous 後焦點又飄回近端底部
+        if (!liveFocusHint.textContent.startsWith('拍照失敗')) {
+          liveFocusHint.textContent = 'A4 取景框 • 點擊畫面對焦';
+        }
       }
     }
 
-    liveShutterBtn.addEventListener('click', captureLivePhoto);
+    liveShutterBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      captureLivePhoto();
+    });
     liveCameraDoneBtn.addEventListener('click', closeLiveCameraModal);
     liveCancelCamBtn.addEventListener('click', closeLiveCameraModal);
     liveSwitchCamBtn.addEventListener('click', () => {
@@ -736,4 +779,3 @@
         startLiveCamera(null);
       }
     });
-
