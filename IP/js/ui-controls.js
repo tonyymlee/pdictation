@@ -457,7 +457,50 @@
       });
     }
 
-    // 抄（複製輸出檔案名稱，不含 .pdf）
+    // Fill / Ans 互斥結尾標籤（不可同時存在於檔名中）
+    const appendFillBtn = document.getElementById('appendFillBtn');
+    const appendAnsBtn = document.getElementById('appendAnsBtn');
+
+    function syncEndTagButtons() {
+      const val = ((pdfFilenameInput && pdfFilenameInput.value) || '').trim();
+      const hasFill = /_Fill$/i.test(val);
+      const hasAns = /_Ans$/i.test(val);
+      const baseCls = 'fn-end-tag-btn touch-btn min-h-[34px] px-3 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-bold shadow-xs transition-all';
+      const activeCls = 'fn-end-tag-btn touch-btn min-h-[34px] px-3 py-1 rounded-xl border border-indigo-500 bg-indigo-600 text-white text-xs sm:text-sm font-bold shadow-sm transition-all';
+      if (appendFillBtn) appendFillBtn.className = hasFill ? activeCls : baseCls;
+      if (appendAnsBtn) appendAnsBtn.className = hasAns ? activeCls : baseCls;
+    }
+
+    function applyFilenameEndTag(tag) {
+      if (!pdfFilenameInput) return;
+      let val = (pdfFilenameInput.value || defaultFilePrefix).trim();
+      val = val.replace(/\.pdf$/i, '');
+      // 移除既有的 _Fill 或 _Ans（確保兩者不會同時存在）
+      val = val.replace(/(?:_(?:Fill|Ans))+$/gi, '');
+      val = val.replace(/_+$/g, '');
+      pdfFilenameInput.value = `${val}_${tag}`;
+      filenameManuallyEdited = true;
+      syncEndTagButtons();
+      invalidatePdfCache();
+    }
+
+    if (appendFillBtn) {
+      appendFillBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        applyFilenameEndTag('Fill');
+      });
+    }
+
+    if (appendAnsBtn) {
+      appendAnsBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        applyFilenameEndTag('Ans');
+      });
+    }
+
+    // 抄（複製輸出檔案名稱，移除 .pdf 與 _Fill / _Ans，並保留 _blank）
     const copyFilenameBtn = document.getElementById('copyFilenameBtn');
     if (copyFilenameBtn) {
       copyFilenameBtn.addEventListener('click', async (e) => {
@@ -466,7 +509,11 @@
         const rawName = (typeof getSanitizedFilename === 'function')
           ? getSanitizedFilename()
           : ((pdfFilenameInput && pdfFilenameInput.value) || defaultFilePrefix).trim().replace(/[<>:"/\\|?*]+/g, '-');
-        const fullFilename = `${rawName.replace(/\.pdf$/i, '')}_blank`;
+        const cleanedBase = rawName
+          .replace(/\.pdf$/i, '')
+          .replace(/(?:_(?:Fill|Ans))+$/gi, '')
+          .replace(/_+$/g, '');
+        const fullFilename = `${cleanedBase}_blank`;
         let copied = false;
         if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
           try {
@@ -622,6 +669,7 @@
       filenameManuallyEdited = true;
       ocrDetectBadge.classList.add('hidden');
       syncFilenameShortcutsFromInput();
+      syncEndTagButtons();
       invalidatePdfCache();
     });
 
