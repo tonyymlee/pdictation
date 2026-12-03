@@ -51,7 +51,7 @@
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=6" />
 </head>
 <body class="min-h-screen flex flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-200">
 
@@ -142,6 +142,11 @@
               <!-- 裁切（無開關圖示，僅高亮） -->
               <button id="autoCropToggle" type="button" role="switch" aria-checked="true" title="點擊開關自動矩形裁切" class="touch-btn px-2.5 py-1 rounded-xl border border-emerald-600 bg-emerald-600 text-xs font-semibold text-white transition-all shrink-0">
                 裁切
+              </button>
+
+              <!-- 校正（透視拉正：把斜拍文件轉為正面矩形，預設關） -->
+              <button id="perspectiveToggle" type="button" role="switch" aria-checked="false" title="點擊開關自動透視校正（將斜拍照片拉正為正面文件）" class="touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 transition-all shrink-0">
+                校正
               </button>
 
               <!-- 遠焦：連拍時自動對準遠處文字（預設開） -->
@@ -590,12 +595,12 @@
     </div>
   </div>
 
-    <script src="js/state.js"></script>
-  <script src="js/camera.js"></script>
-  <script src="js/ui-controls.js"></script>
-  <script src="js/image-proc.js"></script>
-  <script src="js/editors.js"></script>
-  <script src="js/gallery-files.js"></script>
-  <script src="js/export.js"></script>
+    <script src="js/state.js?v=6"></script>
+  <script src="js/camera.js?v=6"></script>
+  <script src="js/ui-controls.js?v=6"></script>
+  <script src="js/image-proc.js?v=6"></script>
+  <script src="js/editors.js?v=6"></script>
+  <script src="js/gallery-files.js?v=6"></script>
+  <script src="js/export.js?v=6"></script>
 </body>
 </html>
