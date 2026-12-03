@@ -117,8 +117,8 @@
     const pdfFilenameInput = document.getElementById('pdfFilename');
     const ocrDetectBadge = document.getElementById('ocrDetectBadge');
 
-    pdfFilenameInput.value = defaultFilePrefix;
-    pdfFilenameInput.placeholder = defaultFilePrefix;
+    pdfFilenameInput.value = `${defaultFilePrefix}Fill`;
+    pdfFilenameInput.placeholder = `${defaultFilePrefix}Fill`;
 
     const convertBtn = document.getElementById('convertBtn');
     const convertBtnText = document.getElementById('convertBtnText');

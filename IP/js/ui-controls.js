@@ -294,10 +294,12 @@
       const hwType = getEnglishHomeworkTypeFromFilename(val);
       if (!hwType || !EN_VERSION_MAP[hwType]) return;
 
-      const base = `${prefix}e_${hwType}`;
-      pdfFilenameInput.value = `${base}${suffix}`;
+      const endTag = getActiveEndTag();
+      const base = `${prefix}e_${hwType}${suffix}`.replace(/_+$/g, '');
+      pdfFilenameInput.value = `${base}_${endTag}`;
       filenameManuallyEdited = true;
       showFilenameShortcuts('E');
+      syncEndTagButtons();
       invalidatePdfCache();
       if (filenameEnShortcuts) {
         filenameEnShortcuts.querySelectorAll('.fn-shortcut-btn').forEach((btn) => {
@@ -366,21 +368,27 @@
           // 人 / 科
           examState = { lang, skill1: '', num1: '1', sub2: '' };
         }
-        pdfFilenameInput.value = buildExamFilename(prefix, examState);
+        const endTag = getActiveEndTag();
+        const examBase = buildExamFilename(prefix, examState).replace(/_+$/g, '');
+        pdfFilenameInput.value = `${examBase}_${endTag}`;
         filenameManuallyEdited = true;
         showFilenameShortcuts(lang);
         highlightActiveMainShortcut(lang, label);
+        syncEndTagButtons();
         invalidatePdfCache();
         return;
       }
 
+      const endTag = getActiveEndTag();
       const defaultVer = (lang === 'E' && EN_VERSION_MAP[lab] && EN_VERSION_MAP[lab][0])
         ? EN_VERSION_MAP[lab][0].suffix
         : '';
-      pdfFilenameInput.value = `${prefix}${code}_${lab}${defaultVer}`;
+      const rawBuilt = `${prefix}${code}_${lab}${defaultVer}`.replace(/_+$/g, '');
+      pdfFilenameInput.value = `${rawBuilt}_${endTag}`;
       filenameManuallyEdited = true;
       showFilenameShortcuts(lang);
       highlightActiveMainShortcut(lang, label);
+      syncEndTagButtons();
       invalidatePdfCache();
     }
 
@@ -394,9 +402,12 @@
         const m = rest.match(/^[a-zA-Z人科]_?(.*)$/);
         suffix = m ? m[1].replace(/^_+/, '').replace(/_+$/, '') : rest.replace(/^[_a-zA-Z人科]+/, '').replace(/_+$/, '');
       }
-      pdfFilenameInput.value = suffix ? `${prefix}${code}_${suffix}` : `${prefix}${code}_`;
+      const endTag = getActiveEndTag();
+      const cleanSuffix = suffix.replace(/(?:_(?:Fill|Ans))+$/gi, '').replace(/_+$/g, '');
+      pdfFilenameInput.value = cleanSuffix ? `${prefix}${code}_${cleanSuffix}_${endTag}` : `${prefix}${code}_${endTag}`;
       filenameManuallyEdited = true;
       showFilenameShortcuts(lang);
+      syncEndTagButtons();
       invalidatePdfCache();
       const wrap = filenameShortcutWraps[lang];
       if (wrap) {
@@ -448,10 +459,13 @@
             examState.sub2 = examState.sub2 === val ? '' : val;
           }
 
-          pdfFilenameInput.value = buildExamFilename(prefix, examState);
+          const endTag = getActiveEndTag();
+          const examBase = buildExamFilename(prefix, examState).replace(/_+$/g, '');
+          pdfFilenameInput.value = `${examBase}_${endTag}`;
           filenameManuallyEdited = true;
           highlightActiveMainShortcut(lang, 'exam');
           renderExamShortcuts(examState);
+          syncEndTagButtons();
           invalidatePdfCache();
         }
       });
@@ -460,6 +474,12 @@
     // Fill / Ans 互斥結尾標籤（不可同時存在於檔名中）
     const appendFillBtn = document.getElementById('appendFillBtn');
     const appendAnsBtn = document.getElementById('appendAnsBtn');
+
+    function getActiveEndTag() {
+      const val = ((pdfFilenameInput && pdfFilenameInput.value) || '').trim();
+      if (/_Ans$/i.test(val)) return 'Ans';
+      return 'Fill';
+    }
 
     function syncEndTagButtons() {
       const val = ((pdfFilenameInput && pdfFilenameInput.value) || '').trim();
@@ -602,30 +622,35 @@
         const zhCount = zhChars.length;
 
         const currentVal = pdfFilenameInput.value.trim();
-        // 接受舊格式大寫與新格式小寫：P4X_ / P4x_ / P4C_ / P4c_ / P4E_ / P4e_
-        const defaultPrefixRegex = new RegExp(`^${gradePrefix}[xXcCeE科]_$`);
+        const endTag = getActiveEndTag();
+        // 接受 P4科_ / P4科_Fill / P4科_Ans 等預設前綴
+        const defaultPrefixRegex = new RegExp(`^${gradePrefix}[xXcCeE科]_(?:Fill|Ans)?$`, 'i');
         const isDefaultPrefix = currentVal === '' || defaultPrefixRegex.test(currentVal);
 
         if (isDefaultPrefix) {
           if (enWords.length >= 3 && enLetterCount >= zhCount * 2) {
-            pdfFilenameInput.value = `${gradePrefix}e_`;
+            pdfFilenameInput.value = `${gradePrefix}e_${endTag}`;
             ocrDetectBadge.textContent = `偵測為英文 (${gradePrefix}e_)`;
             showFilenameShortcuts('E');
+            syncEndTagButtons();
             invalidatePdfCache();
           } else if (zhCount >= 3 && zhCount * 2 > enLetterCount) {
-            pdfFilenameInput.value = `${gradePrefix}c_`;
+            pdfFilenameInput.value = `${gradePrefix}c_${endTag}`;
             ocrDetectBadge.textContent = `偵測為中文 (${gradePrefix}c_)`;
             showFilenameShortcuts('C');
+            syncEndTagButtons();
             invalidatePdfCache();
           } else if (enLetterCount > zhCount) {
-            pdfFilenameInput.value = `${gradePrefix}e_`;
+            pdfFilenameInput.value = `${gradePrefix}e_${endTag}`;
             ocrDetectBadge.textContent = `偵測為英文 (${gradePrefix}e_)`;
             showFilenameShortcuts('E');
+            syncEndTagButtons();
             invalidatePdfCache();
           } else if (zhCount > 0) {
-            pdfFilenameInput.value = `${gradePrefix}c_`;
+            pdfFilenameInput.value = `${gradePrefix}c_${endTag}`;
             ocrDetectBadge.textContent = `偵測為中文 (${gradePrefix}c_)`;
             showFilenameShortcuts('C');
+            syncEndTagButtons();
             invalidatePdfCache();
           } else {
             ocrDetectBadge.classList.add('hidden');
@@ -795,6 +820,7 @@
       e.stopPropagation();
       selectedOrientation = selectedOrientation === 'portrait' ? 'landscape' : 'portrait';
       syncCycleButtonsUI();
+    syncEndTagButtons();
       invalidatePdfCache();
     });
 

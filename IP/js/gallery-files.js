@@ -351,9 +351,10 @@
     clearAllBtn.addEventListener('click', () => {
       images = [];
       filenameManuallyEdited = false;
-      pdfFilenameInput.value = defaultFilePrefix;
+      pdfFilenameInput.value = `${defaultFilePrefix}Fill`;
       ocrDetectBadge.classList.add('hidden');
       showFilenameShortcuts('科');
+      if (typeof syncEndTagButtons === 'function') syncEndTagButtons();
       invalidatePdfCache();
       renderGrid();
       showStatus('已清除所有圖片。', 'info');
