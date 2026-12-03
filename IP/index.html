@@ -51,7 +51,7 @@
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-  <link rel="stylesheet" href="styles.css?v=11" />
+  <link rel="stylesheet" href="styles.css?v=12" />
 </head>
 <body class="min-h-screen flex flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-200">
 
@@ -222,7 +222,7 @@
                   <button id="copyFilenameBtn" type="button" title="複製輸出檔案名稱（不含 .pdf、_Fill、_Ans，並加上 _blank）" class="touch-btn min-h-[34px] px-3.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm font-bold shadow-xs transition-all">
                     抄
                   </button>
-                  <button id="appendFillBtn" type="button" data-fn-end-tag="Fill" title="在檔名結尾加上 _Fill（會替換 _Ans）" class="fn-end-tag-btn touch-btn min-h-[34px] px-3 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-bold shadow-xs transition-all">
+                  <button id="appendFillBtn" type="button" data-fn-end-tag="Fill" title="在檔名結尾加上 _Fill（會替換 _Ans）" class="fn-end-tag-btn touch-btn min-h-[34px] px-3 py-1 rounded-xl border border-indigo-500 bg-indigo-600 text-white text-xs sm:text-sm font-bold shadow-sm transition-all">
                     Fill
                   </button>
                   <button id="appendAnsBtn" type="button" data-fn-end-tag="Ans" title="在檔名結尾加上 _Ans（會替換 _Fill）" class="fn-end-tag-btn touch-btn min-h-[34px] px-3 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-bold shadow-xs transition-all">
@@ -237,7 +237,7 @@
                 </div>
               </div>
               <div class="relative flex items-center">
-                <input id="pdfFilename" type="text" value="P4科_" placeholder="P4科_" class="touch-btn w-full pl-3 pr-11 py-1.5 text-sm border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+                <input id="pdfFilename" type="text" value="P4科_Fill" placeholder="P4科_Fill" class="touch-btn w-full pl-3 pr-11 py-1.5 text-sm border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
                 <span class="absolute right-3 text-xs font-semibold text-slate-400 dark:text-slate-500">.pdf</span>
               </div>
 
@@ -601,12 +601,12 @@
     </div>
   </div>
 
-    <script src="js/state.js?v=11"></script>
-  <script src="js/camera.js?v=11"></script>
-  <script src="js/ui-controls.js?v=11"></script>
-  <script src="js/image-proc.js?v=11"></script>
-  <script src="js/editors.js?v=11"></script>
-  <script src="js/gallery-files.js?v=11"></script>
-  <script src="js/export.js?v=11"></script>
+    <script src="js/state.js?v=12"></script>
+  <script src="js/camera.js?v=12"></script>
+  <script src="js/ui-controls.js?v=12"></script>
+  <script src="js/image-proc.js?v=12"></script>
+  <script src="js/editors.js?v=12"></script>
+  <script src="js/gallery-files.js?v=12"></script>
+  <script src="js/export.js?v=12"></script>
 </body>
 </html>
