@@ -26,7 +26,7 @@
       '科': filenameKeShortcuts
     };
 
-    // 英文作業類型 → 版本後綴按鈕
+    // 英文作業類型 → 版本後綴按鈕（v1, v2, v3 後方皆加底線 _；proof 支援 sub-sub ex1~ex3；wb 支援 sub-sub 1~3）
     const EN_VERSION_MAP = {
       gb: [
         { label: 'v1u', suffix: 'v1u' },
@@ -39,19 +39,22 @@
         { label: 'v3m', suffix: 'v3m' }
       ],
       proof: [
-        { label: 'v1', suffix: 'v1_' },
-        { label: 'v2', suffix: 'v2_' },
-        { label: 'v3', suffix: 'v3_' }
+        { label: 'v1_', suffix: 'v1_' },
+        { label: 'v2_', suffix: 'v2_' },
+        { label: 'v3_', suffix: 'v3_' }
       ],
       wb: [
-        { label: 'v1', suffix: 'v1_' },
-        { label: 'v2', suffix: 'v2_' },
-        { label: 'v3', suffix: 'v3_' }
+        { label: 'v1_', suffix: 'v1_' },
+        { label: 'v2_', suffix: 'v2_' },
+        { label: 'v3_', suffix: 'v3_' }
       ],
       cloze: [
         { label: 'ex', suffix: '_ex' }
       ]
     };
+
+    const PROOF_SUB_OPTIONS = ['ex1', 'ex2', 'ex3'];
+    const WB_SUB_OPTIONS = ['1', '2', '3'];
 
     // Exam 狀態
     let examState = {
@@ -82,7 +85,7 @@
       const v = (val || '').trim().toLowerCase();
       const known = ['rstb', 'proof', 'cloze', 'reader', 'dict', 'gb', 'wb'];
       for (const t of known) {
-        const re = new RegExp(`^[a-z]{1,2}\\d{1,2}e[_]?${t}`, 'i');
+        const re = new RegExp(`^[a-z]{1,2}\d{1,2}e[_]?${t}`, 'i');
         if (re.test(v)) return t;
       }
       return null;
@@ -136,7 +139,6 @@
 
       const t = raw.toLowerCase();
       if (lang === 'M') {
-        // e.g. 1_1 -> num1='1', sub2='1'
         const m = t.match(/^([123])(?:_([12]))?$/);
         if (m) {
           return { lang, skill1: '', num1: m[1], sub2: m[2] || '' };
@@ -145,7 +147,6 @@
       }
 
       if (lang === '人' || lang === '科') {
-        // e.g. 1 -> num1='1'
         const m = t.match(/^([123])$/);
         if (m) {
           return { lang, skill1: '', num1: m[1], sub2: '' };
@@ -230,7 +231,56 @@
       }
     }
 
-    function renderEnVersionShortcuts(hwType, activeSuffix) {
+    function getSubSubListForHw(hwType) {
+      if (hwType === 'proof') return PROOF_SUB_OPTIONS;
+      if (hwType === 'wb') return WB_SUB_OPTIONS;
+      return null;
+    }
+
+    function parseEnSubState(val, hwType) {
+      const clean = stripAllEndTags(val || '').toLowerCase();
+      const options = EN_VERSION_MAP[hwType] || [];
+      let activeVer = null;
+      for (const opt of options) {
+        const baseNoUnderscore = opt.suffix.replace(/_+$/, '').toLowerCase();
+        const re = new RegExp(`_${hwType}_?${baseNoUnderscore}(?:_|$)`, 'i');
+        if (re.test(clean)) {
+          activeVer = opt.suffix;
+          break;
+        }
+      }
+      if (!activeVer && options.length > 0) {
+        activeVer = options[0].suffix;
+      }
+
+      const subSubList = getSubSubListForHw(hwType);
+      let activeSubSub = null;
+      if (subSubList && subSubList.length > 0) {
+        for (const item of subSubList) {
+          const reSub = new RegExp(`_${hwType}_?v[123]_?${item}$`, 'i');
+          if (reSub.test(clean)) {
+            activeSubSub = item;
+            break;
+          }
+        }
+        if (!activeSubSub) {
+          activeSubSub = subSubList[0];
+        }
+      }
+      return { activeVer, activeSubSub };
+    }
+
+    function buildEnHwBase(prefix, hwType, verSuffix, subSubVal) {
+      const verClean = (verSuffix || 'v1_').replace(/_+$/, '');
+      const subSubList = getSubSubListForHw(hwType);
+      if (subSubList && subSubList.length > 0) {
+        const subVal = subSubVal || subSubList[0];
+        return `${prefix}e_${hwType}_${verClean}_${subVal}`;
+      }
+      return `${prefix}e_${hwType}_${verClean}`;
+    }
+
+    function renderEnVersionShortcuts(hwType, activeSuffix, activeSubSub = null) {
       if (!filenameSubShortcuts) return;
       const options = EN_VERSION_MAP[hwType];
       if (!options || !options.length) {
@@ -238,7 +288,8 @@
         filenameSubShortcuts.innerHTML = '';
         return;
       }
-      const btns = options
+
+      const verBtns = options
         .map((opt) => {
           const active = activeSuffix === opt.suffix;
           const cls = active
@@ -247,7 +298,24 @@
           return `<button type="button" data-ver-suffix="${opt.suffix}" class="${cls}">${opt.label}</button>`;
         })
         .join('');
-      filenameSubShortcuts.innerHTML = `<div class="flex flex-wrap gap-1.5 justify-center">${btns}</div>`;
+
+      const rows = [`<div class="flex flex-wrap gap-1.5 justify-center">${verBtns}</div>`];
+      const subSubList = getSubSubListForHw(hwType);
+      if (subSubList && subSubList.length > 0) {
+        const chosenSub = activeSubSub || subSubList[0];
+        const subSubBtns = subSubList
+          .map((item) => {
+            const active = chosenSub === item;
+            const cls = active
+              ? 'fn-subsub-btn touch-btn px-2 py-1 rounded-lg border border-indigo-500 bg-indigo-600 text-[11px] font-semibold text-white'
+              : 'fn-subsub-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200';
+            return `<button type="button" data-subsub-val="${item}" class="${cls}">${item}</button>`;
+          })
+          .join('');
+        rows.push(`<div class="flex flex-wrap gap-1.5 justify-center">${subSubBtns}</div>`);
+      }
+
+      filenameSubShortcuts.innerHTML = rows.join('');
       filenameSubShortcuts.classList.remove('hidden');
     }
 
@@ -270,46 +338,45 @@
         filenameSubShortcuts.innerHTML = '';
         return;
       }
-      let activeSuffix = null;
-      const lower = val.toLowerCase();
-      for (const opt of EN_VERSION_MAP[hwType]) {
-        if (lower.endsWith(opt.suffix.toLowerCase())) {
-          activeSuffix = opt.suffix;
-          break;
-        }
-      }
-      if (!activeSuffix) {
-        const defaultOpt = EN_VERSION_MAP[hwType][0];
-        if (defaultOpt && lower === `${getTypedGradePrefix().toLowerCase()}e_${hwType}`) {
-          activeSuffix = defaultOpt.suffix;
-          pdfFilenameInput.value = `${getTypedGradePrefix()}e_${hwType}${activeSuffix}`;
-        }
-      }
-      renderEnVersionShortcuts(hwType, activeSuffix);
+      const { activeVer, activeSubSub } = parseEnSubState(val, hwType);
+      renderEnVersionShortcuts(hwType, activeVer, activeSubSub);
     }
 
-    function applyEnVersionSuffix(suffix) {
+    function applyEnVersionSuffix(suffix, overrideSubSub = null) {
       const val = (pdfFilenameInput.value || '').trim();
       const prefix = getTypedGradePrefix();
       const hwType = getEnglishHomeworkTypeFromFilename(val);
       if (!hwType || !EN_VERSION_MAP[hwType]) return;
 
+      const subSubList = getSubSubListForHw(hwType);
+      const chosenSub = subSubList ? (overrideSubSub || subSubList[0]) : null;
       const endTag = getActiveEndTag();
-      const base = `${prefix}e_${hwType}${suffix}`.replace(/_+$/g, '');
+      const base = buildEnHwBase(prefix, hwType, suffix, chosenSub);
       pdfFilenameInput.value = `${base}_${endTag}`;
       filenameManuallyEdited = true;
       showFilenameShortcuts('E');
+      highlightActiveMainShortcut('E', hwType);
       syncEndTagButtons();
       invalidatePdfCache();
-      if (filenameEnShortcuts) {
-        filenameEnShortcuts.querySelectorAll('.fn-shortcut-btn').forEach((btn) => {
-          const active = (btn.getAttribute('data-fn-label') || '').toLowerCase() === hwType;
-          btn.className = active
-            ? 'fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-indigo-500 bg-indigo-600 text-[11px] font-semibold text-white'
-            : 'fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200';
-        });
-      }
-      renderEnVersionShortcuts(hwType, suffix);
+      renderEnVersionShortcuts(hwType, suffix, chosenSub);
+    }
+
+    function applyEnSubSubOption(subSubVal) {
+      const val = (pdfFilenameInput.value || '').trim();
+      const prefix = getTypedGradePrefix();
+      const hwType = getEnglishHomeworkTypeFromFilename(val);
+      if (!hwType || !EN_VERSION_MAP[hwType]) return;
+
+      const { activeVer } = parseEnSubState(val, hwType);
+      const endTag = getActiveEndTag();
+      const base = buildEnHwBase(prefix, hwType, activeVer, subSubVal);
+      pdfFilenameInput.value = `${base}_${endTag}`;
+      filenameManuallyEdited = true;
+      showFilenameShortcuts('E');
+      highlightActiveMainShortcut('E', hwType);
+      syncEndTagButtons();
+      invalidatePdfCache();
+      renderEnVersionShortcuts(hwType, activeVer, subSubVal);
     }
 
     function highlightActiveMainShortcut(lang, label) {
@@ -321,6 +388,13 @@
           ? 'fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-indigo-500 bg-indigo-600 text-[11px] font-semibold text-white'
           : 'fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200';
       });
+    }
+
+    function getLeftmostShortcutLabel(lang) {
+      const wrap = filenameShortcutWraps[lang];
+      if (!wrap) return null;
+      const firstBtn = wrap.querySelector('.fn-shortcut-btn[data-fn-label]');
+      return firstBtn ? firstBtn.getAttribute('data-fn-label') : null;
     }
 
     function showFilenameShortcuts(lang) {
@@ -348,7 +422,7 @@
     /** 英文標籤轉小寫；中文等維持原樣 */
     function filenameLabelForCode(label) {
       if (!label) return '';
-      if (/^[\x00-\x7F]+$/.test(label)) return label.toLowerCase();
+      if (/^[ -]+$/.test(label)) return label.toLowerCase();
       return label;
     }
 
@@ -356,6 +430,7 @@
       const prefix = getTypedGradePrefix();
       const code = filenameLangCode(lang);
       const lab = filenameLabelForCode(label);
+      const endTag = getActiveEndTag();
 
       if (lab === 'exam') {
         if (lang === 'C') {
@@ -365,25 +440,35 @@
         } else if (lang === 'M') {
           examState = { lang, skill1: '', num1: '1', sub2: '1' };
         } else {
-          // 人 / 科
           examState = { lang, skill1: '', num1: '1', sub2: '' };
         }
-        const endTag = getActiveEndTag();
         const examBase = buildExamFilename(prefix, examState).replace(/_+$/g, '');
         pdfFilenameInput.value = `${examBase}_${endTag}`;
         filenameManuallyEdited = true;
         showFilenameShortcuts(lang);
         highlightActiveMainShortcut(lang, label);
+        renderExamShortcuts(examState);
         syncEndTagButtons();
         invalidatePdfCache();
         return;
       }
 
-      const endTag = getActiveEndTag();
-      const defaultVer = (lang === 'E' && EN_VERSION_MAP[lab] && EN_VERSION_MAP[lab][0])
-        ? EN_VERSION_MAP[lab][0].suffix
-        : '';
-      const rawBuilt = `${prefix}${code}_${lab}${defaultVer}`.replace(/_+$/g, '');
+      if (lang === 'E' && EN_VERSION_MAP[lab]) {
+        const firstVer = EN_VERSION_MAP[lab][0].suffix;
+        const subSubList = getSubSubListForHw(lab);
+        const firstSubSub = subSubList ? subSubList[0] : null;
+        const base = buildEnHwBase(prefix, lab, firstVer, firstSubSub);
+        pdfFilenameInput.value = `${base}_${endTag}`;
+        filenameManuallyEdited = true;
+        showFilenameShortcuts(lang);
+        highlightActiveMainShortcut(lang, label);
+        renderEnVersionShortcuts(lab, firstVer, firstSubSub);
+        syncEndTagButtons();
+        invalidatePdfCache();
+        return;
+      }
+
+      const rawBuilt = `${prefix}${code}_${lab}`.replace(/_+$/g, '');
       pdfFilenameInput.value = `${rawBuilt}_${endTag}`;
       filenameManuallyEdited = true;
       showFilenameShortcuts(lang);
@@ -393,27 +478,18 @@
     }
 
     function setFilenameLang(lang, keepSuffix) {
-      const val = (pdfFilenameInput.value || '').trim();
       const prefix = getTypedGradePrefix();
-      const code = filenameLangCode(lang);
-      let suffix = '';
-      if (keepSuffix && val.length > prefix.length + 1) {
-        const rest = val.slice(prefix.length);
-        const m = rest.match(/^[a-zA-Z人科]_?(.*)$/);
-        suffix = m ? m[1].replace(/^_+/, '').replace(/_+$/, '') : rest.replace(/^[_a-zA-Z人科]+/, '').replace(/_+$/, '');
-      }
       const endTag = getActiveEndTag();
-      const cleanSuffix = suffix.replace(/(?:_(?:Fill|Ans))+$/gi, '').replace(/_+$/g, '');
-      pdfFilenameInput.value = cleanSuffix ? `${prefix}${code}_${cleanSuffix}_${endTag}` : `${prefix}${code}_${endTag}`;
+      const leftmostLabel = getLeftmostShortcutLabel(lang);
       filenameManuallyEdited = true;
       showFilenameShortcuts(lang);
-      syncEndTagButtons();
-      invalidatePdfCache();
-      const wrap = filenameShortcutWraps[lang];
-      if (wrap) {
-        wrap.querySelectorAll('.fn-shortcut-btn').forEach((btn) => {
-          btn.className = 'fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200';
-        });
+      if (leftmostLabel) {
+        applyFilenameShortcut(lang, leftmostLabel);
+      } else {
+        const code = filenameLangCode(lang);
+        pdfFilenameInput.value = `${prefix}${code}_${endTag}`;
+        syncEndTagButtons();
+        invalidatePdfCache();
       }
     }
 
@@ -429,9 +505,17 @@
       });
     });
 
-    // 細分快捷列點擊（英文作業版本後綴 + 各科 exam 細分按鈕）
+    // 細分快捷列點擊（英文作業版本後綴 + sub-sub 選項 + 各科 exam 細分按鈕）
     if (filenameSubShortcuts) {
       filenameSubShortcuts.addEventListener('click', (e) => {
+        const subSubBtn = e.target.closest('[data-subsub-val]');
+        if (subSubBtn) {
+          e.preventDefault();
+          e.stopPropagation();
+          applyEnSubSubOption(subSubBtn.getAttribute('data-subsub-val'));
+          return;
+        }
+
         const verBtn = e.target.closest('[data-ver-suffix]');
         if (verBtn) {
           e.preventDefault();
