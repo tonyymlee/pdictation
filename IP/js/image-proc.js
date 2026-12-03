@@ -327,36 +327,430 @@
       }
     }
 
-    function processImageWithRectAndFilter(img, cropRect, filterMode = 'bw', brightness = 12, sharpness = 43, textBrightOffset = 0, overlayImg = null) {
-      const hasCrop = !!cropRect;
+
+    // =========================================================================
+    // 透視校正（4 角點四邊形偵測 + Homography 單應性矩陣 + 雙線性插值拉正）
+    // =========================================================================
+    function isRectQuad(q, eps = 0.004) {
+      if (!q || !q.tl || !q.tr || !q.br || !q.bl) return true;
+      return (
+        Math.abs(q.tl.x - q.bl.x) <= eps &&
+        Math.abs(q.tr.x - q.br.x) <= eps &&
+        Math.abs(q.tl.y - q.tr.y) <= eps &&
+        Math.abs(q.bl.y - q.br.y) <= eps
+      );
+    }
+
+    function rectToQuad(rect) {
+      if (!rect) return null;
+      return {
+        tl: { x: rect.left, y: rect.top },
+        tr: { x: rect.right, y: rect.top },
+        br: { x: rect.right, y: rect.bottom },
+        bl: { x: rect.left, y: rect.bottom }
+      };
+    }
+
+    function quadToBoundingRect(q) {
+      if (!q) return null;
+      return {
+        left: Math.max(0, Math.min(q.tl.x, q.bl.x)),
+        top: Math.max(0, Math.min(q.tl.y, q.tr.y)),
+        right: Math.min(1, Math.max(q.tr.x, q.br.x)),
+        bottom: Math.min(1, Math.max(q.bl.y, q.br.y))
+      };
+    }
+
+    /** 求解 8x8 線性方程組，取得從輸出矩形 (u,v) 映射到原圖四邊形 (x,y) 的 3x3 單應性矩陣 H */
+    function computeHomographyFromUnitSquare(quadPx) {
+      const { tl, tr, br, bl } = quadPx;
+      // 目標正規化座標 (0,0)->tl, (1,0)->tr, (1,1)->br, (0,1)->bl
+      const pts = [
+        { u: 0, v: 0, x: tl.x, y: tl.y },
+        { u: 1, v: 0, x: tr.x, y: tr.y },
+        { u: 1, v: 1, x: br.x, y: br.y },
+        { u: 0, v: 1, x: bl.x, y: bl.y }
+      ];
+
+      const A = [];
+      const b = [];
+      for (const p of pts) {
+        A.push([p.u, p.v, 1, 0, 0, 0, -p.u * p.x, -p.v * p.x]);
+        b.push(p.x);
+        A.push([0, 0, 0, p.u, p.v, 1, -p.u * p.y, -p.v * p.y]);
+        b.push(p.y);
+      }
+
+      // 高斯消去法（部分主元）
+      const n = 8;
+      for (let col = 0; col < n; col++) {
+        let maxRow = col;
+        let maxVal = Math.abs(A[col][col]);
+        for (let row = col + 1; row < n; row++) {
+          const val = Math.abs(A[row][col]);
+          if (val > maxVal) {
+            maxVal = val;
+            maxRow = row;
+          }
+        }
+        if (maxVal < 1e-10) return null;
+        if (maxRow !== col) {
+          [A[col], A[maxRow]] = [A[maxRow], A[col]];
+          [b[col], b[maxRow]] = [b[maxRow], b[col]];
+        }
+        const pivot = A[col][col];
+        for (let j = col; j < n; j++) A[col][j] /= pivot;
+        b[col] /= pivot;
+
+        for (let row = 0; row < n; row++) {
+          if (row === col) continue;
+          const factor = A[row][col];
+          if (factor === 0) continue;
+          for (let j = col; j < n; j++) A[row][j] -= factor * A[col][j];
+          b[row] -= factor * b[col];
+        }
+      }
+
+      return [
+        b[0], b[1], b[2],
+        b[3], b[4], b[5],
+        b[6], b[7], 1
+      ];
+    }
+
+    /** 依四邊形對邊長度估算拉正後的輸出寬高，並以雙線性插值輸出正面矩形 Canvas */
+    function warpPerspectiveToCanvas(img, quadNorm, maxWorkDim = 2200) {
+      const natW = img.naturalWidth;
+      const natH = img.naturalHeight;
+      const quadPx = {
+        tl: { x: quadNorm.tl.x * natW, y: quadNorm.tl.y * natH },
+        tr: { x: quadNorm.tr.x * natW, y: quadNorm.tr.y * natH },
+        br: { x: quadNorm.br.x * natW, y: quadNorm.br.y * natH },
+        bl: { x: quadNorm.bl.x * natW, y: quadNorm.bl.y * natH }
+      };
+
+      const topW = Math.hypot(quadPx.tr.x - quadPx.tl.x, quadPx.tr.y - quadPx.tl.y);
+      const botW = Math.hypot(quadPx.br.x - quadPx.bl.x, quadPx.br.y - quadPx.bl.y);
+      const leftH = Math.hypot(quadPx.bl.x - quadPx.tl.x, quadPx.bl.y - quadPx.tl.y);
+      const rightH = Math.hypot(quadPx.br.x - quadPx.tr.x, quadPx.br.y - quadPx.tr.y);
+
+      const estW = Math.max(40, Math.max(topW, botW));
+      const estH = Math.max(40, Math.max(leftH, rightH));
+      const scale = Math.min(1, maxWorkDim / Math.max(estW, estH));
+      const outW = Math.max(20, Math.round(estW * scale));
+      const outH = Math.max(20, Math.round(estH * scale));
+
+      const H = computeHomographyFromUnitSquare(quadPx);
+      if (!H) return null;
+
+      // 讀取原圖像素（若原圖過大，等比縮放採樣源提升手機運算速度與畫質）
+      const srcScale = Math.min(1, 2600 / Math.max(natW, natH));
+      const srcW = Math.max(20, Math.round(natW * srcScale));
+      const srcH = Math.max(20, Math.round(natH * srcScale));
+
+      const srcCanvas = document.createElement('canvas');
+      srcCanvas.width = srcW;
+      srcCanvas.height = srcH;
+      const srcCtx = srcCanvas.getContext('2d', { willReadFrequently: true });
+      srcCtx.drawImage(img, 0, 0, srcW, srcH);
+      const srcData = srcCtx.getImageData(0, 0, srcW, srcH).data;
+
+      const outCanvas = document.createElement('canvas');
+      outCanvas.width = outW;
+      outCanvas.height = outH;
+      const outCtx = outCanvas.getContext('2d', { willReadFrequently: true });
+      const outImgData = outCtx.createImageData(outW, outH);
+      const dstData = outImgData.data;
+
+      const h0 = H[0] * srcScale, h1 = H[1] * srcScale, h2 = H[2] * srcScale;
+      const h3 = H[3] * srcScale, h4 = H[4] * srcScale, h5 = H[5] * srcScale;
+      const h6 = H[6],            h7 = H[7],            h8 = H[8];
+
+      const invW = outW > 1 ? 1 / (outW - 1) : 0;
+      const invH = outH > 1 ? 1 / (outH - 1) : 0;
+      const maxX = srcW - 1;
+      const maxY = srcH - 1;
+
+      for (let y = 0; y < outH; y++) {
+        const v = y * invH;
+        const rowXBase = h1 * v + h2;
+        const rowYBase = h4 * v + h5;
+        const rowWBase = h7 * v + h8;
+        let dstIdx = y * outW * 4;
+
+        for (let x = 0; x < outW; x++) {
+          const u = x * invW;
+          const denom = h6 * u + rowWBase;
+          const invDenom = denom !== 0 ? 1 / denom : 0;
+          let sx = (h0 * u + rowXBase) * invDenom;
+          let sy = (h3 * u + rowYBase) * invDenom;
+
+          if (sx < 0) sx = 0;
+          else if (sx > maxX) sx = maxX;
+          if (sy < 0) sy = 0;
+          else if (sy > maxY) sy = maxY;
+
+          const x0 = sx | 0;
+          const y0 = sy | 0;
+          const x1 = x0 < maxX ? x0 + 1 : maxX;
+          const y1 = y0 < maxY ? y0 + 1 : maxY;
+          const fx = sx - x0;
+          const fy = sy - y0;
+          const w00 = (1 - fx) * (1 - fy);
+          const w10 = fx * (1 - fy);
+          const w01 = (1 - fx) * fy;
+          const w11 = fx * fy;
+
+          const p00 = (y0 * srcW + x0) * 4;
+          const p10 = (y0 * srcW + x1) * 4;
+          const p01 = (y1 * srcW + x0) * 4;
+          const p11 = (y1 * srcW + x1) * 4;
+
+          dstData[dstIdx]     = (srcData[p00]     * w00 + srcData[p10]     * w10 + srcData[p01]     * w01 + srcData[p11]     * w11 + 0.5) | 0;
+          dstData[dstIdx + 1] = (srcData[p00 + 1] * w00 + srcData[p10 + 1] * w10 + srcData[p01 + 1] * w01 + srcData[p11 + 1] * w11 + 0.5) | 0;
+          dstData[dstIdx + 2] = (srcData[p00 + 2] * w00 + srcData[p10 + 2] * w10 + srcData[p01 + 2] * w01 + srcData[p11 + 2] * w11 + 0.5) | 0;
+          dstData[dstIdx + 3] = 255;
+          dstIdx += 4;
+        }
+      }
+
+      outCtx.putImageData(outImgData, 0, 0);
+      srcCanvas.width = 0;
+      srcCanvas.height = 0;
+      return outCanvas;
+    }
+
+    /** 自動偵測斜拍紙張的四個角點 { tl, tr, br, bl }（歸一化 0..1 座標） */
+    function detectDocumentQuad(img) {
+      const maxDetectDim = 360;
+      const scale = Math.min(1, maxDetectDim / Math.max(img.naturalWidth, img.naturalHeight));
+      const w = Math.max(40, Math.round(img.naturalWidth * scale));
+      const h = Math.max(40, Math.round(img.naturalHeight * scale));
+
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0, w, h);
+      const rgba = ctx.getImageData(0, 0, w, h).data;
+
+      const whiteness = new Float32Array(w * h);
+      for (let i = 0, p = 0; i < w * h; i++, p += 4) {
+        const r = rgba[p], g = rgba[p + 1], b = rgba[p + 2];
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        const sat = Math.max(r, g, b) - Math.min(r, g, b);
+        whiteness[i] = lum - sat * 1.15;
+      }
+
+      const centerWhite = [];
+      const cx0 = Math.floor(w * 0.22), cx1 = Math.floor(w * 0.78);
+      const cy0 = Math.floor(h * 0.22), cy1 = Math.floor(h * 0.78);
+      for (let y = cy0; y < cy1; y += 2) {
+        for (let x = cx0; x < cx1; x += 2) {
+          centerWhite.push(whiteness[y * w + x]);
+        }
+      }
+      centerWhite.sort((a, b) => a - b);
+      const brightStart = Math.floor(centerWhite.length * 0.35);
+      let paperWhite = 0;
+      const brightCount = Math.max(1, centerWhite.length - brightStart);
+      for (let i = brightStart; i < centerWhite.length; i++) paperWhite += centerWhite[i];
+      paperWhite /= brightCount;
+
+      const borderWhite = [];
+      const bx = Math.max(2, Math.floor(w * 0.035));
+      const by = Math.max(2, Math.floor(h * 0.035));
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          if (x < bx || x >= w - bx || y < by || y >= h - by) {
+            borderWhite.push(whiteness[y * w + x]);
+          }
+        }
+      }
+      borderWhite.sort((a, b) => a - b);
+      const bgWhite = borderWhite[Math.floor(borderWhite.length * 0.45)] || 0;
+
+      canvas.width = 0;
+      canvas.height = 0;
+
+      if (paperWhite - bgWhite < 14) return null;
+
+      const thresh = bgWhite + (paperWhite - bgWhite) * 0.38;
+      const outside = new Uint8Array(w * h);
+      const queue = new Int32Array(w * h);
+      let head = 0, tail = 0;
+
+      const enqueueIfBg = (x, y) => {
+        const idx = y * w + x;
+        if (!outside[idx] && whiteness[idx] < thresh) {
+          outside[idx] = 1;
+          queue[tail++] = idx;
+        }
+      };
+
+      for (let x = 0; x < w; x++) { enqueueIfBg(x, 0); enqueueIfBg(x, h - 1); }
+      for (let y = 0; y < h; y++) { enqueueIfBg(0, y); enqueueIfBg(w - 1, y); }
+
+      while (head < tail) {
+        const idx = queue[head++];
+        const x = idx % w;
+        const y = (idx - x) / w;
+        if (x > 0) enqueueIfBg(x - 1, y);
+        if (x < w - 1) enqueueIfBg(x + 1, y);
+        if (y > 0) enqueueIfBg(x, y - 1);
+        if (y < h - 1) enqueueIfBg(x, y + 1);
+      }
+
+      if (tail < w * h * 0.03) return null;
+
+      const visited = new Uint8Array(w * h);
+      const midX = w >> 1, midY = h >> 1;
+      let bestPixels = null;
+      let bestScore = -1;
+
+      for (let i = 0; i < w * h; i++) {
+        if (outside[i] || visited[i]) continue;
+        let qh = 0, qt = 0;
+        visited[i] = 1;
+        queue[qt++] = i;
+        let minX = w, maxX = 0, minY = h, maxY = 0;
+        let containsCenter = false;
+
+        while (qh < qt) {
+          const cur = queue[qh++];
+          const x = cur % w;
+          const y = (cur - x) / w;
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+          if (Math.abs(x - midX) <= 6 && Math.abs(y - midY) <= 6) containsCenter = true;
+
+          if (x > 0 && !outside[cur - 1] && !visited[cur - 1]) { visited[cur - 1] = 1; queue[qt++] = cur - 1; }
+          if (x < w - 1 && !outside[cur + 1] && !visited[cur + 1]) { visited[cur + 1] = 1; queue[qt++] = cur + 1; }
+          if (y > 0 && !outside[cur - w] && !visited[cur - w]) { visited[cur - w] = 1; queue[qt++] = cur - w; }
+          if (y < h - 1 && !outside[cur + w] && !visited[cur + w]) { visited[cur + w] = 1; queue[qt++] = cur + w; }
+        }
+
+        if (qt >= Math.floor(w * h * 0.06)) {
+          const bw = maxX - minX + 1;
+          const bh = maxY - minY + 1;
+          const fill = qt / Math.max(1, bw * bh);
+          const score = qt * (containsCenter ? 5 : 1) * (0.55 + 0.45 * Math.min(1, fill));
+          if (score > bestScore) {
+            bestScore = score;
+            bestPixels = queue.slice(0, qt);
+          }
+        }
+      }
+
+      if (!bestPixels || bestPixels.length < 40) return null;
+
+      // 利用極值投影 (x+y, x-y) 找出凸四邊形 4 個頂點（比單純包圍盒更能貼合斜拍梯形）
+      let minSum = Infinity, maxSum = -Infinity;
+      let minDiff = Infinity, maxDiff = -Infinity;
+      let tl = null, br = null, tr = null, bl = null;
+
+      for (let k = 0; k < bestPixels.length; k++) {
+        const idx = bestPixels[k];
+        const x = idx % w;
+        const y = (idx - x) / w;
+        const s = x + y;
+        const d = x - y;
+        if (s < minSum) { minSum = s; tl = { x, y }; }
+        if (s > maxSum) { maxSum = s; br = { x, y }; }
+        if (d > maxDiff) { maxDiff = d; tr = { x, y }; }
+        if (d < minDiff) { minDiff = d; bl = { x, y }; }
+      }
+
+      if (!tl || !tr || !br || !bl) return null;
+
+      const snapEdge = 0.02;
+      const normPt = (pt) => {
+        let nx = Math.max(0, Math.min(1, pt.x / Math.max(1, w - 1)));
+        let ny = Math.max(0, Math.min(1, pt.y / Math.max(1, h - 1)));
+        if (nx < snapEdge) nx = 0;
+        if (ny < snapEdge) ny = 0;
+        if (nx > 1 - snapEdge) nx = 1;
+        if (ny > 1 - snapEdge) ny = 1;
+        return { x: nx, y: ny };
+      };
+
+      const q = {
+        tl: normPt(tl),
+        tr: normPt(tr),
+        br: normPt(br),
+        bl: normPt(bl)
+      };
+
+      // 驗證四邊形合理性（邊長與面積須足夠，且不能退化）
+      const topLen = Math.hypot(q.tr.x - q.tl.x, q.tr.y - q.tl.y);
+      const botLen = Math.hypot(q.br.x - q.bl.x, q.br.y - q.bl.y);
+      const leftLen = Math.hypot(q.bl.x - q.tl.x, q.bl.y - q.tl.y);
+      const rightLen = Math.hypot(q.br.x - q.tr.x, q.br.y - q.tr.y);
+      if (Math.min(topLen, botLen, leftLen, rightLen) < 0.15) return null;
+
+      // Shoelace 公式計算四邊形面積比例
+      const area = 0.5 * Math.abs(
+        (q.tl.x * q.tr.y - q.tr.x * q.tl.y) +
+        (q.tr.x * q.br.y - q.br.x * q.tr.y) +
+        (q.br.x * q.bl.y - q.bl.x * q.br.y) +
+        (q.bl.x * q.tl.y - q.tl.x * q.bl.y)
+      );
+      if (area < 0.10 || area > 0.99) return null;
+
+      return q;
+    }
+
+    function processImageWithRectAndFilter(img, cropRect, filterMode = 'bw', brightness = 12, sharpness = 43, textBrightOffset = 0, overlayImg = null, cropQuad = null) {
+      const usePerspective = !!(cropQuad && !isRectQuad(cropQuad));
+      const hasCrop = !usePerspective && !!cropRect;
       const hasOverlay = !!overlayImg;
       const hasTextOffset = typeof textBrightOffset === 'number' ? textBrightOffset !== 0 : !!textBrightOffset;
-      // 「原圖」模式（filterMode === 'none'）直接保留原始色彩與畫質，不套用灰階/二值化；有裁切或塗鴉層時仍輸出裁切/合成結果
+      // 「原圖」模式（filterMode === 'none'）直接保留原始色彩與畫質，不套用灰階/二值化；有裁切、透視拉正或塗鴉層時仍輸出結果
       const needsPixelFilter = filterMode !== 'none' && (filterMode === 'bw' || filterMode === 'enhance' || brightness !== 0 || sharpness > 0 || hasTextOffset);
 
-      if (!hasCrop && !needsPixelFilter && !hasOverlay) {
+      if (!usePerspective && !hasCrop && !needsPixelFilter && !hasOverlay) {
         return { dataUrl: img.src, width: img.naturalWidth, height: img.naturalHeight };
       }
 
-      const sx = hasCrop ? Math.max(0, Math.round(cropRect.left * img.naturalWidth)) : 0;
-      const sy = hasCrop ? Math.max(0, Math.round(cropRect.top * img.naturalHeight)) : 0;
-      const sw = hasCrop
-        ? Math.max(20, Math.min(img.naturalWidth - sx, Math.round((cropRect.right - cropRect.left) * img.naturalWidth)))
-        : img.naturalWidth;
-      const sh = hasCrop
-        ? Math.max(20, Math.min(img.naturalHeight - sy, Math.round((cropRect.bottom - cropRect.top) * img.naturalHeight)))
-        : img.naturalHeight;
-
       const maxWorkDim = 2200;
-      const scale = Math.min(1, maxWorkDim / Math.max(sw, sh));
-      const outW = Math.max(20, Math.round(sw * scale));
-      const outH = Math.max(20, Math.round(sh * scale));
+      let canvas = null;
+      let outW = 0;
+      let outH = 0;
 
-      const canvas = document.createElement('canvas');
-      canvas.width = outW;
-      canvas.height = outH;
+      if (usePerspective) {
+        canvas = warpPerspectiveToCanvas(img, cropQuad, maxWorkDim);
+        if (canvas) {
+          outW = canvas.width;
+          outH = canvas.height;
+        }
+      }
+
+      if (!canvas) {
+        const effRect = cropQuad ? quadToBoundingRect(cropQuad) : cropRect;
+        const hasEffCrop = !!effRect;
+        const sx = hasEffCrop ? Math.max(0, Math.round(effRect.left * img.naturalWidth)) : 0;
+        const sy = hasEffCrop ? Math.max(0, Math.round(effRect.top * img.naturalHeight)) : 0;
+        const sw = hasEffCrop
+          ? Math.max(20, Math.min(img.naturalWidth - sx, Math.round((effRect.right - effRect.left) * img.naturalWidth)))
+          : img.naturalWidth;
+        const sh = hasEffCrop
+          ? Math.max(20, Math.min(img.naturalHeight - sy, Math.round((effRect.bottom - effRect.top) * img.naturalHeight)))
+          : img.naturalHeight;
+
+        const scale = Math.min(1, maxWorkDim / Math.max(sw, sh));
+        outW = Math.max(20, Math.round(sw * scale));
+        outH = Math.max(20, Math.round(sh * scale));
+
+        canvas = document.createElement('canvas');
+        canvas.width = outW;
+        canvas.height = outH;
+        const ctx0 = canvas.getContext('2d', { willReadFrequently: needsPixelFilter });
+        ctx0.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH);
+      }
+
       const ctx = canvas.getContext('2d', { willReadFrequently: needsPixelFilter });
-      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH);
 
       if (needsPixelFilter) {
         const imgData = ctx.getImageData(0, 0, outW, outH);

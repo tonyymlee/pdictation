@@ -654,12 +654,23 @@
         const imgEl = await loadImageElement(originalDataUrl);
 
         let cropRect = null;
+        let cropQuad = null;
         let isCropped = false;
         if (autoCropEnabled) {
-          const detected = detectDocumentRect(imgEl);
-          if (detected) {
-            cropRect = detected;
-            isCropped = true;
+          if (perspectiveCorrectEnabled && typeof detectDocumentQuad === 'function') {
+            const q = detectDocumentQuad(imgEl);
+            if (q && !isRectQuad(q)) {
+              cropQuad = q;
+              cropRect = quadToBoundingRect(q);
+              isCropped = true;
+            }
+          }
+          if (!isCropped) {
+            const detected = detectDocumentRect(imgEl);
+            if (detected) {
+              cropRect = detected;
+              isCropped = true;
+            }
           }
         }
 
@@ -669,7 +680,9 @@
           globalScanFilter,
           globalBrightness,
           globalSharpness,
-          getTextBrightnessOffset()
+          getTextBrightnessOffset(),
+          null,
+          cropQuad
         );
 
         const finalDataUrl = processed ? processed.dataUrl : originalDataUrl;
@@ -683,6 +696,7 @@
           width: processed ? processed.width : imgEl.naturalWidth,
           height: processed ? processed.height : imgEl.naturalHeight,
           cropRect,
+          cropQuad,
           isCropped,
           scanFilter: globalScanFilter,
           brightnessOffset: 0

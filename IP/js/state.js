@@ -29,6 +29,7 @@
     // 應用程式狀態
     let images = [];
     let autoCropEnabled = true;
+    let perspectiveCorrectEnabled = false; // 透視拉正（斜拍轉正面，預設關）
     let farFocusEnabled = true;           // 連拍自動遠焦（預設開）
     let globalScanFilter = 'bw';          // 預設黑白 ('bw' | 'none')
     let globalBrightness = 12;            // -60 ~ +60（預設 +12%）
@@ -93,6 +94,7 @@
     const pageNumLabel = document.getElementById('pageNumLabel');
 
     const autoCropToggle = document.getElementById('autoCropToggle');
+    const perspectiveToggle = document.getElementById('perspectiveToggle');
     const autoCropTrack = document.getElementById('autoCropTrack');
     const autoCropKnob = document.getElementById('autoCropKnob');
     const autoCropLabel = document.getElementById('autoCropLabel');

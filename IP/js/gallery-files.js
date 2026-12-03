@@ -190,13 +190,25 @@
           const imgEl = await loadImageElement(originalDataUrl);
 
           let cropRect = null;
+          let cropQuad = null;
           let isCropped = false;
           if (autoCropEnabled) {
-            const detected = detectDocumentRect(imgEl);
-            if (detected) {
-              cropRect = detected;
-              isCropped = true;
-              croppedCount++;
+            if (perspectiveCorrectEnabled && typeof detectDocumentQuad === 'function') {
+              const q = detectDocumentQuad(imgEl);
+              if (q && !isRectQuad(q)) {
+                cropQuad = q;
+                cropRect = quadToBoundingRect(q);
+                isCropped = true;
+                croppedCount++;
+              }
+            }
+            if (!isCropped) {
+              const detected = detectDocumentRect(imgEl);
+              if (detected) {
+                cropRect = detected;
+                isCropped = true;
+                croppedCount++;
+              }
             }
           }
 
@@ -206,7 +218,9 @@
             globalScanFilter,
             globalBrightness,
             globalSharpness,
-            getTextBrightnessOffset()
+            getTextBrightnessOffset(),
+            null,
+            cropQuad
           );
 
           images.push({
@@ -218,6 +232,7 @@
             width: processed ? processed.width : imgEl.naturalWidth,
             height: processed ? processed.height : imgEl.naturalHeight,
             cropRect,
+            cropQuad,
             isCropped,
             scanFilter: globalScanFilter,
             brightnessOffset: 0
@@ -418,12 +433,23 @@
     async function pushProcessedImageFromDataUrl(originalDataUrl, name) {
       const imgEl = await loadImageElement(originalDataUrl);
       let cropRect = null;
+      let cropQuad = null;
       let isCropped = false;
       if (autoCropEnabled) {
-        const detected = detectDocumentRect(imgEl);
-        if (detected) {
-          cropRect = detected;
-          isCropped = true;
+        if (perspectiveCorrectEnabled && typeof detectDocumentQuad === 'function') {
+          const q = detectDocumentQuad(imgEl);
+          if (q && !isRectQuad(q)) {
+            cropQuad = q;
+            cropRect = quadToBoundingRect(q);
+            isCropped = true;
+          }
+        }
+        if (!isCropped) {
+          const detected = detectDocumentRect(imgEl);
+          if (detected) {
+            cropRect = detected;
+            isCropped = true;
+          }
         }
       }
       const processed = processImageWithRectAndFilter(
@@ -432,7 +458,9 @@
         globalScanFilter,
         globalBrightness,
         globalSharpness,
-        getTextBrightnessOffset()
+        getTextBrightnessOffset(),
+        null,
+        cropQuad
       );
       images.push({
         id: 'img_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8),
@@ -443,6 +471,7 @@
         width: processed ? processed.width : imgEl.naturalWidth,
         height: processed ? processed.height : imgEl.naturalHeight,
         cropRect,
+        cropQuad,
         isCropped,
         scanFilter: globalScanFilter,
         brightnessOffset: 0
@@ -710,7 +739,7 @@
         try {
           const imgEl = await loadImageElement(item.originalDataUrl);
           const overlayEl = item.drawOverlayDataUrl ? await loadImageElement(item.drawOverlayDataUrl) : null;
-          const processed = processImageWithRectAndFilter(imgEl, item.cropRect, mode, effectiveBrightness, globalSharpness, getTextBrightnessOffset(), overlayEl);
+          const processed = processImageWithRectAndFilter(imgEl, item.cropRect, mode, effectiveBrightness, globalSharpness, getTextBrightnessOffset(), overlayEl, item.cropQuad || null);
           if (processed) {
             item.dataUrl = processed.dataUrl;
             item.width = processed.width;

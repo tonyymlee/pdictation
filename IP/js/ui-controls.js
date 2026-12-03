@@ -656,6 +656,29 @@
       syncAutoCropUI();
     });
 
+    function syncPerspectiveUI() {
+      if (!perspectiveToggle) return;
+      perspectiveToggle.setAttribute('aria-checked', String(perspectiveCorrectEnabled));
+      perspectiveToggle.className = perspectiveCorrectEnabled
+        ? 'touch-btn px-2.5 py-1 rounded-xl border border-emerald-600 bg-emerald-600 text-xs font-semibold text-white transition-all shrink-0'
+        : 'touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 transition-all shrink-0';
+    }
+
+    if (perspectiveToggle) {
+      perspectiveToggle.addEventListener('click', (e) => {
+        e.stopPropagation();
+        perspectiveCorrectEnabled = !perspectiveCorrectEnabled;
+        syncPerspectiveUI();
+        showStatus(
+          perspectiveCorrectEnabled
+            ? '已開啟透視校正（自動或手動 4 角拉正斜拍照片）'
+            : '已關閉透視校正（僅使用平行矩形裁切）',
+          'info'
+        );
+      });
+      syncPerspectiveUI();
+    }
+
     function syncFarFocusUI() {
       if (!farFocusToggle) return;
       farFocusToggle.setAttribute('aria-checked', String(farFocusEnabled));
@@ -793,7 +816,8 @@
             globalBrightness + (item.brightnessOffset || 0),
             globalSharpness,
             getTextBrightnessOffset(),
-            overlayEl
+            overlayEl,
+            item.cropQuad || null
           );
           if (processed) {
             item.dataUrl = processed.dataUrl;

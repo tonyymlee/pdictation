@@ -1,17 +1,48 @@
     // =========================================================================
-    // 互動式矩形裁切視窗（支援手機返回鍵關閉裁切預覽而不離開網站）
+    // 互動式矩形／四邊形透視裁切視窗（支援手機返回鍵關閉裁切預覽而不離開網站）
     // =========================================================================
     let activeCropId = null;
     let activeCropImg = null;
-    let activeCropRect = null;
+    let activeCropQuad = null; // { tl:{x,y}, tr:{x,y}, br:{x,y}, bl:{x,y} }
     let activeCropFilter = 'bw';
     let dragMode = null;
     let dragStartPos = null;
-    let dragStartRect = null;
+    let dragStartQuad = null;
 
     const cropFilterOrder = ['bw', 'none', 'enhance'];
     const cropFilterLabels = { bw: '黑白', none: '原圖', enhance: '增亮' };
     let cropFrameAction = 'auto'; // 'auto' | 'full'
+
+    function getFullQuad() {
+      return {
+        tl: { x: 0, y: 0 },
+        tr: { x: 1, y: 0 },
+        br: { x: 1, y: 1 },
+        bl: { x: 0, y: 1 }
+      };
+    }
+
+    function cloneQuad(q) {
+      return {
+        tl: { x: q.tl.x, y: q.tl.y },
+        tr: { x: q.tr.x, y: q.tr.y },
+        br: { x: q.br.x, y: q.br.y },
+        bl: { x: q.bl.x, y: q.bl.y }
+      };
+    }
+
+    function pointInQuad(px, py, q) {
+      const pts = [q.tl, q.tr, q.br, q.bl];
+      let inside = false;
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const xi = pts[i].x, yi = pts[i].y;
+        const xj = pts[j].x, yj = pts[j].y;
+        const intersect = ((yi > py) !== (yj > py)) &&
+          (px < (xj - xi) * (py - yi) / ((yj - yi) || 1e-12) + xi);
+        if (intersect) inside = !inside;
+      }
+      return inside;
+    }
 
     function syncCropFilterButtons() {
       if (cropFilterCycleBtn) {
@@ -35,16 +66,23 @@
       cropFrameCycleBtn.addEventListener('click', () => {
         if (!activeCropImg) return;
         if (cropFrameAction === 'auto') {
-          const detected = detectDocumentRect(activeCropImg);
-          if (detected) {
-            activeCropRect = detected;
+          let detectedQuad = null;
+          if (perspectiveCorrectEnabled && typeof detectDocumentQuad === 'function') {
+            detectedQuad = detectDocumentQuad(activeCropImg);
+          }
+          if (!detectedQuad) {
+            const detected = detectDocumentRect(activeCropImg);
+            if (detected) detectedQuad = rectToQuad(detected);
+          }
+          if (detectedQuad) {
+            activeCropQuad = detectedQuad;
           } else {
-            activeCropRect = { left: 0, top: 0, right: 1, bottom: 1 };
+            activeCropQuad = getFullQuad();
             showStatus('此圖片已是滿版或無明顯邊框，已保留全圖。', 'info');
           }
           cropFrameAction = 'full';
         } else {
-          activeCropRect = { left: 0, top: 0, right: 1, bottom: 1 };
+          activeCropQuad = getFullQuad();
           cropFrameAction = 'auto';
         }
         syncCropFilterButtons();
@@ -53,7 +91,7 @@
     }
 
     function drawCropEditor() {
-      if (!activeCropImg || !activeCropRect) return;
+      if (!activeCropImg || !activeCropQuad) return;
       const wrapRect = cropCanvasWrap.getBoundingClientRect();
       const availW = Math.max(200, wrapRect.width - 24);
       const availH = Math.max(200, wrapRect.height - 24);
@@ -86,46 +124,60 @@
       ctx.drawImage(activeCropImg, 0, 0, drawW, drawH);
       ctx.filter = 'none';
 
-      const x0 = activeCropRect.left * drawW;
-      const y0 = activeCropRect.top * drawH;
-      const x1 = activeCropRect.right * drawW;
-      const y1 = activeCropRect.bottom * drawH;
-      const rw = x1 - x0;
-      const rh = y1 - y0;
+      const tl = { x: activeCropQuad.tl.x * drawW, y: activeCropQuad.tl.y * drawH };
+      const tr = { x: activeCropQuad.tr.x * drawW, y: activeCropQuad.tr.y * drawH };
+      const br = { x: activeCropQuad.br.x * drawW, y: activeCropQuad.br.y * drawH };
+      const bl = { x: activeCropQuad.bl.x * drawW, y: activeCropQuad.bl.y * drawH };
 
       ctx.save();
       ctx.fillStyle = 'rgba(15, 23, 42, 0.58)';
       ctx.beginPath();
       ctx.rect(0, 0, drawW, drawH);
-      ctx.rect(x0, y0, rw, rh);
+      ctx.moveTo(tl.x, tl.y);
+      ctx.lineTo(tr.x, tr.y);
+      ctx.lineTo(br.x, br.y);
+      ctx.lineTo(bl.x, bl.y);
+      ctx.closePath();
       ctx.fill('evenodd');
       ctx.restore();
 
       ctx.save();
       ctx.strokeStyle = '#34d399';
       ctx.lineWidth = 2.5;
-      ctx.strokeRect(x0, y0, rw, rh);
+      ctx.beginPath();
+      ctx.moveTo(tl.x, tl.y);
+      ctx.lineTo(tr.x, tr.y);
+      ctx.lineTo(br.x, br.y);
+      ctx.lineTo(bl.x, bl.y);
+      ctx.closePath();
+      ctx.stroke();
 
+      // 三等分透視參考線
       ctx.strokeStyle = 'rgba(52, 211, 153, 0.35)';
       ctx.lineWidth = 1;
+      const lerpPt = (p1, p2, t) => ({ x: p1.x + (p2.x - p1.x) * t, y: p1.y + (p2.y - p1.y) * t });
       for (const t of [1 / 3, 2 / 3]) {
+        const topP = lerpPt(tl, tr, t);
+        const botP = lerpPt(bl, br, t);
         ctx.beginPath();
-        ctx.moveTo(x0 + rw * t, y0);
-        ctx.lineTo(x0 + rw * t, y1);
+        ctx.moveTo(topP.x, topP.y);
+        ctx.lineTo(botP.x, botP.y);
         ctx.stroke();
 
+        const leftP = lerpPt(tl, bl, t);
+        const rightP = lerpPt(tr, br, t);
         ctx.beginPath();
-        ctx.moveTo(x0, y0 + rh * t);
-        ctx.lineTo(x1, y0 + rh * t);
+        ctx.moveTo(leftP.x, leftP.y);
+        ctx.lineTo(rightP.x, rightP.y);
         ctx.stroke();
       }
       ctx.restore();
 
       const handles = [
-        { key: 'tl', x: x0, y: y0 },
-        { key: 'tr', x: x1, y: y0 },
-        { key: 'br', x: x1, y: y1 },
-        { key: 'bl', x: x0, y: y1 }
+        { key: 'tl', x: tl.x, y: tl.y },
+        { key: 'tr', x: tr.x, y: tr.y },
+        { key: 'br', x: br.x, y: br.y },
+        { key: 'bl', x: bl.x, y: bl.y }
       ];
 
       handles.forEach((h) => {
@@ -182,12 +234,25 @@
       // 預覽含目前旋轉角度
       activeCropImg = await loadImageWithRotation(item.originalDataUrl, item.rotation || 0);
 
-      // 已旋轉預覽時，裁切框以旋轉後影像為準（重新偵測較合理）
-      if (item.cropRect && !(item.rotation % 360)) {
-        activeCropRect = { ...item.cropRect };
+      if (item.cropQuad && !(item.rotation % 360)) {
+        activeCropQuad = cloneQuad(item.cropQuad);
+      } else if (item.cropRect && !(item.rotation % 360)) {
+        activeCropQuad = rectToQuad(item.cropRect);
       } else {
-        const detected = detectDocumentRect(activeCropImg);
-        activeCropRect = detected || { left: 0.02, top: 0.02, right: 0.98, bottom: 0.98 };
+        let detectedQuad = null;
+        if (perspectiveCorrectEnabled && typeof detectDocumentQuad === 'function') {
+          detectedQuad = detectDocumentQuad(activeCropImg);
+        }
+        if (!detectedQuad) {
+          const detected = detectDocumentRect(activeCropImg);
+          if (detected) detectedQuad = rectToQuad(detected);
+        }
+        activeCropQuad = detectedQuad || {
+          tl: { x: 0.02, y: 0.02 },
+          tr: { x: 0.98, y: 0.02 },
+          br: { x: 0.98, y: 0.98 },
+          bl: { x: 0.02, y: 0.98 }
+        };
       }
 
       requestAnimationFrame(drawCropEditor);
@@ -205,13 +270,13 @@
     }
 
     cropCanvas.addEventListener('pointerdown', (e) => {
-      if (!activeCropRect) return;
+      if (!activeCropQuad) return;
       const pos = getPointerNormPos(e);
       const handles = [
-        { key: 'tl', x: activeCropRect.left * pos.w, y: activeCropRect.top * pos.h },
-        { key: 'tr', x: activeCropRect.right * pos.w, y: activeCropRect.top * pos.h },
-        { key: 'br', x: activeCropRect.right * pos.w, y: activeCropRect.bottom * pos.h },
-        { key: 'bl', x: activeCropRect.left * pos.w, y: activeCropRect.bottom * pos.h }
+        { key: 'tl', x: activeCropQuad.tl.x * pos.w, y: activeCropQuad.tl.y * pos.h },
+        { key: 'tr', x: activeCropQuad.tr.x * pos.w, y: activeCropQuad.tr.y * pos.h },
+        { key: 'br', x: activeCropQuad.br.x * pos.w, y: activeCropQuad.br.y * pos.h },
+        { key: 'bl', x: activeCropQuad.bl.x * pos.w, y: activeCropQuad.bl.y * pos.h }
       ];
 
       let closest = null;
@@ -226,13 +291,10 @@
 
       if (closest) {
         dragMode = closest;
-      } else if (
-        pos.x >= activeCropRect.left && pos.x <= activeCropRect.right &&
-        pos.y >= activeCropRect.top && pos.y <= activeCropRect.bottom
-      ) {
+      } else if (pointInQuad(pos.x, pos.y, activeCropQuad)) {
         dragMode = 'move';
         dragStartPos = { x: pos.x, y: pos.y };
-        dragStartRect = { ...activeCropRect };
+        dragStartQuad = cloneQuad(activeCropQuad);
       }
 
       if (dragMode) {
@@ -242,35 +304,65 @@
     });
 
     cropCanvas.addEventListener('pointermove', (e) => {
-      if (!dragMode || !activeCropRect) return;
+      if (!dragMode || !activeCropQuad) return;
       const pos = getPointerNormPos(e);
       const minSize = 0.08;
 
-      if (dragMode === 'tl') {
-        activeCropRect.left = Math.min(pos.x, activeCropRect.right - minSize);
-        activeCropRect.top = Math.min(pos.y, activeCropRect.bottom - minSize);
-      } else if (dragMode === 'tr') {
-        activeCropRect.right = Math.max(pos.x, activeCropRect.left + minSize);
-        activeCropRect.top = Math.min(pos.y, activeCropRect.bottom - minSize);
-      } else if (dragMode === 'br') {
-        activeCropRect.right = Math.max(pos.x, activeCropRect.left + minSize);
-        activeCropRect.bottom = Math.max(pos.y, activeCropRect.top + minSize);
-      } else if (dragMode === 'bl') {
-        activeCropRect.left = Math.min(pos.x, activeCropRect.right - minSize);
-        activeCropRect.bottom = Math.max(pos.y, activeCropRect.top + minSize);
-      } else if (dragMode === 'move' && dragStartPos && dragStartRect) {
-        const dx = pos.x - dragStartPos.x;
-        const dy = pos.y - dragStartPos.y;
-        const rw = dragStartRect.right - dragStartRect.left;
-        const rh = dragStartRect.bottom - dragStartRect.top;
-        const newLeft = Math.max(0, Math.min(1 - rw, dragStartRect.left + dx));
-        const newTop = Math.max(0, Math.min(1 - rh, dragStartRect.top + dy));
-        activeCropRect = {
-          left: newLeft,
-          top: newTop,
-          right: newLeft + rw,
-          bottom: newTop + rh
+      if (dragMode === 'move' && dragStartPos && dragStartQuad) {
+        const minX = Math.min(dragStartQuad.tl.x, dragStartQuad.tr.x, dragStartQuad.br.x, dragStartQuad.bl.x);
+        const maxX = Math.max(dragStartQuad.tl.x, dragStartQuad.tr.x, dragStartQuad.br.x, dragStartQuad.bl.x);
+        const minY = Math.min(dragStartQuad.tl.y, dragStartQuad.tr.y, dragStartQuad.br.y, dragStartQuad.bl.y);
+        const maxY = Math.max(dragStartQuad.tl.y, dragStartQuad.tr.y, dragStartQuad.br.y, dragStartQuad.bl.y);
+        const dx = Math.max(-minX, Math.min(1 - maxX, pos.x - dragStartPos.x));
+        const dy = Math.max(-minY, Math.min(1 - maxY, pos.y - dragStartPos.y));
+        activeCropQuad = {
+          tl: { x: dragStartQuad.tl.x + dx, y: dragStartQuad.tl.y + dy },
+          tr: { x: dragStartQuad.tr.x + dx, y: dragStartQuad.tr.y + dy },
+          br: { x: dragStartQuad.br.x + dx, y: dragStartQuad.br.y + dy },
+          bl: { x: dragStartQuad.bl.x + dx, y: dragStartQuad.bl.y + dy }
         };
+      } else if (perspectiveCorrectEnabled) {
+        // 4 角點獨立移動（支援梯形／斜拍透視拉正）
+        if (dragMode === 'tl') {
+          activeCropQuad.tl.x = Math.min(pos.x, activeCropQuad.tr.x - minSize, activeCropQuad.br.x - minSize);
+          activeCropQuad.tl.y = Math.min(pos.y, activeCropQuad.bl.y - minSize, activeCropQuad.br.y - minSize);
+        } else if (dragMode === 'tr') {
+          activeCropQuad.tr.x = Math.max(pos.x, activeCropQuad.tl.x + minSize, activeCropQuad.bl.x + minSize);
+          activeCropQuad.tr.y = Math.min(pos.y, activeCropQuad.br.y - minSize, activeCropQuad.bl.y - minSize);
+        } else if (dragMode === 'br') {
+          activeCropQuad.br.x = Math.max(pos.x, activeCropQuad.bl.x + minSize, activeCropQuad.tl.x + minSize);
+          activeCropQuad.br.y = Math.max(pos.y, activeCropQuad.tr.y + minSize, activeCropQuad.tl.y + minSize);
+        } else if (dragMode === 'bl') {
+          activeCropQuad.bl.x = Math.min(pos.x, activeCropQuad.br.x - minSize, activeCropQuad.tr.x - minSize);
+          activeCropQuad.bl.y = Math.max(pos.y, activeCropQuad.tl.y + minSize, activeCropQuad.tr.y + minSize);
+        }
+      } else {
+        // 關閉透視校正時，維持平行矩形拖曳
+        if (dragMode === 'tl') {
+          const nx = Math.min(pos.x, activeCropQuad.tr.x - minSize);
+          const ny = Math.min(pos.y, activeCropQuad.bl.y - minSize);
+          activeCropQuad.tl = { x: nx, y: ny };
+          activeCropQuad.bl.x = nx;
+          activeCropQuad.tr.y = ny;
+        } else if (dragMode === 'tr') {
+          const nx = Math.max(pos.x, activeCropQuad.tl.x + minSize);
+          const ny = Math.min(pos.y, activeCropQuad.br.y - minSize);
+          activeCropQuad.tr = { x: nx, y: ny };
+          activeCropQuad.br.x = nx;
+          activeCropQuad.tl.y = ny;
+        } else if (dragMode === 'br') {
+          const nx = Math.max(pos.x, activeCropQuad.bl.x + minSize);
+          const ny = Math.max(pos.y, activeCropQuad.tr.y + minSize);
+          activeCropQuad.br = { x: nx, y: ny };
+          activeCropQuad.tr.x = nx;
+          activeCropQuad.bl.y = ny;
+        } else if (dragMode === 'bl') {
+          const nx = Math.min(pos.x, activeCropQuad.br.x - minSize);
+          const ny = Math.max(pos.y, activeCropQuad.tl.y + minSize);
+          activeCropQuad.bl = { x: nx, y: ny };
+          activeCropQuad.tl.x = nx;
+          activeCropQuad.br.y = ny;
+        }
       }
 
       drawCropEditor();
@@ -314,25 +406,30 @@
     });
 
     if (cropApplyBtn) cropApplyBtn.addEventListener('click', () => {
-      if (!activeCropId || !activeCropImg || !activeCropRect) return;
+      if (!activeCropId || !activeCropImg || !activeCropQuad) return;
       const idx = images.findIndex((i) => i.id === activeCropId);
       if (idx === -1) return;
 
       const isFullFrame =
-        activeCropRect.left <= 0.005 &&
-        activeCropRect.top <= 0.005 &&
-        activeCropRect.right >= 0.995 &&
-        activeCropRect.bottom >= 0.995;
+        isRectQuad(activeCropQuad) &&
+        activeCropQuad.tl.x <= 0.005 &&
+        activeCropQuad.tl.y <= 0.005 &&
+        activeCropQuad.br.x >= 0.995 &&
+        activeCropQuad.br.y >= 0.995;
 
-      const cropRectToUse = isFullFrame ? null : { ...activeCropRect };
-      // activeCropImg 已含旋轉預覽，直接處理後寫回
+      const isWarped = !isFullFrame && perspectiveCorrectEnabled && !isRectQuad(activeCropQuad);
+      const quadToUse = isFullFrame ? null : cloneQuad(activeCropQuad);
+      const rectToUse = isFullFrame ? null : quadToBoundingRect(activeCropQuad);
+
       const processed = processImageWithRectAndFilter(
         activeCropImg,
-        cropRectToUse,
+        rectToUse,
         activeCropFilter,
         globalBrightness + (images[idx].brightnessOffset || 0),
         globalSharpness,
-        getTextBrightnessOffset()
+        getTextBrightnessOffset(),
+        null,
+        isWarped ? quadToUse : null
       );
 
       if (processed) {
@@ -341,9 +438,9 @@
         images[idx].height = processed.height;
         images[idx].scanFilter = activeCropFilter;
         images[idx].isCropped = !isFullFrame;
-        // 旋轉已燒進 activeCropImg.src（未套濾鏡的原色底圖），保留 cropRect 讓之後切換「原圖 / 黑白」仍可套用裁切框！
         images[idx].rotation = 0;
-        images[idx].cropRect = cropRectToUse;
+        images[idx].cropRect = rectToUse;
+        images[idx].cropQuad = isWarped ? quadToUse : null;
         if (activeCropImg.src) {
           images[idx].originalDataUrl = activeCropImg.src;
         }
@@ -352,7 +449,7 @@
       invalidatePdfCache();
       renderGrid();
       closeCropModal(false);
-      showStatus('已更新矩形裁切與掃描效果。', 'success');
+      showStatus(isWarped ? '已完成透視校正拉正與裁切。' : '已更新矩形裁切與掃描效果。', 'success');
     });
 
     // =========================================================================
@@ -495,7 +592,8 @@
         globalBrightness + (item.brightnessOffset || 0),
         globalSharpness,
         getTextBrightnessOffset(),
-        null
+        null,
+        rot ? null : (item.cropQuad || null)
       );
       drawBaseImg = await loadImageElement(baseProcessed ? baseProcessed.dataUrl : item.dataUrl);
       drawExistingOverlayImg = item.drawOverlayDataUrl ? await loadImageWithRotation(item.drawOverlayDataUrl, rot) : null;
@@ -847,6 +945,7 @@
           if (rot) {
             images[idx].originalDataUrl = origRotImg.src;
             images[idx].cropRect = null;
+            images[idx].cropQuad = null;
             images[idx].rotation = 0;
           }
           images[idx].drawOverlayDataUrl = overlayDataUrl;
@@ -858,7 +957,8 @@
             globalBrightness + (images[idx].brightnessOffset || 0),
             globalSharpness,
             getTextBrightnessOffset(),
-            overlayEl
+            overlayEl,
+            images[idx].cropQuad || null
           );
           if (processed) {
             images[idx].dataUrl = processed.dataUrl;
