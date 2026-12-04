@@ -742,6 +742,7 @@
           cropQuad,
           isCropped,
           scanFilter: globalScanFilter,
+          scanFilterCustom: false,
           brightnessOffset: 0
         });
 

@@ -235,6 +235,7 @@
             cropQuad,
             isCropped,
             scanFilter: globalScanFilter,
+            scanFilterCustom: false,
             brightnessOffset: 0
           });
         } catch (err) {
@@ -475,6 +476,7 @@
         cropQuad,
         isCropped,
         scanFilter: globalScanFilter,
+        scanFilterCustom: false,
         brightnessOffset: 0
       });
       return isCropped;
@@ -615,6 +617,16 @@
             ${showPageNumbers ? `<span class="absolute bottom-2 right-2 bg-white/95 text-slate-900 border border-slate-300 text-[8.5px] font-semibold px-1.5 py-0.5 rounded shadow-xs pointer-events-none">Page ${index + 1}/${images.length}</span>` : ''}
             <button
               type="button"
+              data-action="toggle-filter"
+              data-id="${item.id}"
+              class="absolute top-2 right-20 h-8 px-2 rounded-lg border text-[11px] font-bold flex items-center justify-center shadow-xs transition-colors ${item.scanFilterCustom ? 'bg-indigo-600 border-indigo-500 text-white' : 'bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'}"
+              title="切換此頁黑白 / 原圖（僅影響此頁；預設跟隨全域設定）"
+              aria-label="切換此頁黑白或原圖"
+            >
+              ${(item.scanFilter || globalScanFilter) === 'bw' ? '黑白' : '原圖'}
+            </button>
+            <button
+              type="button"
               data-action="dim"
               data-id="${item.id}"
               class="absolute top-2 right-11 w-8 h-8 rounded-lg border flex items-center justify-center shadow-xs transition-colors ${item.brightnessOffset === -18 ? 'bg-amber-500/20 border-amber-400 text-amber-400' : 'bg-white/90 dark:bg-slate-800/90 text-amber-500 dark:text-amber-400 border-slate-200 dark:border-slate-700 hover:bg-amber-50 dark:hover:bg-slate-700'}"
@@ -737,7 +749,40 @@
       const idx = images.findIndex((i) => i.id === id);
       if (idx === -1) return;
 
-      if (action === 'dim') {
+      if (action === 'toggle-filter') {
+        const item = images[idx];
+        const curMode = item.scanFilter || globalScanFilter;
+        const nextMode = curMode === 'bw' ? 'none' : 'bw';
+        item.scanFilter = nextMode;
+        item.scanFilterCustom = nextMode !== globalScanFilter;
+        try {
+          const imgEl = await loadImageElement(item.originalDataUrl);
+          const overlayEl = item.drawOverlayDataUrl ? await loadImageElement(item.drawOverlayDataUrl) : null;
+          const processed = processImageWithRectAndFilter(
+            imgEl,
+            item.cropRect,
+            nextMode,
+            globalBrightness + (item.brightnessOffset || 0),
+            globalSharpness,
+            getTextBrightnessOffset(),
+            overlayEl,
+            item.cropQuad || null
+          );
+          if (processed) {
+            item.dataUrl = processed.dataUrl;
+            item.width = processed.width;
+            item.height = processed.height;
+          }
+          invalidatePdfCache();
+          renderGrid();
+          showStatus(
+            `第 ${idx + 1} 頁已切換為「${nextMode === 'bw' ? '黑白' : '原圖'}」${item.scanFilterCustom ? '（此頁獨立設定）' : '（已跟隨全域設定）'}。`,
+            'info'
+          );
+        } catch (err) {
+          console.error('切換單頁黑白/原圖失敗:', err);
+        }
+      } else if (action === 'dim') {
         const item = images[idx];
         item.brightnessOffset = item.brightnessOffset === -18 ? 0 : -18;
         const effectiveBrightness = globalBrightness + item.brightnessOffset;

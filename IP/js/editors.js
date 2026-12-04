@@ -430,6 +430,7 @@
         images[idx].width = processed.width;
         images[idx].height = processed.height;
         images[idx].scanFilter = activeCropFilter;
+        images[idx].scanFilterCustom = activeCropFilter !== globalScanFilter;
         images[idx].isCropped = !isFullFrame;
         images[idx].rotation = 0;
         images[idx].cropRect = rectToUse;

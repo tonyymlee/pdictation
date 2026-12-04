@@ -1169,7 +1169,7 @@
 
       for (let i = 0; i < images.length; i++) {
         const item = images[i];
-        if (overrideFilter !== null) {
+        if (overrideFilter !== null && !item.scanFilterCustom) {
           item.scanFilter = overrideFilter;
         }
         const mode = item.scanFilter || globalScanFilter;
