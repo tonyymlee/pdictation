@@ -9,7 +9,7 @@
   <meta http-equiv="Expires" content="0" />
   <script>
     (function () {
-      var APP_VERSION = '2026.12.04.29'; // 每次更新修改此版本號
+      var APP_VERSION = '2026.12.04.30'; // 每次更新修改此版本號
       var STORAGE_KEY = 'pdfmerge_app_version';
       var saved = null;
       try { saved = localStorage.getItem(STORAGE_KEY); } catch (_) {}
@@ -47,7 +47,7 @@
       theme: {
         extend: {
           colors: {
-            // 主色調 #80f0ff（青藍）— 仍沿用 indigo-* class 名稱
+            // 深色模式維持青藍主色調 (#80f0ff)；淺色模式透過下方 html:not(.dark) 覆寫為 #6e0b80 / #dfa0eb
             indigo: {
               50:  '#e8fdff',
               100: '#c5f9ff',
@@ -70,7 +70,7 @@
       const isDark = savedTheme !== 'light';
       document.documentElement.classList.toggle('dark', isDark);
       const meta = document.getElementById('themeColorMeta');
-      if (meta) meta.setAttribute('content', isDark ? '#0f172a' : '#14b8cc');
+      if (meta) meta.setAttribute('content', isDark ? '#0f172a' : '#6e0b80');
     })();
   </script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -81,6 +81,35 @@
   <script>
     document.write('<link rel="stylesheet" href="styles.css?v=' + encodeURIComponent(window.__APP_VER__ || Date.now()) + '" />');
   </script>
+  <style>
+    /* 淺色模式專屬色調：深色 #6e0b80、淺色 #dfa0eb（深色模式維持原本青藍不變） */
+    html:not(.dark) .bg-indigo-50 { background-color: #f8ebfa !important; }
+    html:not(.dark) .hover\:bg-indigo-50:hover { background-color: #f3dcf7 !important; }
+    html:not(.dark) .bg-indigo-100,
+    html:not(.dark) .hover\:bg-indigo-100:hover { background-color: #dfa0eb !important; }
+    html:not(.dark) .active\:bg-indigo-200:active { background-color: #d284e0 !important; }
+    html:not(.dark) .bg-indigo-500 { background-color: #8f2aa1 !important; }
+    html:not(.dark) .bg-indigo-600 { background-color: #6e0b80 !important; }
+    html:not(.dark) .hover\:bg-indigo-700:hover { background-color: #570866 !important; }
+    html:not(.dark) .active\:bg-indigo-800:active { background-color: #460652 !important; }
+
+    html:not(.dark) .text-indigo-600,
+    html:not(.dark) .text-indigo-700,
+    html:not(.dark) .hover\:text-indigo-600:hover { color: #6e0b80 !important; }
+
+    html:not(.dark) .border-indigo-200 { border-color: #dfa0eb !important; }
+    html:not(.dark) .border-indigo-400\/70 { border-color: rgba(223, 160, 235, 0.85) !important; }
+    html:not(.dark) .border-indigo-500,
+    html:not(.dark) .hover\:border-indigo-300:hover,
+    html:not(.dark) .hover\:border-indigo-400:hover,
+    html:not(.dark) .focus\:border-indigo-500:focus { border-color: #6e0b80 !important; }
+    html:not(.dark) .focus\:ring-indigo-500:focus,
+    html:not(.dark) .focus\:ring-indigo-500\/40:focus { --tw-ring-color: rgba(110, 11, 128, 0.45) !important; }
+
+    html:not(.dark) .accent-indigo-600 { accent-color: #6e0b80 !important; }
+    html:not(.dark) .bg-emerald-600 { background-color: #6e0b80 !important; }
+    html:not(.dark) .border-emerald-600 { border-color: #6e0b80 !important; }
+  </style>
 </head>
 <body class="min-h-screen flex flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-200">
 
