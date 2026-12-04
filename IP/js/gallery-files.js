@@ -138,7 +138,7 @@
             const pages = await expandPdfToPageImages(file);
             for (const page of pages) {
               const id = 'gal_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8);
-              galleryItems.push({ id: id, name: page.name, dataUrl: page.dataUrl });
+              galleryItems.push({ id: id, name: page.name, dataUrl: page.dataUrl, isPdfPage: true });
               ok++;
             }
             continue;
@@ -192,7 +192,7 @@
           let cropRect = null;
           let cropQuad = null;
           let isCropped = false;
-          if (autoCropEnabled) {
+          if (autoCropEnabled && !item.isPdfPage) {
             if (perspectiveCorrectEnabled && typeof detectDocumentQuad === 'function') {
               const q = detectDocumentQuad(imgEl);
               if (q && !isRectQuad(q)) {
@@ -431,12 +431,12 @@
       return pages;
     }
 
-    async function pushProcessedImageFromDataUrl(originalDataUrl, name) {
+    async function pushProcessedImageFromDataUrl(originalDataUrl, name, skipAutoCrop = false) {
       const imgEl = await loadImageElement(originalDataUrl);
       let cropRect = null;
       let cropQuad = null;
       let isCropped = false;
-      if (autoCropEnabled) {
+      if (autoCropEnabled && !skipAutoCrop) {
         if (perspectiveCorrectEnabled && typeof detectDocumentQuad === 'function') {
           const q = detectDocumentQuad(imgEl);
           if (q && !isRectQuad(q)) {
@@ -500,8 +500,7 @@
           if (isPdfFile(file)) {
             const pages = await expandPdfToPageImages(file);
             for (const page of pages) {
-              const cropped = await pushProcessedImageFromDataUrl(page.dataUrl, page.name);
-              if (cropped) croppedCount++;
+              await pushProcessedImageFromDataUrl(page.dataUrl, page.name, true);
               added++;
               pdfPages++;
             }

@@ -228,8 +228,6 @@
 
       activeCropId = itemId;
       activeCropFilter = item.scanFilter || globalScanFilter;
-      cropFrameAction = 'auto';
-      syncCropFilterButtons();
 
       cropModal.classList.remove('hidden');
       pushHistoryLayer('crop');
@@ -239,24 +237,16 @@
 
       if (item.cropQuad && !(item.rotation % 360)) {
         activeCropQuad = cloneQuad(item.cropQuad);
+        cropFrameAction = 'full';
       } else if (item.cropRect && !(item.rotation % 360)) {
         activeCropQuad = rectToQuad(item.cropRect);
+        cropFrameAction = 'full';
       } else {
-        let detectedQuad = null;
-        if (perspectiveCorrectEnabled && typeof detectDocumentQuad === 'function') {
-          detectedQuad = detectDocumentQuad(activeCropImg);
-        }
-        if (!detectedQuad) {
-          const detected = detectDocumentRect(activeCropImg);
-          if (detected) detectedQuad = rectToQuad(detected);
-        }
-        activeCropQuad = detectedQuad || {
-          tl: { x: 0.02, y: 0.02 },
-          tr: { x: 0.98, y: 0.02 },
-          br: { x: 0.98, y: 0.98 },
-          bl: { x: 0.02, y: 0.98 }
-        };
+        // 未裁切（含「裁切」關閉、已還原全圖，或從 PDF 匯入的 A4 頁面）：預設維持滿版全圖框，不強制自動縮框
+        activeCropQuad = getFullQuad();
+        cropFrameAction = 'auto';
       }
+      syncCropFilterButtons();
 
       requestAnimationFrame(drawCropEditor);
     }
