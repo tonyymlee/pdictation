@@ -1,0 +1,403 @@
+    // PDF 產生與右下角頁碼繪製（頁碼字體縮小 15%）
+    // =========================================================================
+    function renderRotatedImageForPdf(item, quality) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = quality >= 0.95 ? 4000 : quality >= 0.85 ? 2400 : 1600;
+          let srcW = img.naturalWidth;
+          let srcH = img.naturalHeight;
+
+          if (srcW > maxDim || srcH > maxDim) {
+            const scale = maxDim / Math.max(srcW, srcH);
+            srcW = Math.round(srcW * scale);
+            srcH = Math.round(srcH * scale);
+          }
+
+          const rot = item.rotation % 360;
+          const swap = rot === 90 || rot === 270;
+          const canvasW = swap ? srcH : srcW;
+          const canvasH = swap ? srcW : srcH;
+
+          const canvas = document.createElement('canvas');
+          canvas.width = canvasW;
+          canvas.height = canvasH;
+          const ctx = canvas.getContext('2d');
+
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvasW, canvasH);
+
+          ctx.translate(canvasW / 2, canvasH / 2);
+          ctx.rotate((rot * Math.PI) / 180);
+          ctx.drawImage(img, -srcW / 2, -srcH / 2, srcW, srcH);
+
+          const jpegDataUrl = canvas.toDataURL('image/jpeg', quality);
+          canvas.width = 0;
+          canvas.height = 0;
+
+          resolve({ dataUrl: jpegDataUrl, width: canvasW, height: canvasH });
+        };
+        img.onerror = reject;
+        img.src = item.dataUrl;
+      });
+    }
+
+    function drawBottomRightPageNumber(doc, pageIndex, totalPages, pageW, pageH) {
+      const label = `Page ${pageIndex}/${totalPages}`;
+
+      const fontSize = Math.max(8, Math.round(Math.min(pageW, pageH) * 0.047));
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(fontSize);
+
+      const textW = doc.getTextWidth(label);
+      const textH = fontSize * 0.352778;
+      const padX = Math.max(2, textH * 0.5);
+      const padY = Math.max(1.2, textH * 0.3);
+      const edgeX = Math.max(5, Math.min(10, pageW * 0.03));
+      const edgeY = Math.max(5, Math.min(10, pageH * 0.025));
+
+      const boxW = textW + padX * 2;
+      const boxH = textH + padY * 2;
+      const boxX = pageW - edgeX - boxW;
+      const boxY = pageH - edgeY - boxH;
+
+      doc.setFillColor(255, 255, 255);
+      doc.roundedRect(boxX, boxY, boxW, boxH, 1.2, 1.2, 'F');
+
+      doc.setTextColor(15, 23, 42);
+      const textBaselineY = boxY + padY + textH * 0.82;
+      doc.text(label, boxX + boxW - padX, textBaselineY, { align: 'right' });
+    }
+
+    function getSanitizedFilename() {
+      if (typeof normalizeFilenameEndTag === 'function') {
+        normalizeFilenameEndTag(null);
+      }
+      const raw = (pdfFilenameInput.value || defaultFilePrefix).trim();
+      const cleaned = raw.replace(/[<>:"/\\|?*]+/g, '-').replace(/\.pdf$/i, '') || defaultFilePrefix;
+      return `${cleaned}.pdf`;
+    }
+
+    async function buildPdfBlob() {
+      const pageSize = pageSizeSelect.value;
+      const imageFit = selectedImageFit;
+      const quality = selectedQuality || 0.85;
+      const margin = selectedMargin;
+      const totalPages = images.length;
+
+      let doc = null;
+
+      for (let i = 0; i < totalPages; i++) {
+        showStatus(`正在處理第 ${i + 1} / ${totalPages} 頁...`, 'info');
+        const rendered = await renderRotatedImageForPdf(images[i], quality);
+
+        let pageW, pageH;
+
+        if (pageSize === 'fit') {
+          const pxToMm = 25.4 / 96;
+          pageW = Math.max(20, rendered.width * pxToMm);
+          pageH = Math.max(20, rendered.height * pxToMm);
+          const orient = pageW >= pageH ? 'l' : 'p';
+
+          if (!doc) {
+            doc = new jsPDF({ orientation: orient, unit: 'mm', format: [pageW, pageH], compress: true });
+          } else {
+            doc.addPage([pageW, pageH], orient);
+          }
+
+          doc.addImage(rendered.dataUrl, 'JPEG', 0, 0, pageW, pageH, undefined, 'FAST');
+        } else {
+          const orient = selectedOrientation === 'landscape' ? 'l' : 'p';
+          // A4 = 210×297；F4 = 210×330（常見香港／亞洲用紙）
+          const formatSpec = pageSize === 'f4' ? [210, 330] : pageSize;
+          if (!doc) {
+            doc = new jsPDF({ orientation: orient, unit: 'mm', format: formatSpec, compress: true });
+          } else {
+            doc.addPage(formatSpec, orient);
+          }
+
+          pageW = doc.internal.pageSize.getWidth();
+          pageH = doc.internal.pageSize.getHeight();
+          const topMargin = margin;
+          const bottomMargin = showPageNumbers ? Math.max(margin, 14) : margin;
+          const availW = Math.max(10, pageW - margin * 2);
+          const availH = Math.max(10, pageH - topMargin - bottomMargin);
+
+          const imgRatio = rendered.width / rendered.height;
+          const boxRatio = availW / availH;
+
+          let drawW, drawH, offsetX, offsetY;
+
+          if (imageFit === 'cover') {
+            if (imgRatio > boxRatio) {
+              drawH = availH;
+              drawW = drawH * imgRatio;
+            } else {
+              drawW = availW;
+              drawH = drawW / imgRatio;
+            }
+            offsetX = margin + (availW - drawW) / 2;
+            offsetY = topMargin + (availH - drawH) / 2;
+          } else {
+            if (imgRatio > boxRatio) {
+              drawW = availW;
+              drawH = drawW / imgRatio;
+            } else {
+              drawH = availH;
+              drawW = drawH * imgRatio;
+            }
+            offsetX = margin + (availW - drawW) / 2;
+            offsetY = topMargin + (availH - drawH) / 2;
+          }
+
+          doc.addImage(rendered.dataUrl, 'JPEG', offsetX, offsetY, drawW, drawH, undefined, 'FAST');
+        }
+
+        if (showPageNumbers) {
+          drawBottomRightPageNumber(doc, i + 1, totalPages, pageW, pageH);
+        }
+      }
+
+      const filename = getSanitizedFilename();
+      const blob = doc.output('blob');
+      lastGeneratedBlob = blob;
+      lastGeneratedFilename = filename;
+      return { blob, filename };
+    }
+
+    function triggerDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    }
+
+    async function ensurePdfReady() {
+      if (lastGeneratedBlob) {
+        return { blob: lastGeneratedBlob, filename: lastGeneratedFilename };
+      }
+      return await buildPdfBlob();
+    }
+
+    async function handleConvertAndDownload() {
+      if (images.length === 0 || isConverting) return;
+      isConverting = true;
+      updatePdfPageCount();
+      showStatus('正在建立 PDF…', 'info');
+
+      try {
+        const { blob, filename } = await buildPdfBlob();
+        triggerDownload(blob, filename);
+        showStatus(`已下載「${filename}」（共 ${images.length} 頁）。`, 'success');
+      } catch (err) {
+        console.error('建立 PDF 失敗:', err);
+        showStatus('建立 PDF 失敗，請嘗試降低圖片品質後重試。', 'error');
+      } finally {
+        isConverting = false;
+        updatePdfPageCount();
+      }
+    }
+
+    // 建立 PDF 按鈕（手機底部 + 頂部 + 隱藏桌面按鈕）
+    if (convertBtn) convertBtn.addEventListener('click', handleConvertAndDownload);
+    if (headerConvertBtn) headerConvertBtn.addEventListener('click', handleConvertAndDownload);
+    if (mobileConvertBtn) mobileConvertBtn.addEventListener('click', handleConvertAndDownload);
+
+    // 匯出 JPG：把已匯入／處理後的照片下載成真正的圖片檔（不是檔名圖）
+    function getJpgBaseName() {
+      if (typeof normalizeFilenameEndTag === 'function') {
+        normalizeFilenameEndTag(null);
+      }
+      const raw = (pdfFilenameInput.value || defaultFilePrefix).trim();
+      let cleaned = raw.replace(/[<>:"/\\|?*]+/g, '-').replace(/\.pdf$/i, '').replace(/_+$/g, '');
+      cleaned = cleaned.trim() || defaultFilePrefix.replace(/_+$/g, '');
+      return cleaned;
+    }
+
+    function loadImageFromSrc(src) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error('圖片載入失敗'));
+        img.src = src;
+      });
+    }
+
+    function canvasToJpegBlob(canvas, quality) {
+      return new Promise((resolve, reject) => {
+        if (canvas.toBlob) {
+          canvas.toBlob(
+            (blob) => (blob && blob.size > 0 ? resolve(blob) : reject(new Error('toBlob 失敗'))),
+            'image/jpeg',
+            quality
+          );
+        } else {
+          try {
+            const dataUrl = canvas.toDataURL('image/jpeg', quality);
+            fetch(dataUrl)
+              .then((r) => r.blob())
+              .then((blob) => (blob && blob.size > 0 ? resolve(blob) : reject(new Error('blob 為空'))))
+              .catch(reject);
+          } catch (err) {
+            reject(err);
+          }
+        }
+      });
+    }
+
+    /** 把一頁（含旋轉）輸出成 JPEG Blob */
+    async function renderPageToJpegBlob(item, quality) {
+      const img = await loadImageFromSrc(item.dataUrl);
+      if (!img.naturalWidth || !img.naturalHeight) {
+        throw new Error('圖片尺寸無效');
+      }
+
+      const maxDim = quality >= 0.95 ? 4000 : quality >= 0.85 ? 2400 : 1600;
+      let srcW = img.naturalWidth;
+      let srcH = img.naturalHeight;
+      if (srcW > maxDim || srcH > maxDim) {
+        const scale = maxDim / Math.max(srcW, srcH);
+        srcW = Math.round(srcW * scale);
+        srcH = Math.round(srcH * scale);
+      }
+
+      const rot = (item.rotation || 0) % 360;
+      const swap = rot === 90 || rot === 270;
+      const canvasW = swap ? srcH : srcW;
+      const canvasH = swap ? srcW : srcH;
+
+      const canvas = document.createElement('canvas');
+      canvas.width = canvasW;
+      canvas.height = canvasH;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvasW, canvasH);
+
+      if (rot === 0) {
+        ctx.drawImage(img, 0, 0, srcW, srcH);
+      } else {
+        ctx.translate(canvasW / 2, canvasH / 2);
+        ctx.rotate((rot * Math.PI) / 180);
+        ctx.drawImage(img, -srcW / 2, -srcH / 2, srcW, srcH);
+      }
+
+      const blob = await canvasToJpegBlob(canvas, quality);
+      canvas.width = 0;
+      canvas.height = 0;
+      return blob;
+    }
+
+    function downloadBlobAsFile(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => {
+        try { a.remove(); } catch (_) {}
+        URL.revokeObjectURL(url);
+      }, 2500);
+    }
+
+    async function handleExportJpgs() {
+      if (images.length === 0 || isConverting) return;
+      isConverting = true;
+      updatePdfPageCount();
+      const base = getJpgBaseName();
+      const quality = selectedQuality || 0.85;
+      const total = images.length;
+
+      try {
+        // 只有 1 張：直接下載單一 JPG
+        if (total === 1) {
+          showStatus('正在匯出照片…', 'info');
+          const blob = await renderPageToJpegBlob(images[0], quality);
+          if (!blob || blob.size < 100) throw new Error('輸出空白');
+          downloadBlobAsFile(blob, `${base}.jpg`);
+          showStatus('已匯出 1 張照片。', 'success');
+          return;
+        }
+
+        // 多張：手機瀏覽器通常只允許一次下載 → 打包成一個 ZIP
+        if (typeof JSZip === 'undefined') {
+          showStatus('ZIP 元件未載入，改為逐張下載…', 'info');
+          let ok = 0;
+          for (let i = 0; i < total; i++) {
+            showStatus(`正在匯出照片 ${i + 1} / ${total}…`, 'info');
+            const blob = await renderPageToJpegBlob(images[i], quality);
+            if (!blob || blob.size < 100) continue;
+            downloadBlobAsFile(blob, `${base}_${i + 1}.jpg`);
+            ok++;
+            await new Promise((r) => setTimeout(r, 700));
+          }
+          showStatus(ok > 0 ? `已嘗試匯出 ${ok} 張（部分手機可能只保留最後一張）。` : '匯出失敗。', ok > 0 ? 'success' : 'error');
+          return;
+        }
+
+        showStatus(`正在打包 ${total} 張照片…`, 'info');
+        const zip = new JSZip();
+        const exportTime = new Date();
+        for (let i = 0; i < total; i++) {
+          showStatus(`正在加入第 ${i + 1} / ${total} 張…`, 'info');
+          const blob = await renderPageToJpegBlob(images[i], quality);
+          if (!blob || blob.size < 100) {
+            throw new Error(`第 ${i + 1} 頁輸出空白`);
+          }
+          zip.file(`${base}_${i + 1}.jpg`, blob, { date: exportTime });
+        }
+
+        showStatus('正在產生 ZIP 檔…', 'info');
+        const zipBlob = await zip.generateAsync({
+          type: 'blob',
+          compression: 'DEFLATE',
+          compressionOptions: { level: 6 }
+        });
+        downloadBlobAsFile(zipBlob, `${base}.zip`);
+        showStatus(`已匯出 ${total} 張照片（ZIP 壓縮檔）。請解壓後即可看到全部照片。`, 'success');
+      } catch (err) {
+        console.error('匯出 JPG 失敗:', err);
+        showStatus('匯出照片失敗，請再試一次。', 'error');
+      } finally {
+        isConverting = false;
+        updatePdfPageCount();
+      }
+    }
+
+    if (headerExportJpgBtn) headerExportJpgBtn.addEventListener('click', handleExportJpgs);
+    if (mobileExportJpgBtn) mobileExportJpgBtn.addEventListener('click', handleExportJpgs);
+
+    // =========================================================================
+    // 狀態提示列
+    // =========================================================================
+    let statusTimer = null;
+    function showStatus(text, type = 'info') {
+      if (!statusMessage) return;
+      statusMessage.textContent = text;
+      statusMessage.classList.remove('hidden');
+      const base = 'text-xs font-medium text-center py-2 px-3 rounded-xl fixed bottom-24 left-1/2 -translate-x-1/2 z-[70] max-w-sm w-[90%] shadow-lg border ';
+      if (type === 'error') {
+        statusMessage.className = base + 'bg-rose-50 dark:bg-rose-950/90 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800';
+      } else if (type === 'success') {
+        statusMessage.className = base + 'bg-emerald-50 dark:bg-emerald-950/90 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800';
+      } else {
+        statusMessage.className = base + 'bg-indigo-50 dark:bg-indigo-950/90 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800';
+      }
+
+      if (statusTimer) clearTimeout(statusTimer);
+      statusTimer = setTimeout(() => {
+        statusMessage.classList.add('hidden');
+      }, 5000);
+    }
+
+    showFilenameShortcuts('科');
+    if (typeof highlightActiveMainShortcut === 'function') {
+      highlightActiveMainShortcut('科', '科工');
+    }
+    renderGrid();
+  
