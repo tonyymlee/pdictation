@@ -9,7 +9,7 @@
   <meta http-equiv="Expires" content="0" />
   <script>
     (function () {
-      var APP_VERSION = '2026.12.04.21'; // 每次更新修改此版本號
+      var APP_VERSION = '2026.12.04.24'; // 每次更新修改此版本號
       var STORAGE_KEY = 'pdfmerge_app_version';
       var saved = null;
       try { saved = localStorage.getItem(STORAGE_KEY); } catch (_) {}
@@ -114,8 +114,13 @@
         </button>
 
         <button id="headerConvertBtn" type="button" disabled class="hidden sm:inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 disabled:cursor-not-allowed rounded-xl shadow-sm transition-all">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M9 5.5C9 4.39543 9.89543 3.5 11 3.5H21.5L28 10V15.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M21 3.5V9.5C21 10.3284 21.6716 11 22.5 11H28" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M9 21.5V29.5C9 30.6046 9.89543 31.5 11 31.5H19.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            <rect x="3.5" y="11.5" width="16.5" height="9" rx="2" fill="#DC2626"/>
+            <text x="11.75" y="18.1" text-anchor="middle" fill="#FFFFFF" font-family="Arial, sans-serif" font-weight="800" font-size="6.4" letter-spacing="0.2">PDF</text>
+            <path d="M26.5 18V27.5M26.5 27.5L22.5 23.5M26.5 27.5L30.5 23.5" stroke="#EF4444" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
           <span>建立 PDF</span>
           <span id="headerCountBadge" class="hidden bg-indigo-500 text-white text-xs px-2 py-0.5 rounded-full">0</span>
@@ -140,9 +145,7 @@
           <input id="cameraInput" type="file" accept="image/*" capture="environment" class="sr-only-file" tabindex="-1" aria-hidden="true" />
           <input id="galleryFileInput" type="file" accept="image/*,application/pdf,.pdf" multiple class="sr-only-file" tabindex="-1" aria-hidden="true" />
 
-          <h2 class="text-base sm:text-lg font-bold text-slate-800 dark:text-slate-100">加入或拍攝掃描文件</h2>
-
-          <div class="mt-2.5 grid grid-cols-2 gap-2 max-w-md mx-auto">
+          <div class="grid grid-cols-2 gap-2 max-w-md mx-auto">
             <button id="browseBtn" type="button" class="touch-btn inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50 hover:bg-indigo-100 active:bg-indigo-200 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/70 border border-indigo-200 dark:border-indigo-800 rounded-xl transition-colors">
               <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
@@ -265,7 +268,7 @@
                 </div>
               </div>
               <div class="relative flex items-center">
-                <input id="pdfFilename" type="text" value="P4科_Fill" placeholder="P4科_Fill" class="touch-btn w-full pl-3 pr-11 py-1.5 text-sm border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+                <input id="pdfFilename" type="text" value="P4科_科工1_Fill" placeholder="P4科_科工1_Fill" class="touch-btn w-full pl-3 pr-11 py-1.5 text-sm border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
                 <span class="absolute right-3 text-xs font-semibold text-slate-400 dark:text-slate-500">.pdf</span>
               </div>
 
@@ -368,9 +371,14 @@
         <span id="mobileJpgCountBadge" class="hidden bg-indigo-500 text-white text-xs px-1.5 py-0.5 rounded-full shrink-0">0</span>
       </button>
       <button id="mobileConvertBtn" type="button" disabled class="touch-btn flex-1 py-2.5 px-3 text-sm font-semibold text-white bg-indigo-600 active:bg-indigo-700 disabled:bg-slate-300 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 disabled:cursor-not-allowed rounded-xl shadow-sm flex items-center justify-center gap-1.5 transition-all min-w-0">
-        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-        </svg>
+        <svg class="w-5 h-5 shrink-0" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M9 5.5C9 4.39543 9.89543 3.5 11 3.5H21.5L28 10V15.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M21 3.5V9.5C21 10.3284 21.6716 11 22.5 11H28" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M9 21.5V29.5C9 30.6046 9.89543 31.5 11 31.5H19.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            <rect x="3.5" y="11.5" width="16.5" height="9" rx="2" fill="#DC2626"/>
+            <text x="11.75" y="18.1" text-anchor="middle" fill="#FFFFFF" font-family="Arial, sans-serif" font-weight="800" font-size="6.4" letter-spacing="0.2">PDF</text>
+            <path d="M26.5 18V27.5M26.5 27.5L22.5 23.5M26.5 27.5L30.5 23.5" stroke="#EF4444" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
         <span id="mobileConvertText" class="truncate">建立 PDF</span>
         <span id="mobileCountBadge" class="hidden bg-indigo-500 text-white text-xs px-1.5 py-0.5 rounded-full shrink-0">0</span>
       </button>
