@@ -544,12 +544,17 @@
 
       convertBtn.disabled = !hasImages || isConverting;
       headerConvertBtn.disabled = !hasImages || isConverting;
+      if (headerExportJpgBtn) headerExportJpgBtn.disabled = !hasImages || isConverting;
       mobileConvertBtn.disabled = !hasImages || isConverting;
       if (mobileExportJpgBtn) mobileExportJpgBtn.disabled = !hasImages || isConverting;
 
       if (hasImages) {
         headerCountBadge.textContent = totalPdfPages;
         headerCountBadge.classList.remove('hidden');
+        if (headerJpgCountBadge) {
+          headerJpgCountBadge.textContent = totalPdfPages;
+          headerJpgCountBadge.classList.remove('hidden');
+        }
         mobileCountBadge.textContent = totalPdfPages;
         mobileCountBadge.classList.remove('hidden');
         if (mobileJpgCountBadge) {
@@ -561,6 +566,7 @@
         if (mobileExportJpgText) mobileExportJpgText.textContent = '匯出 JPG';
       } else {
         headerCountBadge.classList.add('hidden');
+        if (headerJpgCountBadge) headerJpgCountBadge.classList.add('hidden');
         mobileCountBadge.classList.add('hidden');
         if (mobileJpgCountBadge) mobileJpgCountBadge.classList.add('hidden');
         convertBtnText.textContent = '合併並下載 PDF';

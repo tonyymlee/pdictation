@@ -121,6 +121,8 @@
 
     const convertBtn = document.getElementById('convertBtn');
     const convertBtnText = document.getElementById('convertBtnText');
+    const headerExportJpgBtn = document.getElementById('headerExportJpgBtn');
+    const headerJpgCountBadge = document.getElementById('headerJpgCountBadge');
     const headerConvertBtn = document.getElementById('headerConvertBtn');
     const headerCountBadge = document.getElementById('headerCountBadge');
     const mobileConvertBtn = document.getElementById('mobileConvertBtn');

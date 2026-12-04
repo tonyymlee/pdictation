@@ -369,6 +369,7 @@
       }
     }
 
+    if (headerExportJpgBtn) headerExportJpgBtn.addEventListener('click', handleExportJpgs);
     if (mobileExportJpgBtn) mobileExportJpgBtn.addEventListener('click', handleExportJpgs);
 
     // =========================================================================
