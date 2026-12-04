@@ -617,19 +617,9 @@
             ${showPageNumbers ? `<span class="absolute bottom-2 right-2 bg-white/95 text-slate-900 border border-slate-300 text-[8.5px] font-semibold px-1.5 py-0.5 rounded shadow-xs pointer-events-none">Page ${index + 1}/${images.length}</span>` : ''}
             <button
               type="button"
-              data-action="toggle-filter"
-              data-id="${item.id}"
-              class="absolute top-2 right-20 h-8 px-2 rounded-lg border text-[11px] font-bold flex items-center justify-center shadow-xs transition-colors ${item.scanFilterCustom ? 'bg-indigo-600 border-indigo-500 text-white' : 'bg-white/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'}"
-              title="切換此頁黑白 / 原圖（僅影響此頁；預設跟隨全域設定）"
-              aria-label="切換此頁黑白或原圖"
-            >
-              ${(item.scanFilter || globalScanFilter) === 'bw' ? '黑白' : '原圖'}
-            </button>
-            <button
-              type="button"
               data-action="dim"
               data-id="${item.id}"
-              class="absolute top-2 right-11 w-8 h-8 rounded-lg border flex items-center justify-center shadow-xs transition-colors ${item.brightnessOffset === -18 ? 'bg-amber-500/20 border-amber-400 text-amber-400' : 'bg-white/90 dark:bg-slate-800/90 text-amber-500 dark:text-amber-400 border-slate-200 dark:border-slate-700 hover:bg-amber-50 dark:hover:bg-slate-700'}"
+              class="absolute top-2 right-[52px] w-8 h-8 rounded-lg border flex items-center justify-center shadow-xs transition-colors ${item.brightnessOffset === -18 ? 'bg-amber-500/20 border-amber-400 text-amber-400' : 'bg-white/90 dark:bg-slate-800/90 text-amber-500 dark:text-amber-400 border-slate-200 dark:border-slate-700 hover:bg-amber-50 dark:hover:bg-slate-700'}"
               title="${item.brightnessOffset === -18 ? '已降低亮度 18%（點擊還原）' : '降低此頁亮度 18%'}"
               aria-label="降低此頁亮度 18%"
             >
@@ -646,6 +636,16 @@
               <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 8h16M4 16h16" />
               </svg>
+            </button>
+            <button
+              type="button"
+              data-action="toggle-filter"
+              data-id="${item.id}"
+              class="absolute top-[52px] right-2 w-10 h-7 rounded-lg border text-[11px] font-bold flex items-center justify-center shadow-sm transition-colors ${item.scanFilterCustom ? 'bg-indigo-600 border-indigo-500 text-white' : 'bg-white/95 dark:bg-slate-800/95 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-600 hover:bg-slate-100 dark:hover:bg-slate-700'}"
+              title="切換此頁黑白 / 原圖（僅影響此頁；預設跟隨全域設定）"
+              aria-label="切換此頁黑白或原圖"
+            >
+              ${(item.scanFilter || globalScanFilter) === 'bw' ? '黑白' : '原圖'}
             </button>
           </div>
 
