@@ -219,7 +219,7 @@
       const isDark = document.documentElement.classList.contains('dark');
       themeToggleText.textContent = isDark ? '淺色模式' : '深色模式';
       themeToggleBtn.title = isDark ? '切換為淺色模式' : '切換為深色模式';
-      themeColorMeta.setAttribute('content', isDark ? '#0f172a' : '#14b8cc');
+      themeColorMeta.setAttribute('content', isDark ? '#0f172a' : '#6e0b80');
     }
 
     themeToggleBtn.addEventListener('click', () => {
@@ -416,4 +416,3 @@
         }
       }, 100);
     });
-
