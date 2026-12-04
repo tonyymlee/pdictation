@@ -26,10 +26,13 @@
       '科': filenameKeShortcuts
     };
 
-    // 英文作業類型 → 版本後綴按鈕
-    // proof / wb：按鈕顯示 v1, v2, v3，寫入檔名為 v1_, v2_, v3_
-    // proof：sub-sub 只有一個選項 'ex'（例如 P4e_proof_v1_ex_Fill）
-    // wb：沒有 sub-sub 選項（例如 P4e_wb_v1_Fill）
+    // 作業類型 → sub / sub-sub / sub-sub-sub 選項設定
+    // 1. dict, 中默, 寫工, 温工, 閱工, 小練筆, 補工, 科工：sub 為 1..9
+    // 2. gb (v1u/v2u/v3u), 思訓, 小老工, 課工：sub-sub 為 1..10（換行顯示在 sub 下方）
+    // 3. rstb (v1m/v2m/v3m)：sub-sub 為 1..8（換行顯示在 sub 下方）
+    // 4. wb (v1w/v2w/v3w)：sub-sub 為 1..5（換行顯示在 sub 下方）
+    // 5. proof (v1/v2/v3 -> v1_/v2_/v3_)：sub-sub 為 ex（同一行 `v1 v2 v3 - ex`）
+    // 6. cloze：sub 為 ex，sub-sub-sub 為 1..5（同一行 `ex - 1 2 3 4 5`）
     const EN_VERSION_MAP = {
       gb: [
         { label: 'v1u', suffix: 'v1u' },
@@ -52,11 +55,18 @@
         { label: 'v3w', suffix: 'v3w' }
       ],
       cloze: [
-        { label: 'ex', suffix: '_ex' }
+        { label: 'ex', suffix: 'ex' }
       ]
     };
 
     const PROOF_SUB_OPTIONS = ['ex'];
+    const NUM_1_5 = ['1', '2', '3', '4', '5'];
+    const NUM_1_8 = ['1', '2', '3', '4', '5', '6', '7', '8'];
+    const NUM_1_9 = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
+    const NUM_1_10 = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
+
+    const SUB_1_9_LABELS = new Set(['dict', '中默', '寫工', '温工', '閱工', '小練筆', '補工', '科工']);
+    const SUB_1_10_LABELS = new Set(['思訓', '小老工', '課工']);
 
     // Exam 狀態
     let examState = {
@@ -82,13 +92,42 @@
       filenameLangCycleBtn.textContent = item ? item.label : '科';
     }
 
-    /** 從檔名解析英文作業類型（gb / rstb / proof / wb / cloze …） */
+    /** 從檔名解析英文作業類型（gb / rstb / proof / wb / cloze / dict / reader） */
     function getEnglishHomeworkTypeFromFilename(val) {
       const v = stripAllEndTags(val || '').trim().toLowerCase();
       const known = ['rstb', 'proof', 'cloze', 'reader', 'dict', 'gb', 'wb'];
       for (const t of known) {
-        const re = new RegExp(`^[a-z]{1,2}\\d{1,2}e[_]?${t}(?:$|_)`, 'i');
+        const re = new RegExp(`^[a-z]{1,2}\\d{1,2}e[_]?${t}(?:$|_|\\d)`, 'i');
         if (re.test(v)) return t;
+      }
+      return null;
+    }
+
+    /** 解析一般編號類作業（dict, 中默, 寫工, 温工, 閱工, 小練筆, 補工, 科工 -> 1..9；思訓, 小老工, 課工 -> 1..10） */
+    function detectNumberedHwFromFilename(val) {
+      const v = stripAllEndTags(val || '').trim();
+      const m = v.match(/^([A-Za-z]{1,2}\d{1,2})([cCeEmM人科])_(.+)$/);
+      if (!m) return null;
+      const prefix = m[1];
+      const rawLang = m[2];
+      const lang = (rawLang === '人' || rawLang === '科') ? rawLang : rawLang.toUpperCase();
+      const rest = m[3];
+
+      for (const label of SUB_1_9_LABELS) {
+        const re = new RegExp(`^${label}(?:_?(\\d+))?$`, 'i');
+        const mm = rest.match(re);
+        if (mm) {
+          const num = (mm[1] && NUM_1_9.includes(mm[1])) ? mm[1] : '1';
+          return { prefix, lang, label, options: NUM_1_9, activeNum: num, rowType: 'sub' };
+        }
+      }
+      for (const label of SUB_1_10_LABELS) {
+        const re = new RegExp(`^${label}(?:_?(\\d+))?$`, 'i');
+        const mm = rest.match(re);
+        if (mm) {
+          const num = (mm[1] && NUM_1_10.includes(mm[1])) ? mm[1] : '1';
+          return { prefix, lang, label, options: NUM_1_10, activeNum: num, rowType: 'subsub' };
+        }
       }
       return null;
     }
@@ -233,8 +272,37 @@
       }
     }
 
-    function getSubSubListForHw(hwType) {
-      if (hwType === 'proof') return PROOF_SUB_OPTIONS;
+    function renderNumberedHwShortcuts(info) {
+      if (!filenameSubShortcuts || !info) return;
+      const btns = info.options
+        .map((n) => {
+          const active = info.activeNum === n;
+          const cls = active
+            ? 'fn-num-btn touch-btn px-2 py-1 rounded-lg border border-indigo-500 bg-indigo-600 text-[11px] font-semibold text-white'
+            : 'fn-num-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200';
+          return `<button type="button" data-num-val="${n}" class="${cls}">${n}</button>`;
+        })
+        .join('');
+      filenameSubShortcuts.innerHTML = `<div class="flex flex-wrap items-center gap-1.5 justify-center">${btns}</div>`;
+      filenameSubShortcuts.classList.remove('hidden');
+    }
+
+    function getEnSubConfig(hwType) {
+      if (hwType === 'proof') {
+        return { options: PROOF_SUB_OPTIONS, sameLine: true };
+      }
+      if (hwType === 'cloze') {
+        return { options: NUM_1_5, sameLine: true };
+      }
+      if (hwType === 'gb') {
+        return { options: NUM_1_10, sameLine: false };
+      }
+      if (hwType === 'rstb') {
+        return { options: NUM_1_8, sameLine: false };
+      }
+      if (hwType === 'wb') {
+        return { options: NUM_1_5, sameLine: false };
+      }
       return null;
     }
 
@@ -244,7 +312,7 @@
       let activeVer = null;
       for (const opt of options) {
         const baseNoUnderscore = opt.suffix.replace(/^_+|_+$/g, '').toLowerCase();
-        const re = new RegExp(`_${hwType}_?${baseNoUnderscore}(?:_|$)`, 'i');
+        const re = new RegExp(`_${hwType}_?${baseNoUnderscore}(?:_|$|\\d)`, 'i');
         if (re.test(clean)) {
           activeVer = opt.suffix;
           break;
@@ -254,18 +322,18 @@
         activeVer = options[0].suffix;
       }
 
-      const subSubList = getSubSubListForHw(hwType);
+      const subCfg = getEnSubConfig(hwType);
       let activeSubSub = null;
-      if (subSubList && subSubList.length > 0) {
-        for (const item of subSubList) {
-          const reSub = new RegExp(`_${hwType}_?v[123]_?${item}$`, 'i');
+      if (subCfg && subCfg.options.length > 0) {
+        for (const item of subCfg.options) {
+          const reSub = new RegExp(`_${hwType}_?[a-z0-9]+_${item}$`, 'i');
           if (reSub.test(clean)) {
             activeSubSub = item;
             break;
           }
         }
         if (!activeSubSub) {
-          activeSubSub = subSubList[0];
+          activeSubSub = subCfg.options[0];
         }
       }
       return { activeVer, activeSubSub };
@@ -273,9 +341,9 @@
 
     function buildEnHwBase(prefix, hwType, verSuffix, subSubVal) {
       const verClean = (verSuffix || 'v1_').replace(/^_+|_+$/g, '');
-      const subSubList = getSubSubListForHw(hwType);
-      if (subSubList && subSubList.length > 0) {
-        const subVal = subSubVal || subSubList[0];
+      const subCfg = getEnSubConfig(hwType);
+      if (subCfg && subCfg.options.length > 0) {
+        const subVal = subSubVal || subCfg.options[0];
         return `${prefix}e_${hwType}_${verClean}_${subVal}`;
       }
       return `${prefix}e_${hwType}_${verClean}`;
@@ -301,12 +369,10 @@
         })
         .join('');
 
-      const subSubList = getSubSubListForHw(hwType);
-      let rowContent = verBtns;
-      if (subSubList && subSubList.length > 0) {
-        const chosenSub = activeSubSub || subSubList[0];
-        const sepHtml = `<span class="inline-flex items-center px-1 text-xs font-bold text-slate-400 dark:text-slate-500 select-none">-</span>`;
-        const subSubBtns = subSubList
+      const subCfg = getEnSubConfig(hwType);
+      if (subCfg && subCfg.options.length > 0) {
+        const chosenSub = activeSubSub || subCfg.options[0];
+        const subSubBtns = subCfg.options
           .map((item) => {
             const active = chosenSub === item;
             const cls = active
@@ -315,10 +381,19 @@
             return `<button type="button" data-subsub-val="${item}" class="${cls}">${item}</button>`;
           })
           .join('');
-        rowContent += `${sepHtml}${subSubBtns}`;
-      }
 
-      filenameSubShortcuts.innerHTML = `<div class="flex flex-wrap items-center gap-1.5 justify-center">${rowContent}</div>`;
+        if (subCfg.sameLine) {
+          const sepHtml = `<span class="inline-flex items-center px-1 text-xs font-bold text-slate-400 dark:text-slate-500 select-none">-</span>`;
+          filenameSubShortcuts.innerHTML = `<div class="flex flex-wrap items-center gap-1.5 justify-center">${verBtns}${sepHtml}${subSubBtns}</div>`;
+        } else {
+          filenameSubShortcuts.innerHTML = [
+            `<div class="flex flex-wrap items-center gap-1.5 justify-center">${verBtns}</div>`,
+            `<div class="flex flex-wrap items-center gap-1.5 justify-center">${subSubBtns}</div>`
+          ].join('');
+        }
+      } else {
+        filenameSubShortcuts.innerHTML = `<div class="flex flex-wrap items-center gap-1.5 justify-center">${verBtns}</div>`;
+      }
       filenameSubShortcuts.classList.remove('hidden');
     }
 
@@ -334,7 +409,14 @@
         return;
       }
 
-      // 2. 英文作業版本後綴 (gb / rstb / proof / wb / cloze)
+      // 2. 檢查一般編號類作業（dict, 中默, 寫工, 温工, 閱工, 小練筆, 補工, 科工, 思訓, 小老工, 課工）
+      const numInfo = detectNumberedHwFromFilename(val);
+      if (numInfo) {
+        renderNumberedHwShortcuts(numInfo);
+        return;
+      }
+
+      // 3. 英文作業版本後綴 (gb / rstb / proof / wb / cloze)
       const hwType = getEnglishHomeworkTypeFromFilename(val);
       if (!hwType || !EN_VERSION_MAP[hwType]) {
         filenameSubShortcuts.classList.add('hidden');
@@ -351,11 +433,11 @@
       const hwType = getEnglishHomeworkTypeFromFilename(val);
       if (!hwType || !EN_VERSION_MAP[hwType]) return;
 
-      const subSubList = getSubSubListForHw(hwType);
-      const chosenSub = subSubList ? (overrideSubSub || subSubList[0]) : null;
+      const subCfg = getEnSubConfig(hwType);
+      const chosenSub = subCfg ? (overrideSubSub || subCfg.options[0]) : null;
       const endTag = getActiveEndTag();
       const base = buildEnHwBase(prefix, hwType, suffix, chosenSub);
-      pdfFilenameInput.value = `${base}_${endTag}`;
+      pdfFilenameInput.value = endTag ? `${base}_${endTag}` : base;
       filenameManuallyEdited = true;
       showFilenameShortcuts('E');
       highlightActiveMainShortcut('E', hwType);
@@ -373,13 +455,30 @@
       const { activeVer } = parseEnSubState(val, hwType);
       const endTag = getActiveEndTag();
       const base = buildEnHwBase(prefix, hwType, activeVer, subSubVal);
-      pdfFilenameInput.value = `${base}_${endTag}`;
+      pdfFilenameInput.value = endTag ? `${base}_${endTag}` : base;
       filenameManuallyEdited = true;
       showFilenameShortcuts('E');
       highlightActiveMainShortcut('E', hwType);
       syncEndTagButtons();
       invalidatePdfCache();
       renderEnVersionShortcuts(hwType, activeVer, subSubVal);
+    }
+
+    function applyNumberedHwOption(numVal) {
+      const val = (pdfFilenameInput.value || '').trim();
+      const info = detectNumberedHwFromFilename(val);
+      if (!info) return;
+      const code = filenameLangCode(info.lang);
+      const lab = filenameLabelForCode(info.label);
+      const endTag = getActiveEndTag();
+      const base = `${info.prefix}${code}_${lab}${numVal}`;
+      pdfFilenameInput.value = endTag ? `${base}_${endTag}` : base;
+      filenameManuallyEdited = true;
+      showFilenameShortcuts(info.lang);
+      highlightActiveMainShortcut(info.lang, info.label);
+      renderNumberedHwShortcuts({ ...info, activeNum: numVal });
+      syncEndTagButtons();
+      invalidatePdfCache();
     }
 
     function highlightActiveMainShortcut(lang, label) {
@@ -446,7 +545,7 @@
           examState = { lang, skill1: '', num1: '1', sub2: '' };
         }
         const examBase = buildExamFilename(prefix, examState).replace(/_+$/g, '');
-        pdfFilenameInput.value = `${examBase}_${endTag}`;
+        pdfFilenameInput.value = endTag ? `${examBase}_${endTag}` : examBase;
         filenameManuallyEdited = true;
         showFilenameShortcuts(lang);
         highlightActiveMainShortcut(lang, label);
@@ -458,10 +557,10 @@
 
       if (lang === 'E' && EN_VERSION_MAP[lab]) {
         const firstVer = EN_VERSION_MAP[lab][0].suffix;
-        const subSubList = getSubSubListForHw(lab);
-        const firstSubSub = subSubList ? subSubList[0] : null;
+        const subCfg = getEnSubConfig(lab);
+        const firstSubSub = subCfg ? subCfg.options[0] : null;
         const base = buildEnHwBase(prefix, lab, firstVer, firstSubSub);
-        pdfFilenameInput.value = `${base}_${endTag}`;
+        pdfFilenameInput.value = endTag ? `${base}_${endTag}` : base;
         filenameManuallyEdited = true;
         showFilenameShortcuts('E');
         highlightActiveMainShortcut('E', label);
@@ -471,8 +570,32 @@
         return;
       }
 
+      if (SUB_1_9_LABELS.has(label) || SUB_1_9_LABELS.has(lab)) {
+        const base = `${prefix}${code}_${lab}1`;
+        pdfFilenameInput.value = endTag ? `${base}_${endTag}` : base;
+        filenameManuallyEdited = true;
+        showFilenameShortcuts(lang);
+        highlightActiveMainShortcut(lang, label);
+        renderNumberedHwShortcuts({ prefix, lang, label, options: NUM_1_9, activeNum: '1', rowType: 'sub' });
+        syncEndTagButtons();
+        invalidatePdfCache();
+        return;
+      }
+
+      if (SUB_1_10_LABELS.has(label) || SUB_1_10_LABELS.has(lab)) {
+        const base = `${prefix}${code}_${lab}1`;
+        pdfFilenameInput.value = endTag ? `${base}_${endTag}` : base;
+        filenameManuallyEdited = true;
+        showFilenameShortcuts(lang);
+        highlightActiveMainShortcut(lang, label);
+        renderNumberedHwShortcuts({ prefix, lang, label, options: NUM_1_10, activeNum: '1', rowType: 'subsub' });
+        syncEndTagButtons();
+        invalidatePdfCache();
+        return;
+      }
+
       const rawBuilt = `${prefix}${code}_${lab}`.replace(/_+$/g, '');
-      pdfFilenameInput.value = `${rawBuilt}_${endTag}`;
+      pdfFilenameInput.value = endTag ? `${rawBuilt}_${endTag}` : rawBuilt;
       filenameManuallyEdited = true;
       showFilenameShortcuts(lang);
       highlightActiveMainShortcut(lang, label);
@@ -490,7 +613,7 @@
         applyFilenameShortcut(lang, leftmostLabel);
       } else {
         const code = filenameLangCode(lang);
-        pdfFilenameInput.value = `${prefix}${code}_${endTag}`;
+        pdfFilenameInput.value = endTag ? `${prefix}${code}_${endTag}` : `${prefix}${code}_`;
         syncEndTagButtons();
         invalidatePdfCache();
       }
@@ -508,9 +631,17 @@
       });
     });
 
-    // 細分快捷列點擊（英文作業版本後綴 + sub-sub 選項 + 各科 exam 細分按鈕）
+    // 細分快捷列點擊（一般編號按鈕 + 英文作業版本後綴 + sub-sub 選項 + 各科 exam 細分按鈕）
     if (filenameSubShortcuts) {
       filenameSubShortcuts.addEventListener('click', (e) => {
+        const numBtn = e.target.closest('[data-num-val]');
+        if (numBtn) {
+          e.preventDefault();
+          e.stopPropagation();
+          applyNumberedHwOption(numBtn.getAttribute('data-num-val'));
+          return;
+        }
+
         const subSubBtn = e.target.closest('[data-subsub-val]');
         if (subSubBtn) {
           e.preventDefault();
@@ -548,7 +679,7 @@
 
           const endTag = getActiveEndTag();
           const examBase = buildExamFilename(prefix, examState).replace(/_+$/g, '');
-          pdfFilenameInput.value = `${examBase}_${endTag}`;
+          pdfFilenameInput.value = endTag ? `${examBase}_${endTag}` : examBase;
           filenameManuallyEdited = true;
           highlightActiveMainShortcut(lang, 'exam');
           renderExamShortcuts(examState);
@@ -579,8 +710,7 @@
 
     function getActiveEndTag() {
       const val = ((pdfFilenameInput && pdfFilenameInput.value) || '').trim();
-      const found = extractAllEndTags(val);
-      return found || 'Fill';
+      return extractAllEndTags(val); // 'Fill' | 'Ans' | null（兩者皆可取消選取）
     }
 
     function syncEndTagButtons() {
@@ -615,7 +745,18 @@
     }
 
     function applyFilenameEndTag(tag) {
-      normalizeFilenameEndTag(tag);
+      if (!pdfFilenameInput) return;
+      const raw = (pdfFilenameInput.value || defaultFilePrefix).trim();
+      const currentTag = extractAllEndTags(raw);
+      const cleanBase = stripAllEndTags(raw) || defaultFilePrefix.replace(/_+$/g, '');
+      // 若點擊已選取的 Fill 或 Ans，則取消選取（兩者皆不選，移除結尾標籤）
+      if (currentTag === tag) {
+        pdfFilenameInput.value = cleanBase;
+        syncEndTagButtons();
+        invalidatePdfCache();
+      } else {
+        normalizeFilenameEndTag(tag);
+      }
       filenameManuallyEdited = true;
     }
 

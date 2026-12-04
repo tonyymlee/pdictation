@@ -116,8 +116,8 @@
 
     const pdfFilenameInput = document.getElementById('pdfFilename');
 
-    pdfFilenameInput.value = `${defaultFilePrefix}Fill`;
-    pdfFilenameInput.placeholder = `${defaultFilePrefix}Fill`;
+    pdfFilenameInput.value = `${defaultFilePrefix}科工1_Fill`;
+    pdfFilenameInput.placeholder = `${defaultFilePrefix}科工1_Fill`;
 
     const convertBtn = document.getElementById('convertBtn');
     const convertBtnText = document.getElementById('convertBtnText');

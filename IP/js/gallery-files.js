@@ -351,7 +351,7 @@
     clearAllBtn.addEventListener('click', () => {
       images = [];
       filenameManuallyEdited = false;
-      pdfFilenameInput.value = `${defaultFilePrefix}Fill`;
+      pdfFilenameInput.value = `${defaultFilePrefix}科工1_Fill`;
       showFilenameShortcuts('科');
       if (typeof highlightActiveMainShortcut === 'function') highlightActiveMainShortcut('科', '科工');
       if (typeof syncEndTagButtons === 'function') syncEndTagButtons();

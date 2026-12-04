@@ -111,16 +111,26 @@
         }
       }
 
-      // 3. 預設自動開啟補光燈（恆亮，提高快門速度減少手震模糊）
+      // 3. 補光燈預設狀態：深色模式預設開啟，淺色模式預設關閉
       if (caps.torch) {
         liveTorchBtn.classList.remove('hidden');
-        try {
-          await track.applyConstraints({ advanced: [{ torch: true }] });
-          liveTorchOn = true;
-          liveTorchBtn.textContent = '補光燈：開';
-          liveTorchBtn.className = 'touch-btn px-2.5 py-1 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold';
-        } catch (err) {
-          console.warn('無法預設開啟補光燈:', err);
+        const isDarkTheme = document.documentElement.classList.contains('dark');
+        if (isDarkTheme) {
+          try {
+            await track.applyConstraints({ advanced: [{ torch: true }] });
+            liveTorchOn = true;
+            liveTorchBtn.textContent = '補光燈：開';
+            liveTorchBtn.className = 'touch-btn px-2.5 py-1 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold';
+          } catch (err) {
+            console.warn('無法預設開啟補光燈:', err);
+            liveTorchOn = false;
+            liveTorchBtn.textContent = '補光燈';
+            liveTorchBtn.className = 'touch-btn px-2.5 py-1 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold';
+          }
+        } else {
+          try {
+            await track.applyConstraints({ advanced: [{ torch: false }] });
+          } catch (_) {}
           liveTorchOn = false;
           liveTorchBtn.textContent = '補光燈';
           liveTorchBtn.className = 'touch-btn px-2.5 py-1 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold';
