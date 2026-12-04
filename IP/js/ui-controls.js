@@ -65,7 +65,7 @@
     const NUM_1_9 = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
     const NUM_1_10 = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
 
-    const SUB_1_9_LABELS = new Set(['dict', '中默', '寫工', '温工', '閱工', '小練筆', '補工', '科工']);
+    const SUB_1_9_LABELS = new Set(['dict', '中默', '寫工', '温工', '實工', '閱工', '小練筆', '補工', '科工']);
     const SUB_1_10_LABELS = new Set(['思訓', '小老工', '課工']);
 
     // Exam 狀態
@@ -760,16 +760,15 @@
       filenameManuallyEdited = true;
     }
 
-    /** 強制把游標定位在結尾 _Fill / _Ans 之前（只停在 _Fill / _Ans 正前方，不停在其他位置） */
+    /** 強制把游標定位在結尾 _Fill / _Ans 之前；若無 _Fill / _Ans，則定位在檔名最末端 */
     function placeCursorBeforeEndTag() {
       if (!pdfFilenameInput) return;
       if (document.activeElement !== pdfFilenameInput) return;
       const val = pdfFilenameInput.value || '';
       const m = val.match(/_(fill|ans)$/i);
-      if (!m) return;
-      const tagStart = val.length - m[0].length;
+      const targetPos = m ? (val.length - m[0].length) : val.length;
       try {
-        pdfFilenameInput.setSelectionRange(tagStart, tagStart);
+        pdfFilenameInput.setSelectionRange(targetPos, targetPos);
       } catch (_) {}
     }
 
