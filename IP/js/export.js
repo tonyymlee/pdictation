@@ -4,7 +4,8 @@
       return new Promise((resolve, reject) => {
         const img = new Image();
         img.onload = () => {
-          const maxDim = quality >= 0.95 ? 4000 : quality >= 0.85 ? 2400 : 1600;
+          // 保持原有高解析度像素尺寸（高畫質 2400px / 原畫質 4000px / 中畫質 1600px 不降低）
+          const maxDim = quality >= 0.98 ? 4000 : quality >= 0.90 ? 2400 : 1600;
           let srcW = img.naturalWidth;
           let srcH = img.naturalHeight;
 
@@ -31,7 +32,16 @@
           ctx.rotate((rot * Math.PI) / 180);
           ctx.drawImage(img, -srcW / 2, -srcH / 2, srcW, srcH);
 
-          const jpegDataUrl = canvas.toDataURL('image/jpeg', quality);
+          // 針對黑白掃描頁面優化壓縮率（白底純淨無雜訊，維持滿解析度同時大幅縮小 PDF 檔案體積）
+          const isBwPage = (item.scanFilter || globalScanFilter) === 'bw';
+          let pdfJpegQuality = quality;
+          if (isBwPage) {
+            pdfJpegQuality = quality >= 0.98 ? 0.90 : quality >= 0.90 ? 0.72 : 0.52;
+          } else {
+            pdfJpegQuality = quality >= 0.98 ? 0.95 : quality >= 0.90 ? 0.82 : 0.60;
+          }
+
+          const jpegDataUrl = canvas.toDataURL('image/jpeg', pdfJpegQuality);
           canvas.width = 0;
           canvas.height = 0;
 
@@ -81,7 +91,7 @@
     async function buildPdfBlob() {
       const pageSize = pageSizeSelect.value;
       const imageFit = selectedImageFit;
-      const quality = selectedQuality || 0.85;
+      const quality = selectedQuality || 0.90;
       const margin = selectedMargin;
       const totalPages = images.length;
 
@@ -105,7 +115,7 @@
             doc.addPage([pageW, pageH], orient);
           }
 
-          doc.addImage(rendered.dataUrl, 'JPEG', 0, 0, pageW, pageH, undefined, 'FAST');
+          doc.addImage(rendered.dataUrl, 'JPEG', 0, 0, pageW, pageH, undefined, 'MEDIUM');
         } else {
           const orient = selectedOrientation === 'landscape' ? 'l' : 'p';
           // A4 = 210×297；F4 = 210×330（常見香港／亞洲用紙）
@@ -150,7 +160,7 @@
             offsetY = topMargin + (availH - drawH) / 2;
           }
 
-          doc.addImage(rendered.dataUrl, 'JPEG', offsetX, offsetY, drawW, drawH, undefined, 'FAST');
+          doc.addImage(rendered.dataUrl, 'JPEG', offsetX, offsetY, drawW, drawH, undefined, 'MEDIUM');
         }
 
         if (showPageNumbers) {
@@ -256,7 +266,7 @@
         throw new Error('圖片尺寸無效');
       }
 
-      const maxDim = quality >= 0.95 ? 4000 : quality >= 0.85 ? 2400 : 1600;
+      const maxDim = quality >= 0.98 ? 4000 : quality >= 0.90 ? 2400 : 1600;
       let srcW = img.naturalWidth;
       let srcH = img.naturalHeight;
       if (srcW > maxDim || srcH > maxDim) {
@@ -310,7 +320,7 @@
       isConverting = true;
       updatePdfPageCount();
       const base = getJpgBaseName();
-      const quality = selectedQuality || 0.85;
+      const quality = selectedQuality || 0.90;
       const total = images.length;
 
       try {
