@@ -1063,16 +1063,19 @@
       syncFarFocusUI();
     }
 
+    const globalFilterCycle = ['bw', 'none', 'color'];
+    const globalFilterLabels = { bw: '黑白', none: '原圖', color: '彩圖' };
+
     function syncFilterButtonUI() {
-      const isBW = globalScanFilter === 'bw';
-      cycleFilterBtn.textContent = isBW ? '黑白' : '原圖';
-      // 黑白／原圖不使用高亮樣式
+      cycleFilterBtn.textContent = globalFilterLabels[globalScanFilter] || '黑白';
+      // 黑白／原圖／彩圖不使用高亮樣式
       cycleFilterBtn.className = 'touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0';
     }
 
     cycleFilterBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      const nextFilter = globalScanFilter === 'bw' ? 'none' : 'bw';
+      const idx = globalFilterCycle.indexOf(globalScanFilter);
+      const nextFilter = globalFilterCycle[(idx + 1) % globalFilterCycle.length];
       reprocessAllImages(nextFilter);
     });
 

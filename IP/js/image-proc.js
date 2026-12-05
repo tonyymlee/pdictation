@@ -37,6 +37,89 @@
       const textMode = offsetVal !== 0;
       const textBrightness = brightness + offsetVal;
 
+      if (filterMode === 'color') {
+        const len = w * h;
+        const lum = new Uint8Array(len);
+        const satArr = new Uint8Array(len);
+        for (let i = 0, p = 0; i < len; i++, p += 4) {
+          const r = data[p], g = data[p + 1], b = data[p + 2];
+          lum[i] = (r * 77 + g * 150 + b * 29) >> 8;
+          const mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+          const mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+          satArr[i] = mx - mn;
+        }
+
+        // 建立亮度積分圖，估計大面積紙張背景（空白／陰影區）的局部紙面基準
+        const w1 = w + 1;
+        const lumSat = new Int32Array(w1 * (h + 1));
+        for (let y = 0; y < h; y++) {
+          let rowSum = 0;
+          const srcRow = y * w;
+          const prevSatRow = y * w1;
+          const curSatRow = (y + 1) * w1;
+          for (let x = 0; x < w; x++) {
+            rowSum += lum[srcRow + x];
+            lumSat[curSatRow + x + 1] = lumSat[prevSatRow + x + 1] + rowSum;
+          }
+        }
+
+        const bgRadius = Math.max(24, Math.round(Math.min(w, h) * 0.045));
+        const srcCopy = new Uint8ClampedArray(data);
+        const sharpGain = sharpness > 0 ? (sharpness / 100) * 0.65 : 0.25;
+
+        for (let y = 0; y < h; y++) {
+          const row = y * w;
+          const y0 = Math.max(0, y - bgRadius);
+          const y1 = Math.min(h, y + bgRadius + 1);
+          const satY0 = y0 * w1;
+          const satY1 = y1 * w1;
+
+          for (let x = 0; x < w; x++) {
+            const idx = row + x;
+            const p = idx * 4;
+            const x0 = Math.max(0, x - bgRadius);
+            const x1 = Math.min(w, x + bgRadius + 1);
+            const area = Math.max(1, (x1 - x0) * (y1 - y0));
+            const localSum = lumSat[satY1 + x1] - lumSat[satY0 + x1] - lumSat[satY1 + x0] + lumSat[satY0 + x0];
+            const localBg = localSum / area;
+
+            const curLum = lum[idx];
+            const curSat = satArr[idx];
+            const dropFromLocal = localBg - curLum;
+
+            // 大面積紙張空白／灰陰影區：像素亮度接近局部紙底且彩度低（非明顯彩色筆跡/深色字線）
+            // 漸進推向純白 (255)，讓紙底更乾淨明亮；保留字跡、紅筆批改與彩色內容
+            const isLikelyPaperBg = curSat < 28 && dropFromLocal < 22 && curLum > 95;
+            if (isLikelyPaperBg) {
+              // 越接近 localBg 越白；略暗於 localBg 但仍屬紙底灰階的區域也平滑提亮
+              const bgRatio = Math.max(0, Math.min(1, (curLum - (localBg - 22)) / 24));
+              const lift = Math.round((255 - curLum) * Math.pow(bgRatio, 0.72));
+              data[p]     = Math.min(255, srcCopy[p]     + lift + brightness);
+              data[p + 1] = Math.min(255, srcCopy[p + 1] + lift + brightness);
+              data[p + 2] = Math.min(255, srcCopy[p + 2] + lift + brightness);
+            } else {
+              // 字跡、格線與彩色筆跡：保留原色與彩度，並做輕量反銳化讓字線更清晰
+              let r = srcCopy[p];
+              let g = srcCopy[p + 1];
+              let b = srcCopy[p + 2];
+              if (x > 0 && x < w - 1 && y > 0 && y < h - 1 && sharpGain > 0) {
+                const pL = (idx - 1) * 4, pR = (idx + 1) * 4, pU = (idx - w) * 4, pD = (idx + w) * 4;
+                const avgR = (srcCopy[pL] + srcCopy[pR] + srcCopy[pU] + srcCopy[pD]) * 0.25;
+                const avgG = (srcCopy[pL + 1] + srcCopy[pR + 1] + srcCopy[pU + 1] + srcCopy[pD + 1]) * 0.25;
+                const avgB = (srcCopy[pL + 2] + srcCopy[pR + 2] + srcCopy[pU + 2] + srcCopy[pD + 2]) * 0.25;
+                r = r + (r - avgR) * sharpGain;
+                g = g + (g - avgG) * sharpGain;
+                b = b + (b - avgB) * sharpGain;
+              }
+              data[p]     = Math.max(0, Math.min(255, r + brightness * 0.75));
+              data[p + 1] = Math.max(0, Math.min(255, g + brightness * 0.75));
+              data[p + 2] = Math.max(0, Math.min(255, b + brightness * 0.75));
+            }
+          }
+        }
+        return;
+      }
+
       if (filterMode === 'bw') {
         const len = w * h;
         const lum = new Uint8Array(len);
@@ -817,7 +900,7 @@
       const hasOverlay = !!overlayImg;
       const hasTextOffset = typeof textBrightOffset === 'number' ? textBrightOffset !== 0 : !!textBrightOffset;
       // 「原圖」模式（filterMode === 'none'）直接保留原始色彩與畫質，不套用灰階/二值化；有裁切、透視拉正或塗鴉層時仍輸出結果
-      const needsPixelFilter = filterMode !== 'none' && (filterMode === 'bw' || filterMode === 'enhance' || brightness !== 0 || sharpness > 0 || hasTextOffset);
+      const needsPixelFilter = filterMode !== 'none' && (filterMode === 'bw' || filterMode === 'color' || filterMode === 'enhance' || brightness !== 0 || sharpness > 0 || hasTextOffset);
 
       if (!usePerspective && !hasCrop && !needsPixelFilter && !hasOverlay) {
         return { dataUrl: img.src, width: img.naturalWidth, height: img.naturalHeight };

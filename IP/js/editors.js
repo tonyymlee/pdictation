@@ -9,8 +9,8 @@
     let dragStartPos = null;
     let dragStartQuad = null;
 
-    const cropFilterOrder = ['bw', 'none', 'enhance'];
-    const cropFilterLabels = { bw: '黑白', none: '原圖', enhance: '增亮' };
+    const cropFilterOrder = ['bw', 'none', 'color', 'enhance'];
+    const cropFilterLabels = { bw: '黑白', none: '原圖', color: '彩圖', enhance: '增亮' };
     let cropFrameAction = 'auto'; // 'auto' | 'full'
 
     function getFullQuad() {

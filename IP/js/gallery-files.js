@@ -645,7 +645,7 @@
               title="切換此頁黑白 / 原圖（僅影響此頁；預設跟隨全域設定）"
               aria-label="切換此頁黑白或原圖"
             >
-              ${(item.scanFilter || globalScanFilter) === 'bw' ? '黑白' : '原圖'}
+              ${{ bw: '黑白', none: '原圖', color: '彩圖' }[item.scanFilter || globalScanFilter] || '黑白'}
             </button>
           </div>
 
@@ -751,8 +751,10 @@
 
       if (action === 'toggle-filter') {
         const item = images[idx];
+        const cycle = ['bw', 'none', 'color'];
+        const labels = { bw: '黑白', none: '原圖', color: '彩圖' };
         const curMode = item.scanFilter || globalScanFilter;
-        const nextMode = curMode === 'bw' ? 'none' : 'bw';
+        const nextMode = cycle[(cycle.indexOf(curMode) + 1) % cycle.length];
         item.scanFilter = nextMode;
         item.scanFilterCustom = nextMode !== globalScanFilter;
         try {
@@ -776,7 +778,7 @@
           invalidatePdfCache();
           renderGrid();
           showStatus(
-            `第 ${idx + 1} 頁已切換為「${nextMode === 'bw' ? '黑白' : '原圖'}」${item.scanFilterCustom ? '（此頁獨立設定）' : '（已跟隨全域設定）'}。`,
+            `第 ${idx + 1} 頁已切換為「${labels[nextMode] || '黑白'}」${item.scanFilterCustom ? '（此頁獨立設定）' : '（已跟隨全域設定）'}。`,
             'info'
           );
         } catch (err) {
