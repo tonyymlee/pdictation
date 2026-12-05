@@ -9,7 +9,7 @@
   <meta http-equiv="Expires" content="0" />
   <script>
     (function () {
-      var APP_VERSION = '2026.12.05.52'; // 每次更新修改此版本號
+      var APP_VERSION = '2026.12.05.53'; // 每次更新修改此版本號
       var STORAGE_KEY = 'pdfmerge_app_version';
       var saved = null;
       try { saved = localStorage.getItem(STORAGE_KEY); } catch (_) {}
@@ -78,6 +78,7 @@
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
   <script>
     document.write('<link rel="stylesheet" href="styles.css?v=' + encodeURIComponent(window.__APP_VER__ || Date.now()) + '" />');
   </script>
@@ -159,7 +160,7 @@
             <text x="11.75" y="18.1" text-anchor="middle" fill="#FFFFFF" font-family="Arial, sans-serif" font-weight="800" font-size="6.4" letter-spacing="0.2">PDF</text>
             <path d="M26.5 18V27.5M26.5 27.5L22.5 23.5M26.5 27.5L30.5 23.5" stroke="#EF4444" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
-          <span>建立 PDF</span>
+          <span id="headerConvertText">建立 PDF</span>
           <span id="headerCountBadge" class="hidden bg-[#3cd8f0] text-slate-900 font-bold text-xs px-2 py-0.5 rounded-full">0</span>
         </button>
       </div>
@@ -178,16 +179,18 @@
           <!-- 注意：手機上 file input 不可用 display:none，否則系統相簿可能無法開啟 -->
           <!-- 選圖：不帶 capture；accept 含 PDF，讓「檔案」選單會列出 PDF -->
           <input id="fileInput" type="file" accept="image/*,application/pdf,.pdf" multiple class="sr-only-file" tabindex="-1" aria-hidden="true" />
+          <!-- 純 PDF 選擇（「合併」模式專用，資料夾僅顯示 PDF 檔案） -->
+          <input id="pdfOnlyInput" type="file" accept="application/pdf,.pdf" multiple class="sr-only-file" tabindex="-1" aria-hidden="true" />
           <!-- 拍照專用（僅「立即拍照掃描」使用） -->
           <input id="cameraInput" type="file" accept="image/*" capture="environment" class="sr-only-file" tabindex="-1" aria-hidden="true" />
           <input id="galleryFileInput" type="file" accept="image/*,application/pdf,.pdf" multiple class="sr-only-file" tabindex="-1" aria-hidden="true" />
 
-          <div class="grid grid-cols-2 gap-2 max-w-md mx-auto">
+          <div id="uploadBtnGrid" class="grid grid-cols-2 gap-2 max-w-md mx-auto">
             <button id="browseBtn" type="button" class="touch-btn inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50 hover:bg-indigo-100 active:bg-indigo-200 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/70 border border-indigo-200 dark:border-indigo-800 rounded-xl transition-colors">
               <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
               </svg>
-              <span>選擇圖片 / PDF</span>
+              <span id="browseBtnText">選擇圖片 / PDF</span>
             </button>
 
             <button id="cameraBtn" type="button" class="touch-btn inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 rounded-xl shadow-sm transition-colors">
@@ -267,6 +270,11 @@
               <!-- 隱藏功能：註解（左下角字樣，預設「李栢希」，與頁碼同字級），預設關閉且隱藏 -->
               <button id="noteToggle" type="button" role="switch" aria-checked="false" class="hidden touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 transition-all shrink-0">
                 註解
+              </button>
+
+              <!-- 隱藏功能：合併（直接合併多個 PDF 檔案，不轉成 JPG），預設關閉且隱藏 -->
+              <button id="mergeModeToggle" type="button" role="switch" aria-checked="false" class="hidden touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 transition-all shrink-0">
+                合併
               </button>
             </div>
 
@@ -398,7 +406,7 @@
               <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
               </svg>
-              <span>新增圖片</span>
+              <span id="addMoreBtnText">新增圖片</span>
             </button>
           </div>
         </div>
@@ -408,7 +416,8 @@
 
         <!-- 空狀態提示 -->
         <div id="emptyStateHint" class="!mt-1.5 pt-0.5 pb-2 text-center text-slate-400 dark:text-slate-500 text-xs sm:text-sm">
-          尚未加入任何圖片。請 <span class="font-medium text-slate-600 dark:text-slate-300">選擇圖片</span> 或 <span class="font-medium text-slate-600 dark:text-slate-300">立即拍照掃描</span>。
+          <span id="emptyStateNormalText">尚未加入任何圖片。請 <span class="font-medium text-slate-600 dark:text-slate-300">選擇圖片</span> 或 <span class="font-medium text-slate-600 dark:text-slate-300">立即拍照掃描</span>。</span>
+          <span id="emptyStateMergeText" class="hidden">尚未加入任何 PDF。請點擊上方 <span class="font-medium text-slate-600 dark:text-slate-300">選擇 PDF</span> 加入要合併的 PDF 檔案。</span>
         </div>
       </div>
 
