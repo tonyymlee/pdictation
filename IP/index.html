@@ -9,7 +9,7 @@
   <meta http-equiv="Expires" content="0" />
   <script>
     (function () {
-      var APP_VERSION = '2026.12.05.46'; // 每次更新修改此版本號
+      var APP_VERSION = '2026.12.05.47'; // 每次更新修改此版本號
       var STORAGE_KEY = 'pdfmerge_app_version';
       var saved = null;
       try { saved = localStorage.getItem(STORAGE_KEY); } catch (_) {}
@@ -223,9 +223,9 @@
                 遠焦
               </button>
 
-              <!-- 黑白 / 原圖（不使用高亮樣式） -->
-              <button id="cycleFilterBtn" type="button" title="點擊切換黑白或原圖" class="touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0">
-                黑白
+              <!-- 彩黑 / 彩圖 / 原圖 / 黑白（不使用高亮樣式） -->
+              <button id="cycleFilterBtn" type="button" title="點擊切換彩黑 / 彩圖 / 原圖 / 黑白" class="touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0">
+                彩黑
               </button>
 
               <!-- 文 / 全 / 深（不使用高亮樣式） -->
