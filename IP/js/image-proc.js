@@ -628,7 +628,7 @@
 
       if (paperWhite - bgWhite < 14) return null;
 
-      const thresh = bgWhite + (paperWhite - bgWhite) * 0.38;
+      const thresh = bgWhite + (paperWhite - bgWhite) * 0.46;
       const outside = new Uint8Array(w * h);
       const queue = new Int32Array(w * h);
       let head = 0, tail = 0;
@@ -776,7 +776,7 @@
         }
       }
 
-      const snapEdge = 0.015;
+      const snapEdge = 0.006;
       const normPt = (pt) => {
         let nx = Math.max(0, Math.min(1, pt.x / Math.max(1, w - 1)));
         let ny = Math.max(0, Math.min(1, pt.y / Math.max(1, h - 1)));
@@ -878,9 +878,9 @@
       return { dataUrl, width: outW, height: outH };
     }
 
-    // 精準貼合紙張邊緣的矩形裁切偵測（優先完整保留紙張實體邊界，即使空白處沒有文字也不裁掉）
+    // 緊貼 A4 紙張四邊的矩形裁切偵測（移除外圍 padding 與邊緣吸附，避免框線外擴吃到深色桌面）
     function detectDocumentRect(img) {
-      const maxDetectDim = 420;
+      const maxDetectDim = 480;
       const scale = Math.min(1, maxDetectDim / Math.max(img.naturalWidth, img.naturalHeight));
       const w = Math.max(40, Math.round(img.naturalWidth * scale));
       const h = Math.max(40, Math.round(img.naturalHeight * scale));
@@ -899,11 +899,10 @@
         const lum = 0.299 * r + 0.587 * g + 0.114 * b;
         const sat = Math.max(r, g, b) - Math.min(r, g, b);
         lumArr[i] = lum;
-        // 低彩度白紙得分更高；桌面若偏灰/有色會被壓低
         whiteness[i] = lum - sat * 1.15;
       }
 
-      // 中心區域估計紙張白度（取偏亮的一半）
+      // 中心區域估計紙張白度
       const centerWhite = [];
       const centerLum = [];
       const cx0 = Math.floor(w * 0.22), cx1 = Math.floor(w * 0.78);
@@ -927,10 +926,10 @@
       paperWhite /= brightCount;
       paperLum /= brightCount;
 
-      // 邊框估計背景
+      // 邊框估計桌面背景
       const borderWhite = [];
-      const bx = Math.max(2, Math.floor(w * 0.035));
-      const by = Math.max(2, Math.floor(h * 0.035));
+      const bx = Math.max(2, Math.floor(w * 0.03));
+      const by = Math.max(2, Math.floor(h * 0.03));
       for (let y = 0; y < h; y++) {
         for (let x = 0; x < w; x++) {
           if (x < bx || x >= w - bx || y < by || y >= h - by) {
@@ -944,9 +943,9 @@
       const queue = new Int32Array(w * h);
       let paperRect = null;
 
-      // 方法 A：從邊框 flood-fill 背景，找出最大紙張連通區（對淺色桌面放寬門檻）
+      // 方法 A：從邊框 flood-fill 桌面背景，並用高門檻 (0.48) + 投影百分位緊貼紙張實體邊緣
       if (paperWhite - bgWhite >= 14) {
-        const thresh = bgWhite + (paperWhite - bgWhite) * 0.38;
+        const thresh = bgWhite + (paperWhite - bgWhite) * 0.48;
         const outside = new Uint8Array(w * h);
         let head = 0, tail = 0;
 
@@ -971,10 +970,10 @@
           if (y < h - 1) enqueueIfBg(x, y + 1);
         }
 
-        if (tail >= w * h * 0.03) {
+        if (tail >= w * h * 0.02) {
           const visited = new Uint8Array(w * h);
           const midX = w >> 1, midY = h >> 1;
-          let bestComp = null;
+          let bestPixels = null;
           let bestScore = -1;
 
           for (let i = 0; i < w * h; i++) {
@@ -1002,25 +1001,37 @@
             }
 
             if (qt >= Math.floor(w * h * 0.04)) {
-              // 偏好面積大、靠近中心、且接近矩形比例的紙張
               const bw = maxX - minX + 1;
               const bh = maxY - minY + 1;
               const fill = qt / Math.max(1, bw * bh);
               const score = qt * (containsCenter ? 5 : 1) * (0.55 + 0.45 * Math.min(1, fill));
               if (score > bestScore) {
                 bestScore = score;
-                bestComp = { minX, maxX, minY, maxY };
+                bestPixels = queue.slice(0, qt);
               }
             }
           }
 
-          if (bestComp) {
-            const pad = 0.008;
-            const snapEdge = 0.02;
-            let left = Math.max(0, bestComp.minX / w - pad);
-            let top = Math.max(0, bestComp.minY / h - pad);
-            let right = Math.min(1, (bestComp.maxX + 1) / w + pad);
-            let bottom = Math.min(1, (bestComp.maxY + 1) / h + pad);
+          if (bestPixels && bestPixels.length > 40) {
+            // 使用紙張像素在 X/Y 軸的 1.5% ~ 98.5% 百分位，排除紙張微翹陰影或單點突刺，讓裁切框緊貼紙邊
+            const xs = new Int16Array(bestPixels.length);
+            const ys = new Int16Array(bestPixels.length);
+            for (let k = 0; k < bestPixels.length; k++) {
+              const idx = bestPixels[k];
+              xs[k] = idx % w;
+              ys[k] = (idx - xs[k]) / w;
+            }
+            xs.sort();
+            ys.sort();
+
+            const loIdx = Math.floor(bestPixels.length * 0.012);
+            const hiIdx = Math.min(bestPixels.length - 1, Math.floor(bestPixels.length * 0.988));
+            const snapEdge = 0.008;
+
+            let left = Math.max(0, xs[loIdx] / w);
+            let top = Math.max(0, ys[loIdx] / h);
+            let right = Math.min(1, (xs[hiIdx] + 1) / w);
+            let bottom = Math.min(1, (ys[hiIdx] + 1) / h);
 
             if (left < snapEdge) left = 0;
             if (top < snapEdge) top = 0;
@@ -1030,15 +1041,20 @@
             const rw = right - left;
             const rh = bottom - top;
             const areaRatio = rw * rh;
-            if (rw >= 0.18 && rh >= 0.18 && areaRatio >= 0.10 && areaRatio <= 0.99) {
+            if (rw >= 0.18 && rh >= 0.18 && areaRatio >= 0.10 && areaRatio <= 0.995) {
               paperRect = { left, top, right, bottom };
             }
           }
         }
       }
 
-      // 方法 B：文字／墨跡內容外框（對淺字、稀疏上半頁更寬容）
-      // 門檻較低，避免只抓到下半頁濃密字區而裁掉上方
+      // 方法 B：僅在無法偵測紙張外緣（例如白紙鋪滿整張畫面）時，才退回文字內容外框
+      if (paperRect) {
+        canvas.width = 0;
+        canvas.height = 0;
+        return paperRect;
+      }
+
       const darkThresh = Math.min(paperLum - 22, paperLum * 0.82);
       const isDark = new Uint8Array(w * h);
       for (let i = 0; i < w * h; i++) {
@@ -1079,7 +1095,6 @@
           if (y < h - 1 && isDark[cur + w] && !visited[cur + w]) { visited[cur + w] = 1; queue[qt++] = cur + w; }
         }
 
-        // 允許碰觸外緣的小範圍（裝訂孔／陰影），但仍排除整條邊框雜訊
         const compW = maxX - minX + 1;
         const compH = maxY - minY + 1;
         const isBorderNoise = touchesOuterEdge && (compW < w * 0.12 || compH < h * 0.08) && qt < w * h * 0.01;
@@ -1095,11 +1110,10 @@
 
       let contentRect = null;
       if (foundContent && contentPixels >= 20) {
-        // 上下左右多留空白，避免裁掉頁面頂部稀疏字行
-        const padX = 0.035;
-        const padTop = 0.055;
-        const padBottom = 0.04;
-        const snapEdge = 0.025;
+        const padX = 0.02;
+        const padTop = 0.03;
+        const padBottom = 0.025;
+        const snapEdge = 0.01;
         let left = Math.max(0, uMinX / w - padX);
         let top = Math.max(0, uMinY / h - padTop);
         let right = Math.min(1, (uMaxX + 1) / w + padX);
@@ -1120,27 +1134,5 @@
 
       canvas.width = 0;
       canvas.height = 0;
-
-      // 合併策略：優先完整紙張；若紙張框與文字框差距大，取能包住兩者的外框，避免裁掉上方字行
-      if (paperRect && contentRect) {
-        const union = {
-          left: Math.min(paperRect.left, contentRect.left),
-          top: Math.min(paperRect.top, contentRect.top),
-          right: Math.max(paperRect.right, contentRect.right),
-          bottom: Math.max(paperRect.bottom, contentRect.bottom)
-        };
-        const paperArea = (paperRect.right - paperRect.left) * (paperRect.bottom - paperRect.top);
-        const contentArea = (contentRect.right - contentRect.left) * (contentRect.bottom - contentRect.top);
-        const unionArea = (union.right - union.left) * (union.bottom - union.top);
-
-        // 若文字外框明顯超出紙張偵測（常見於上半頁被當背景），用聯集
-        if (contentArea > paperArea * 0.55 || unionArea < Math.max(paperArea, contentArea) * 1.35) {
-          return union;
-        }
-        return paperRect;
-      }
-      if (paperRect) return paperRect;
-      if (contentRect) return contentRect;
-      return null;
+      return contentRect;
     }
-
