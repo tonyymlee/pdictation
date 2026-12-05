@@ -628,7 +628,7 @@
 
       if (paperWhite - bgWhite < 14) return null;
 
-      const thresh = bgWhite + (paperWhite - bgWhite) * 0.46;
+      const thresh = bgWhite + (paperWhite - bgWhite) * 0.36;
       const outside = new Uint8Array(w * h);
       const queue = new Int32Array(w * h);
       let head = 0, tail = 0;
@@ -945,7 +945,7 @@
 
       // 方法 A：從邊框 flood-fill 桌面背景，並用高門檻 (0.48) + 投影百分位緊貼紙張實體邊緣
       if (paperWhite - bgWhite >= 14) {
-        const thresh = bgWhite + (paperWhite - bgWhite) * 0.48;
+        const thresh = bgWhite + (paperWhite - bgWhite) * 0.36;
         const outside = new Uint8Array(w * h);
         let head = 0, tail = 0;
 
@@ -1013,25 +1013,23 @@
           }
 
           if (bestPixels && bestPixels.length > 40) {
-            // 使用紙張像素在 X/Y 軸的 1.5% ~ 98.5% 百分位，排除紙張微翹陰影或單點突刺，讓裁切框緊貼紙邊
-            const xs = new Int16Array(bestPixels.length);
-            const ys = new Int16Array(bestPixels.length);
+            // 直接取最大紙張連通區的真實外接矩形（零外擴 padding，不做內縮百分位裁切，避免陰影或深色插圖導致內縮）
+            let minX = w, maxX = 0, minY = h, maxY = 0;
             for (let k = 0; k < bestPixels.length; k++) {
               const idx = bestPixels[k];
-              xs[k] = idx % w;
-              ys[k] = (idx - xs[k]) / w;
+              const x = idx % w;
+              const y = (idx - x) / w;
+              if (x < minX) minX = x;
+              if (x > maxX) maxX = x;
+              if (y < minY) minY = y;
+              if (y > maxY) maxY = y;
             }
-            xs.sort();
-            ys.sort();
 
-            const loIdx = Math.floor(bestPixels.length * 0.012);
-            const hiIdx = Math.min(bestPixels.length - 1, Math.floor(bestPixels.length * 0.988));
             const snapEdge = 0.008;
-
-            let left = Math.max(0, xs[loIdx] / w);
-            let top = Math.max(0, ys[loIdx] / h);
-            let right = Math.min(1, (xs[hiIdx] + 1) / w);
-            let bottom = Math.min(1, (ys[hiIdx] + 1) / h);
+            let left = Math.max(0, minX / w);
+            let top = Math.max(0, minY / h);
+            let right = Math.min(1, (maxX + 1) / w);
+            let bottom = Math.min(1, (maxY + 1) / h);
 
             if (left < snapEdge) left = 0;
             if (top < snapEdge) top = 0;
