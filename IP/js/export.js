@@ -42,6 +42,7 @@
             pdfJpegQuality = quality >= 0.98 ? 0.98 : quality >= 0.83 ? 0.83 : quality >= 0.60 ? 0.75 : 0.58;
           }
 
+          drawWatermarkOnCanvas(ctx, canvasW, canvasH);
           const jpegDataUrl = canvas.toDataURL('image/jpeg', pdfJpegQuality);
           canvas.width = 0;
           canvas.height = 0;
@@ -79,6 +80,70 @@
       const textBaselineY = boxY + padY + textH * 0.82;
       doc.text(label, boxX + boxW - padX, textBaselineY, { align: 'right' });
     }
+
+    function getActiveNoteText() {
+      const inp = document.getElementById('noteTextInput');
+      if (inp && typeof inp.value === 'string') {
+        return inp.value;
+      }
+      return typeof noteText === 'string' ? noteText : '李栢希';
+    }
+
+    function drawBottomLeftNote(doc, pageW, pageH) {
+      if (!noteEnabled) return;
+      const label = getActiveNoteText();
+      if (!label) return;
+
+      const fontSize = Math.max(8, Math.round(Math.min(pageW, pageH) * 0.047));
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(fontSize);
+
+      const textW = doc.getTextWidth(label);
+      const textH = fontSize * 0.352778;
+      const padX = Math.max(2, textH * 0.5);
+      const padY = Math.max(1.2, textH * 0.3);
+      const edgeX = Math.max(5, Math.min(10, pageW * 0.03));
+      const edgeY = Math.max(5, Math.min(10, pageH * 0.025));
+
+      const boxW = textW + padX * 2;
+      const boxH = textH + padY * 2;
+      const boxX = edgeX;
+      const boxY = pageH - edgeY - boxH;
+
+      doc.setFillColor(255, 255, 255);
+      doc.roundedRect(boxX, boxY, boxW, boxH, 1.2, 1.2, 'F');
+
+      doc.setTextColor(15, 23, 42);
+      const textBaselineY = boxY + padY + textH * 0.82;
+      doc.text(label, boxX + padX, textBaselineY, { align: 'left' });
+    }
+
+    function drawWatermarkOnCanvas(ctx, canvasW, canvasH) {
+      if (!watermarkEnabled) return;
+      const wmText = '不可傳閱';
+      const fontPx = Math.max(24, Math.round(Math.min(canvasW, canvasH) * 0.11));
+      ctx.save();
+      ctx.font = `bold ${fontPx}px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif`;
+      ctx.fillStyle = '#becee8';
+      ctx.globalAlpha = 0.65;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      const stepX = Math.max(220, Math.round(fontPx * 4.6));
+      const stepY = Math.max(160, Math.round(fontPx * 3.1));
+
+      ctx.translate(canvasW / 2, canvasH / 2);
+      ctx.rotate(-Math.PI / 6);
+
+      for (let y = -canvasH; y <= canvasH; y += stepY) {
+        const rowShift = (Math.abs(Math.round(y / stepY)) % 2) * (stepX * 0.5);
+        for (let x = -canvasW; x <= canvasW; x += stepX) {
+          ctx.fillText(wmText, x + rowShift, y);
+        }
+      }
+      ctx.restore();
+    }
+
 
     function getSanitizedFilename() {
       if (typeof normalizeFilenameEndTag === 'function') {
@@ -166,6 +231,9 @@
 
         if (showPageNumbers) {
           drawBottomRightPageNumber(doc, i + 1, totalPages, pageW, pageH);
+        }
+        if (noteEnabled) {
+          drawBottomLeftNote(doc, pageW, pageH);
         }
       }
 
@@ -321,6 +389,7 @@
         ctx.drawImage(img, -srcW / 2, -srcH / 2, srcW, srcH);
       }
 
+      drawWatermarkOnCanvas(ctx, canvasW, canvasH);
       const blob = await canvasToJpegBlob(canvas, quality);
       canvas.width = 0;
       canvas.height = 0;
