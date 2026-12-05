@@ -167,10 +167,11 @@
       const wmText = (getActiveWatermarkText() || '').trim() || '不可傳閱';
       const fontPx = Math.max(36, Math.round(Math.min(canvasW, canvasH) * 0.14));
       ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.globalCompositeOperation = 'source-over';
       ctx.font = `bold ${fontPx}px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", "Heiti TC", sans-serif`;
       ctx.fillStyle = '#becee8';
-      ctx.globalAlpha = 0.78;
+      ctx.globalAlpha = 0.85;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
 
