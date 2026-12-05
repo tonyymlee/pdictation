@@ -66,6 +66,7 @@
         const bgRadius = Math.max(24, Math.round(Math.min(w, h) * 0.045));
         const srcCopy = new Uint8ClampedArray(data);
         const sharpGain = sharpness > 0 ? (sharpness / 100) * 0.65 : 0.25;
+        const fgBright = brightness + offsetVal;
 
         for (let y = 0; y < h; y++) {
           const row = y * w;
@@ -87,18 +88,16 @@
             const curSat = satArr[idx];
             const dropFromLocal = localBg - curLum;
 
-            // 大面積紙張空白／灰陰影區：像素亮度接近局部紙底且彩度低（非明顯彩色筆跡/深色字線）
-            // 漸進推向純白 (255)，讓紙底更乾淨明亮；保留字跡、紅筆批改與彩色內容
+            // 大面積紙張空白／灰陰影區：套用整體亮度與白底提亮，維持紙底乾淨
             const isLikelyPaperBg = curSat < 28 && dropFromLocal < 22 && curLum > 95;
             if (isLikelyPaperBg) {
-              // 越接近 localBg 越白；略暗於 localBg 但仍屬紙底灰階的區域也平滑提亮
               const bgRatio = Math.max(0, Math.min(1, (curLum - (localBg - 22)) / 24));
               const lift = Math.round((255 - curLum) * Math.pow(bgRatio, 0.72));
               data[p]     = Math.min(255, srcCopy[p]     + lift + brightness);
               data[p + 1] = Math.min(255, srcCopy[p + 1] + lift + brightness);
               data[p + 2] = Math.min(255, srcCopy[p + 2] + lift + brightness);
             } else {
-              // 字跡、格線與彩色筆跡：保留原色與彩度，並做輕量反銳化讓字線更清晰
+              // 字跡、格線與彩色筆跡：套用 文(-12%) / 全(0%) / 深(-28%) 文字區亮度偏移，並保留原色與銳利度
               let r = srcCopy[p];
               let g = srcCopy[p + 1];
               let b = srcCopy[p + 2];
@@ -111,9 +110,10 @@
                 g = g + (g - avgG) * sharpGain;
                 b = b + (b - avgB) * sharpGain;
               }
-              data[p]     = Math.max(0, Math.min(255, r + brightness * 0.75));
-              data[p + 1] = Math.max(0, Math.min(255, g + brightness * 0.75));
-              data[p + 2] = Math.max(0, Math.min(255, b + brightness * 0.75));
+              const effectiveShift = fgBright * 0.75;
+              data[p]     = Math.max(0, Math.min(255, r + effectiveShift));
+              data[p + 1] = Math.max(0, Math.min(255, g + effectiveShift));
+              data[p + 2] = Math.max(0, Math.min(255, b + effectiveShift));
             }
           }
         }
