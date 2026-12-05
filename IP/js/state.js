@@ -45,6 +45,10 @@
     let selectedImageFit = 'cover';       // 預設填滿 ('cover' | 'contain')
     let selectedQuality = 0.83;           // 0.83 | 0.65 | 0.45 | 0.98
     let showPageNumbers = true;           // 固定顯示於右下角 Page 1/3
+    let hiddenToolsUnlocked = false;      // 連續按左上角 logo 3 次解鎖顯示「水」與「註解」
+    let watermarkEnabled = false;         // 「水」預設關閉
+    let noteEnabled = false;              // 「註解」預設關閉
+    let noteText = '李栢希';              // 「註解」預設字樣
     let isConverting = false;
     let lastGeneratedBlob = null;
     let lastGeneratedFilename = `${defaultFilePrefix}.pdf`;
@@ -419,4 +423,3 @@
         }
       }, 100);
     });
-
