@@ -9,7 +9,7 @@
   <meta http-equiv="Expires" content="0" />
   <script>
     (function () {
-      var APP_VERSION = '2026.12.05.53'; // 每次更新修改此版本號
+      var APP_VERSION = '2026.12.05.54'; // 每次更新修改此版本號
       var STORAGE_KEY = 'pdfmerge_app_version';
       var saved = null;
       try { saved = localStorage.getItem(STORAGE_KEY); } catch (_) {}
@@ -180,7 +180,7 @@
           <!-- 選圖：不帶 capture；accept 含 PDF，讓「檔案」選單會列出 PDF -->
           <input id="fileInput" type="file" accept="image/*,application/pdf,.pdf" multiple class="sr-only-file" tabindex="-1" aria-hidden="true" />
           <!-- 純 PDF 選擇（「合併」模式專用，資料夾僅顯示 PDF 檔案） -->
-          <input id="pdfOnlyInput" type="file" accept="application/pdf,.pdf" multiple class="sr-only-file" tabindex="-1" aria-hidden="true" />
+          <input id="pdfOnlyInput" type="file" accept="application/pdf" multiple class="sr-only-file" tabindex="-1" aria-hidden="true" />
           <!-- 拍照專用（僅「立即拍照掃描」使用） -->
           <input id="cameraInput" type="file" accept="image/*" capture="environment" class="sr-only-file" tabindex="-1" aria-hidden="true" />
           <input id="galleryFileInput" type="file" accept="image/*,application/pdf,.pdf" multiple class="sr-only-file" tabindex="-1" aria-hidden="true" />
