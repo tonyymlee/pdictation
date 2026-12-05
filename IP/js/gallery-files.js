@@ -615,6 +615,7 @@
               ${item.isCropped ? '<span class="bg-emerald-600/90 text-white text-[10px] font-semibold px-1.5 py-0.5 rounded-md">已裁切</span>' : ''}
             </div>
             ${showPageNumbers ? `<span class="absolute bottom-2 right-2 bg-white/95 text-slate-900 border border-slate-300 text-[8.5px] font-semibold px-1.5 py-0.5 rounded shadow-xs pointer-events-none">Page ${index + 1}/${images.length}</span>` : ''}
+            ${(typeof noteEnabled !== 'undefined' && noteEnabled && (typeof getActiveNoteText === 'function' ? getActiveNoteText() : (typeof noteText !== 'undefined' ? noteText : ''))) ? `<span class="absolute bottom-2 left-2 bg-white/95 text-slate-900 border border-slate-300 text-[8.5px] font-semibold px-1.5 py-0.5 rounded shadow-xs pointer-events-none">${escapeHtml(typeof getActiveNoteText === 'function' ? getActiveNoteText() : noteText)}</span>` : ''}
             <button
               type="button"
               data-action="dim"
