@@ -1271,6 +1271,8 @@ brightnessSlider.addEventListener('input', () => {
     // =========================================================================
     const topLeftLogoTrigger = document.getElementById('topLeftLogoTrigger');
     const watermarkToggle = document.getElementById('watermarkToggle');
+    const watermarkInputWrap = document.getElementById('watermarkInputWrap');
+    const watermarkTextInput = document.getElementById('watermarkTextInput');
     const noteToggle = document.getElementById('noteToggle');
     const noteInputWrap = document.getElementById('noteInputWrap');
     const noteTextInput = document.getElementById('noteTextInput');
@@ -1281,6 +1283,7 @@ brightnessSlider.addEventListener('input', () => {
     function syncHiddenToolsVisibility() {
       if (watermarkToggle) watermarkToggle.classList.toggle('hidden', !hiddenToolsUnlocked);
       if (noteToggle) noteToggle.classList.toggle('hidden', !hiddenToolsUnlocked);
+      if (watermarkInputWrap) watermarkInputWrap.classList.toggle('hidden', !(hiddenToolsUnlocked && watermarkEnabled));
       if (noteInputWrap) noteInputWrap.classList.toggle('hidden', !(hiddenToolsUnlocked && noteEnabled));
     }
 
@@ -1290,6 +1293,9 @@ brightnessSlider.addEventListener('input', () => {
       watermarkToggle.className = watermarkEnabled
         ? 'touch-btn px-2.5 py-1 rounded-xl border border-emerald-600 bg-emerald-600 text-xs font-semibold text-white transition-all shrink-0'
         : 'touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 transition-all shrink-0';
+      if (watermarkInputWrap) {
+        watermarkInputWrap.classList.toggle('hidden', !(hiddenToolsUnlocked && watermarkEnabled));
+      }
     }
 
     function syncNoteToggleUI() {
@@ -1330,6 +1336,19 @@ brightnessSlider.addEventListener('input', () => {
         e.stopPropagation();
         watermarkEnabled = !watermarkEnabled;
         syncWatermarkToggleUI();
+        if (watermarkEnabled && watermarkTextInput && !watermarkTextInput.value.trim()) {
+          watermarkTextInput.value = '不可傳閱';
+          watermarkText = '不可傳閱';
+        }
+        invalidatePdfCache();
+        renderGrid();
+      });
+    }
+
+    if (watermarkTextInput) {
+      watermarkTextInput.addEventListener('click', (e) => e.stopPropagation());
+      watermarkTextInput.addEventListener('input', () => {
+        watermarkText = watermarkTextInput.value;
         invalidatePdfCache();
         renderGrid();
       });
@@ -1361,4 +1380,5 @@ brightnessSlider.addEventListener('input', () => {
     syncWatermarkToggleUI();
     syncNoteToggleUI();
     syncHiddenToolsVisibility();
+
 
