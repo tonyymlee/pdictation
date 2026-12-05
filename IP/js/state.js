@@ -47,6 +47,7 @@
     let showPageNumbers = true;           // 固定顯示於右下角 Page 1/3
     let hiddenToolsUnlocked = false;      // 連續按左上角 logo 3 次解鎖顯示「水」與「註解」
     let watermarkEnabled = false;         // 「水」預設關閉
+    let watermarkText = '不可傳閱';       // 「水」預設水印字樣
     let noteEnabled = false;              // 「註解」預設關閉
     let noteText = '李栢希';              // 「註解」預設字樣
     let isConverting = false;
@@ -423,3 +424,4 @@
         }
       }, 100);
     });
+
