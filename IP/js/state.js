@@ -31,7 +31,7 @@
     let autoCropEnabled = true;
     let perspectiveCorrectEnabled = false; // 透視拉正（斜拍轉正面，預設關）
     let farFocusEnabled = true;           // 連拍自動遠焦（預設開）
-    let globalScanFilter = 'bw';          // 預設黑白 ('bw' | 'none' | 'color')
+    let globalScanFilter = 'color_bw';      // 預設彩黑 ('color_bw' | 'color' | 'none' | 'bw')
     let globalBrightness = 12;            // -60 ~ +60（預設 +12%）
     let textBrightMode = 'text12';        // 'text12'=文(-12%) | 'full'=全(0%) | 'text28'=深(-28%)
     function getTextBrightnessOffset() {
@@ -57,6 +57,7 @@
       none: '原圖',
       enhance: '增亮',
       color: '彩圖',
+      color_bw: '彩黑',
       bw: '黑白'
     };
 

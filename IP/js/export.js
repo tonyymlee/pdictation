@@ -33,7 +33,8 @@
           ctx.drawImage(img, -srcW / 2, -srcH / 2, srcW, srcH);
 
           // 保持高 JPEG 壓縮品質（尤其表格/細線頁面避免 8x8 DCT 色塊與鋸齒毛邊）
-          const isBwPage = (item.scanFilter || globalScanFilter) === 'bw';
+          const effectivePageMode = item.scanFilter || globalScanFilter;
+          const isBwPage = effectivePageMode === 'bw';
           let pdfJpegQuality = quality;
           if (isBwPage) {
             pdfJpegQuality = quality >= 0.98 ? 0.98 : quality >= 0.83 ? 0.83 : quality >= 0.60 ? 0.78 : 0.60;
@@ -259,9 +260,34 @@
       });
     }
 
-    /** 把一頁（含旋轉）輸出成 JPEG Blob */
+    /** 把一頁（含旋轉）輸出成 JPEG Blob；若模式為「彩黑」(color_bw)，JPG 輸出套用「黑白」(bw) 效果 */
     async function renderPageToJpegBlob(item, quality) {
-      const img = await loadImageFromSrc(item.dataUrl);
+      const pageMode = item.scanFilter || globalScanFilter;
+      let sourceUrl = item.dataUrl;
+
+      if (pageMode === 'color_bw' && item.originalDataUrl && typeof processImageWithRectAndFilter === 'function' && typeof loadImageElement === 'function') {
+        try {
+          const origImgEl = await loadImageElement(item.originalDataUrl);
+          const overlayEl = item.drawOverlayDataUrl ? await loadImageElement(item.drawOverlayDataUrl) : null;
+          const bwProcessed = processImageWithRectAndFilter(
+            origImgEl,
+            item.cropRect,
+            'bw',
+            globalBrightness + (item.brightnessOffset || 0),
+            globalSharpness,
+            typeof getTextBrightnessOffset === 'function' ? getTextBrightnessOffset() : 0,
+            overlayEl,
+            item.cropQuad || null
+          );
+          if (bwProcessed && bwProcessed.dataUrl) {
+            sourceUrl = bwProcessed.dataUrl;
+          }
+        } catch (err) {
+          console.warn('彩黑模式匯出 JPG 轉黑白失敗，改用現有影像:', err);
+        }
+      }
+
+      const img = await loadImageFromSrc(sourceUrl);
       if (!img.naturalWidth || !img.naturalHeight) {
         throw new Error('圖片尺寸無效');
       }

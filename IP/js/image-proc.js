@@ -37,7 +37,7 @@
       const textMode = offsetVal !== 0;
       const textBrightness = brightness + offsetVal;
 
-      if (filterMode === 'color') {
+      if (filterMode === 'color' || filterMode === 'color_bw') {
         const len = w * h;
         const lum = new Uint8Array(len);
         const satArr = new Uint8Array(len);
@@ -900,7 +900,7 @@
       const hasOverlay = !!overlayImg;
       const hasTextOffset = typeof textBrightOffset === 'number' ? textBrightOffset !== 0 : !!textBrightOffset;
       // 「原圖」模式（filterMode === 'none'）直接保留原始色彩與畫質，不套用灰階/二值化；有裁切、透視拉正或塗鴉層時仍輸出結果
-      const needsPixelFilter = filterMode !== 'none' && (filterMode === 'bw' || filterMode === 'color' || filterMode === 'enhance' || brightness !== 0 || sharpness > 0 || hasTextOffset);
+      const needsPixelFilter = filterMode !== 'none' && (filterMode === 'bw' || filterMode === 'color' || filterMode === 'color_bw' || filterMode === 'enhance' || brightness !== 0 || sharpness > 0 || hasTextOffset);
 
       if (!usePerspective && !hasCrop && !needsPixelFilter && !hasOverlay) {
         return { dataUrl: img.src, width: img.naturalWidth, height: img.naturalHeight };

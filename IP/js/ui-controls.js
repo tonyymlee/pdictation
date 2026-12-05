@@ -1063,8 +1063,8 @@
       syncFarFocusUI();
     }
 
-    const globalFilterCycle = ['bw', 'none', 'color'];
-    const globalFilterLabels = { bw: '黑白', none: '原圖', color: '彩圖' };
+    const globalFilterCycle = ['color_bw', 'color', 'none', 'bw'];
+    const globalFilterLabels = { color_bw: '彩黑', color: '彩圖', none: '原圖', bw: '黑白' };
 
     function syncFilterButtonUI() {
       cycleFilterBtn.textContent = globalFilterLabels[globalScanFilter] || '黑白';
