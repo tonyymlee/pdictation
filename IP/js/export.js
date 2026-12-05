@@ -299,7 +299,52 @@
       return await buildPdfBlob();
     }
 
+
+    async function buildDirectMergedPdfBlob() {
+      if (typeof PDFLib === 'undefined' || !PDFLib.PDFDocument) {
+        throw new Error('PDF 合併元件尚未載入，請重新整理頁面後再試。');
+      }
+      const mergedPdf = await PDFLib.PDFDocument.create();
+      let totalMergedPages = 0;
+
+      for (let i = 0; i < directPdfFiles.length; i++) {
+        const item = directPdfFiles[i];
+        showStatus(`正在合併第 ${i + 1} / ${directPdfFiles.length} 個 PDF（${item.name}）…`, 'info');
+        const srcDoc = await PDFLib.PDFDocument.load(item.arrayBuffer, { ignoreEncryption: true });
+        const copiedPages = await mergedPdf.copyPages(srcDoc, srcDoc.getPageIndices());
+        copiedPages.forEach((p) => mergedPdf.addPage(p));
+        totalMergedPages += copiedPages.length;
+      }
+
+      const mergedBytes = await mergedPdf.save();
+      const filename = getSanitizedFilename();
+      const blob = new Blob([mergedBytes], { type: 'application/pdf' });
+      lastGeneratedBlob = blob;
+      lastGeneratedFilename = filename;
+      return { blob, filename, totalMergedPages };
+    }
+
     async function handleConvertAndDownload() {
+      if (directPdfMergeMode) {
+        if (directPdfFiles.length === 0 || isConverting) return;
+        isConverting = true;
+        updatePdfPageCount();
+        showStatus('正在直接合併 PDF…', 'info');
+
+        try {
+          const { blob, filename, totalMergedPages } = await buildDirectMergedPdfBlob();
+          triggerDownload(blob, filename);
+          showStatus(`已合併下載「${filename}」（共 ${directPdfFiles.length} 份 PDF，${totalMergedPages} 頁）。`, 'success');
+        } catch (err) {
+          console.error('直接合併 PDF 失敗:', err);
+          showStatus(`合併 PDF 失敗：${(err && err.message) || '請確認 PDF 未受密碼保護'}`, 'error');
+        } finally {
+          isConverting = false;
+          updatePdfPageCount();
+        }
+        return;
+      }
+
       if (images.length === 0 || isConverting) return;
       isConverting = true;
       updatePdfPageCount();

@@ -1276,6 +1276,7 @@ brightnessSlider.addEventListener('input', () => {
     const noteToggle = document.getElementById('noteToggle');
     const noteInputWrap = document.getElementById('noteInputWrap');
     const noteTextInput = document.getElementById('noteTextInput');
+    const mergeModeToggle = document.getElementById('mergeModeToggle');
 
     let logoTapCount = 0;
     let logoTapTimer = null;
@@ -1283,8 +1284,64 @@ brightnessSlider.addEventListener('input', () => {
     function syncHiddenToolsVisibility() {
       if (watermarkToggle) watermarkToggle.classList.toggle('hidden', !hiddenToolsUnlocked);
       if (noteToggle) noteToggle.classList.toggle('hidden', !hiddenToolsUnlocked);
+      if (mergeModeToggle) mergeModeToggle.classList.toggle('hidden', !hiddenToolsUnlocked);
       if (watermarkInputWrap) watermarkInputWrap.classList.toggle('hidden', !(hiddenToolsUnlocked && watermarkEnabled));
       if (noteInputWrap) noteInputWrap.classList.toggle('hidden', !(hiddenToolsUnlocked && noteEnabled));
+    }
+
+    function syncMergeModeUI() {
+      const isMerge = Boolean(directPdfMergeMode);
+      if (mergeModeToggle) {
+        mergeModeToggle.setAttribute('aria-checked', String(isMerge));
+        mergeModeToggle.className = isMerge
+          ? 'touch-btn px-2.5 py-1 rounded-xl border border-emerald-600 bg-emerald-600 text-xs font-semibold text-white transition-all shrink-0'
+          : 'touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 transition-all shrink-0';
+        if (!hiddenToolsUnlocked) mergeModeToggle.classList.add('hidden');
+      }
+
+      // 1. 選擇圖片 / PDF + 立即拍照掃描 → 僅顯示「選擇 PDF」
+      const uploadBtnGrid = document.getElementById('uploadBtnGrid');
+      const browseBtnText = document.getElementById('browseBtnText');
+      if (uploadBtnGrid) {
+        uploadBtnGrid.className = isMerge
+          ? 'grid grid-cols-1 gap-2 max-w-md mx-auto'
+          : 'grid grid-cols-2 gap-2 max-w-md mx-auto';
+      }
+      if (browseBtnText) {
+        browseBtnText.textContent = isMerge ? '選擇 PDF' : '選擇圖片 / PDF';
+      }
+      if (cameraBtn) {
+        cameraBtn.classList.toggle('hidden', isMerge);
+      }
+
+      // 2. 匯出 JPG + 建立 PDF → 僅顯示「合併 PDF」
+      const headerConvertText = document.getElementById('headerConvertText');
+      if (headerExportJpgBtn) {
+        headerExportJpgBtn.classList.toggle('sm:inline-flex', !isMerge);
+        headerExportJpgBtn.classList.toggle('hidden', true);
+      }
+      if (headerConvertText) {
+        headerConvertText.textContent = isMerge ? '合併 PDF' : '建立 PDF';
+      }
+      if (mobileExportJpgBtn) {
+        mobileExportJpgBtn.classList.toggle('hidden', isMerge);
+      }
+      if (mobileConvertText) {
+        mobileConvertText.textContent = isMerge ? '合併 PDF' : '建立 PDF';
+      }
+
+      const addMoreBtnText = document.getElementById('addMoreBtnText');
+      if (addMoreBtnText) {
+        addMoreBtnText.textContent = isMerge ? '新增 PDF' : '新增圖片';
+      }
+      const emptyNormal = document.getElementById('emptyStateNormalText');
+      const emptyMerge = document.getElementById('emptyStateMergeText');
+      if (emptyNormal) emptyNormal.classList.toggle('hidden', isMerge);
+      if (emptyMerge) emptyMerge.classList.toggle('hidden', !isMerge);
+
+      if (typeof renderGrid === 'function') {
+        renderGrid();
+      }
     }
 
     function syncWatermarkToggleUI() {
@@ -1377,8 +1434,20 @@ brightnessSlider.addEventListener('input', () => {
       });
     }
 
+    if (mergeModeToggle) {
+      mergeModeToggle.addEventListener('click', (e) => {
+        e.stopPropagation();
+        directPdfMergeMode = !directPdfMergeMode;
+        syncMergeModeUI();
+        if (directPdfMergeMode) {
+          showStatus('已開啟直接合併 PDF 模式（不轉成 JPG，保留原始 PDF 向量文字與畫質）。', 'info');
+        }
+      });
+    }
+
     syncWatermarkToggleUI();
     syncNoteToggleUI();
+    syncMergeModeUI();
     syncHiddenToolsVisibility();
 
 

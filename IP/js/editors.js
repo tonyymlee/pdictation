@@ -1008,8 +1008,13 @@
           const oldIndex = evt.oldIndex;
           const newIndex = evt.newIndex;
           if (oldIndex !== undefined && newIndex !== undefined && oldIndex !== newIndex) {
-            const [moved] = images.splice(oldIndex, 1);
-            images.splice(newIndex, 0, moved);
+            if (directPdfMergeMode) {
+              const [movedPdf] = directPdfFiles.splice(oldIndex, 1);
+              directPdfFiles.splice(newIndex, 0, movedPdf);
+            } else {
+              const [moved] = images.splice(oldIndex, 1);
+              images.splice(newIndex, 0, moved);
+            }
             invalidatePdfCache();
             renderGrid();
           }

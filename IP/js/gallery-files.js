@@ -291,9 +291,24 @@
     // =========================================================================
     // 檔案上傳與拍照事件
     // =========================================================================
+    const pdfOnlyInput = document.getElementById('pdfOnlyInput');
+
+    function openPdfOnlyPicker() {
+      if (pdfOnlyInput) {
+        try { pdfOnlyInput.removeAttribute('capture'); } catch (_) {}
+        pdfOnlyInput.setAttribute('accept', 'application/pdf,.pdf');
+        pdfOnlyInput.value = '';
+        pdfOnlyInput.click();
+      }
+    }
+
     browseBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
+      if (directPdfMergeMode) {
+        openPdfOnlyPicker();
+        return;
+      }
       // accept 含 PDF，讓系統「檔案」選單會列出 PDF
       try { fileInput.removeAttribute('capture'); } catch (_) {}
       fileInput.setAttribute('accept', 'image/*,application/pdf,.pdf');
@@ -306,6 +321,10 @@
     });
     addMoreBtn.addEventListener('click', (e) => {
       e.preventDefault();
+      if (directPdfMergeMode) {
+        openPdfOnlyPicker();
+        return;
+      }
       try { fileInput.removeAttribute('capture'); } catch (_) {}
       fileInput.setAttribute('accept', 'image/*,application/pdf,.pdf');
       fileInput.value = '';
@@ -314,6 +333,10 @@
 
     dropZone.addEventListener('click', (e) => {
       if (!e.target.closest('button') && !e.target.closest('.no-drop-click')) {
+        if (directPdfMergeMode) {
+          openPdfOnlyPicker();
+          return;
+        }
         try { fileInput.removeAttribute('capture'); } catch (_) {}
         fileInput.setAttribute('accept', 'image/*,application/pdf,.pdf');
         fileInput.value = '';
@@ -321,9 +344,20 @@
       }
     });
 
+    if (pdfOnlyInput) {
+      pdfOnlyInput.addEventListener('change', (e) => {
+        handleDirectPdfFiles(e.target.files);
+        try { pdfOnlyInput.value = ''; } catch (_) {}
+      });
+    }
+
     // 保留舊 fileInput 供相容（若有外部觸發）
     fileInput.addEventListener('change', (e) => {
-      handleFiles(e.target.files);
+      if (directPdfMergeMode) {
+        handleDirectPdfFiles(e.target.files);
+      } else {
+        handleFiles(e.target.files);
+      }
       try { fileInput.value = ''; } catch (_) {}
     });
 
@@ -344,13 +378,18 @@
     dropZone.addEventListener('drop', (e) => {
       e.preventDefault();
       dropZone.classList.remove('drag-over');
-      handleFiles(e.dataTransfer.files);
+      if (directPdfMergeMode) {
+        handleDirectPdfFiles(e.dataTransfer.files);
+      } else {
+        handleFiles(e.dataTransfer.files);
+      }
     });
 
     // 尺寸按鈕已移除
 
     clearAllBtn.addEventListener('click', () => {
       images = [];
+      directPdfFiles = [];
       filenameManuallyEdited = false;
       pdfFilenameInput.value = `${defaultFilePrefix}科工1_Fill`;
       showFilenameShortcuts('科');
@@ -358,7 +397,7 @@
       if (typeof syncEndTagButtons === 'function') syncEndTagButtons();
       invalidatePdfCache();
       renderGrid();
-      showStatus('已清除所有圖片。', 'info');
+      showStatus(directPdfMergeMode ? '已清除所有 PDF 檔案。' : '已清除所有圖片。', 'info');
     });
 
     // =========================================================================
@@ -539,7 +578,108 @@
       }
     }
 
+
+    function formatFileSizeShort(bytes) {
+      if (!bytes || bytes <= 0) return '0 KB';
+      if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+      return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    }
+
+    async function buildPdfFirstPageThumb(arrayBuffer) {
+      if (typeof pdfjsLib === 'undefined') return null;
+      try {
+        pdfjsLib.GlobalWorkerOptions.workerSrc =
+          'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        const copyBuf = arrayBuffer.slice(0);
+        const pdf = await pdfjsLib.getDocument({ data: copyBuf }).promise;
+        const pageCount = pdf.numPages || 1;
+        const page = await pdf.getPage(1);
+        const unscaled = page.getViewport({ scale: 1 });
+        const scale = Math.min(1.0, 420 / Math.max(unscaled.width, unscaled.height));
+        const viewport = page.getViewport({ scale });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(40, Math.floor(viewport.width));
+        canvas.height = Math.max(40, Math.floor(viewport.height));
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        await page.render({ canvasContext: ctx, viewport }).promise;
+        const thumbDataUrl = canvas.toDataURL('image/jpeg', 0.72);
+        canvas.width = 0;
+        canvas.height = 0;
+        return { pageCount, thumbDataUrl };
+      } catch (err) {
+        console.warn('產生 PDF 封面縮圖失敗:', err);
+        return { pageCount: 0, thumbDataUrl: null };
+      }
+    }
+
+    async function handleDirectPdfFiles(fileList) {
+      const raw = Array.from(fileList || []);
+      const pdfs = raw.filter((f) => isPdfFile(f));
+      if (pdfs.length === 0) {
+        showStatus('請選擇 PDF 檔案（.pdf）。', 'error');
+        return;
+      }
+
+      showStatus(`正在載入 ${pdfs.length} 個 PDF 檔案…`, 'info');
+      let added = 0;
+      for (const file of pdfs) {
+        try {
+          const arrayBuffer = await file.arrayBuffer();
+          const info = await buildPdfFirstPageThumb(arrayBuffer);
+          directPdfFiles.push({
+            id: 'pdf_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8),
+            name: file.name || `文件_${directPdfFiles.length + 1}.pdf`,
+            size: file.size || arrayBuffer.byteLength || 0,
+            pageCount: (info && info.pageCount) || 0,
+            arrayBuffer,
+            thumbDataUrl: (info && info.thumbDataUrl) || null
+          });
+          added++;
+        } catch (err) {
+          console.error('載入 PDF 失敗:', err);
+          showStatus(`無法載入「${file.name || 'PDF'}」`, 'error');
+        }
+      }
+
+      invalidatePdfCache();
+      renderGrid();
+      if (added > 0) {
+        showStatus(`已加入 ${added} 個 PDF 檔案（直接合併，不轉 JPG）。`, 'success');
+      }
+    }
+
     function updatePdfPageCount() {
+      if (directPdfMergeMode) {
+        const hasPdfs = directPdfFiles.length > 0;
+        const totalFiles = directPdfFiles.length;
+        const totalPages = directPdfFiles.reduce((sum, f) => sum + (f.pageCount || 0), 0);
+
+        convertBtn.disabled = !hasPdfs || isConverting;
+        headerConvertBtn.disabled = !hasPdfs || isConverting;
+        if (headerExportJpgBtn) headerExportJpgBtn.disabled = true;
+        mobileConvertBtn.disabled = !hasPdfs || isConverting;
+        if (mobileExportJpgBtn) mobileExportJpgBtn.disabled = true;
+
+        const headerConvertText = document.getElementById('headerConvertText');
+        if (headerConvertText) headerConvertText.textContent = '合併 PDF';
+        if (mobileConvertText) mobileConvertText.textContent = '合併 PDF';
+
+        if (hasPdfs) {
+          headerCountBadge.textContent = totalFiles;
+          headerCountBadge.classList.remove('hidden');
+          mobileCountBadge.textContent = totalFiles;
+          mobileCountBadge.classList.remove('hidden');
+          convertBtnText.textContent = `合併 ${totalFiles} 個 PDF（共 ${totalPages || totalFiles} 頁）`;
+        } else {
+          headerCountBadge.classList.add('hidden');
+          mobileCountBadge.classList.add('hidden');
+          convertBtnText.textContent = '合併 PDF';
+        }
+        return;
+      }
+
       const hasImages = images.length > 0;
       const totalPdfPages = images.length;
 
@@ -548,6 +688,9 @@
       if (headerExportJpgBtn) headerExportJpgBtn.disabled = !hasImages || isConverting;
       mobileConvertBtn.disabled = !hasImages || isConverting;
       if (mobileExportJpgBtn) mobileExportJpgBtn.disabled = !hasImages || isConverting;
+
+      const headerConvertText = document.getElementById('headerConvertText');
+      if (headerConvertText) headerConvertText.textContent = '建立 PDF';
 
       if (hasImages) {
         headerCountBadge.textContent = totalPdfPages;
@@ -586,7 +729,110 @@
       }[m]));
     }
 
+    function renderDirectPdfGrid() {
+      const hasPdfs = directPdfFiles.length > 0;
+      workspaceHeader.classList.toggle('hidden', !hasPdfs);
+      clearAllBtn.classList.toggle('hidden', !hasPdfs);
+      emptyStateHint.classList.toggle('hidden', hasPdfs);
+      const totalPages = directPdfFiles.reduce((sum, f) => sum + (f.pageCount || 0), 0);
+      imageCount.textContent = totalPages ? `${directPdfFiles.length} 份 PDF / 共 ${totalPages}` : `${directPdfFiles.length}`;
+
+      imageGrid.innerHTML = '';
+
+      directPdfFiles.forEach((pdfItem, index) => {
+        const card = document.createElement('div');
+        card.dataset.id = pdfItem.id;
+        card.className = 'page-card group bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm hover:border-indigo-300 dark:hover:border-indigo-700 transition-all animate-fade-in flex flex-col';
+
+        const previewHtml = pdfItem.thumbDataUrl
+          ? `<img src="${pdfItem.thumbDataUrl}" alt="${escapeHtml(pdfItem.name)}" class="max-w-full max-h-full object-contain select-none pointer-events-none rounded shadow-xs" />`
+          : `<div class="flex flex-col items-center justify-center text-rose-500">
+               <svg class="w-12 h-12" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                 <path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+               </svg>
+               <span class="text-xs font-extrabold mt-1">PDF</span>
+             </div>`;
+
+        card.innerHTML = `
+          <div class="relative aspect-[4/3] bg-slate-100 dark:bg-slate-950 flex items-center justify-center overflow-hidden p-2">
+            ${previewHtml}
+            <div class="absolute top-2 left-2 flex items-center gap-1">
+              <span class="bg-slate-900/80 text-white text-[11px] font-bold px-2 py-0.5 rounded-lg backdrop-blur-xs">
+                #${index + 1}
+              </span>
+              ${pdfItem.pageCount ? `<span class="bg-indigo-600/90 text-white text-[10px] font-semibold px-1.5 py-0.5 rounded-md">${pdfItem.pageCount} 頁</span>` : ''}
+            </div>
+            <button
+              type="button"
+              class="drag-handle absolute top-2 right-2 w-10 h-10 rounded-xl bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 flex items-center justify-center cursor-grab active:cursor-grabbing shadow-md"
+              title="按住拖曳排序"
+              aria-label="按住拖曳排序"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 8h16M4 16h16" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="p-3 flex items-center justify-between gap-2 border-t border-slate-100 dark:border-slate-800">
+            <div class="min-w-0">
+              <p class="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate" title="${escapeHtml(pdfItem.name)}">${escapeHtml(pdfItem.name)}</p>
+              <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">${pdfItem.pageCount ? `${pdfItem.pageCount} 頁 • ` : ''}${formatFileSizeShort(pdfItem.size)} • 原始 PDF 直合</p>
+            </div>
+
+            <div class="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                data-action="pdf-move-up"
+                data-id="${pdfItem.id}"
+                class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center transition-colors"
+                title="上移"
+                aria-label="上移"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                data-action="pdf-move-down"
+                data-id="${pdfItem.id}"
+                class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center transition-colors"
+                title="下移"
+                aria-label="下移"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                data-action="pdf-delete"
+                data-id="${pdfItem.id}"
+                class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-rose-50 dark:bg-slate-800 dark:hover:bg-rose-950/60 text-slate-600 hover:text-rose-600 dark:text-slate-300 dark:hover:text-rose-400 flex items-center justify-center transition-colors"
+                title="移除此 PDF"
+                aria-label="移除此 PDF"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        `;
+
+        imageGrid.appendChild(card);
+      });
+
+      initSortable();
+      updatePdfPageCount();
+    }
+
     function renderGrid() {
+      if (directPdfMergeMode) {
+        renderDirectPdfGrid();
+        return;
+      }
       const hasImages = images.length > 0;
       workspaceHeader.classList.toggle('hidden', !hasImages);
       clearAllBtn.classList.toggle('hidden', !hasImages);
@@ -747,6 +993,30 @@
       const btn = e.target.closest('button[data-action]');
       if (!btn) return;
       const { action, id } = btn.dataset;
+
+      if (action === 'pdf-move-up' || action === 'pdf-move-down' || action === 'pdf-delete') {
+        const pIdx = directPdfFiles.findIndex((f) => f.id === id);
+        if (pIdx === -1) return;
+        if (action === 'pdf-move-up' && pIdx > 0) {
+          const tmp = directPdfFiles[pIdx - 1];
+          directPdfFiles[pIdx - 1] = directPdfFiles[pIdx];
+          directPdfFiles[pIdx] = tmp;
+          invalidatePdfCache();
+          renderGrid();
+        } else if (action === 'pdf-move-down' && pIdx < directPdfFiles.length - 1) {
+          const tmp = directPdfFiles[pIdx + 1];
+          directPdfFiles[pIdx + 1] = directPdfFiles[pIdx];
+          directPdfFiles[pIdx] = tmp;
+          invalidatePdfCache();
+          renderGrid();
+        } else if (action === 'pdf-delete') {
+          directPdfFiles.splice(pIdx, 1);
+          invalidatePdfCache();
+          renderGrid();
+        }
+        return;
+      }
+
       const idx = images.findIndex((i) => i.id === id);
       if (idx === -1) return;
 

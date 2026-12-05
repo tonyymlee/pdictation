@@ -50,6 +50,8 @@
     let watermarkText = '不可傳閱';       // 「水」預設水印字樣
     let noteEnabled = false;              // 「註解」預設關閉
     let noteText = '李栢希';              // 「註解」預設字樣
+    let directPdfMergeMode = false;       // 「合併」直接合併 PDF 模式（預設關閉）
+    let directPdfFiles = [];              // 直接合併 PDF 模式的檔案清單 [{ id, name, size, pageCount, arrayBuffer, thumbDataUrl }]
     let isConverting = false;
     let lastGeneratedBlob = null;
     let lastGeneratedFilename = `${defaultFilePrefix}.pdf`;
