@@ -1266,3 +1266,99 @@ brightnessSlider.addEventListener('input', () => {
     syncAdjustLabels();
     syncCycleButtonsUI();
 
+    // =========================================================================
+    // 連續按左上角 Logo 3 次顯示／隱藏「水」與「註解」（預設皆關閉且隱藏，無滑鼠懸停提示）
+    // =========================================================================
+    const topLeftLogoTrigger = document.getElementById('topLeftLogoTrigger');
+    const watermarkToggle = document.getElementById('watermarkToggle');
+    const noteToggle = document.getElementById('noteToggle');
+    const noteInputWrap = document.getElementById('noteInputWrap');
+    const noteTextInput = document.getElementById('noteTextInput');
+
+    let logoTapCount = 0;
+    let logoTapTimer = null;
+
+    function syncHiddenToolsVisibility() {
+      if (watermarkToggle) watermarkToggle.classList.toggle('hidden', !hiddenToolsUnlocked);
+      if (noteToggle) noteToggle.classList.toggle('hidden', !hiddenToolsUnlocked);
+      if (noteInputWrap) noteInputWrap.classList.toggle('hidden', !(hiddenToolsUnlocked && noteEnabled));
+    }
+
+    function syncWatermarkToggleUI() {
+      if (!watermarkToggle) return;
+      watermarkToggle.setAttribute('aria-checked', String(watermarkEnabled));
+      watermarkToggle.className = watermarkEnabled
+        ? 'touch-btn px-2.5 py-1 rounded-xl border border-emerald-600 bg-emerald-600 text-xs font-semibold text-white transition-all shrink-0'
+        : 'touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 transition-all shrink-0';
+    }
+
+    function syncNoteToggleUI() {
+      if (!noteToggle) return;
+      noteToggle.setAttribute('aria-checked', String(noteEnabled));
+      noteToggle.className = noteEnabled
+        ? 'touch-btn px-2.5 py-1 rounded-xl border border-emerald-600 bg-emerald-600 text-xs font-semibold text-white transition-all shrink-0'
+        : 'touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 transition-all shrink-0';
+      if (noteInputWrap) {
+        noteInputWrap.classList.toggle('hidden', !(hiddenToolsUnlocked && noteEnabled));
+      }
+    }
+
+    if (topLeftLogoTrigger) {
+      topLeftLogoTrigger.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        logoTapCount += 1;
+        if (logoTapTimer) clearTimeout(logoTapTimer);
+        logoTapTimer = setTimeout(() => {
+          logoTapCount = 0;
+        }, 900);
+
+        if (logoTapCount >= 3) {
+          logoTapCount = 0;
+          if (logoTapTimer) {
+            clearTimeout(logoTapTimer);
+            logoTapTimer = null;
+          }
+          hiddenToolsUnlocked = !hiddenToolsUnlocked;
+          syncHiddenToolsVisibility();
+        }
+      });
+    }
+
+    if (watermarkToggle) {
+      watermarkToggle.addEventListener('click', (e) => {
+        e.stopPropagation();
+        watermarkEnabled = !watermarkEnabled;
+        syncWatermarkToggleUI();
+        invalidatePdfCache();
+        renderGrid();
+      });
+    }
+
+    if (noteToggle) {
+      noteToggle.addEventListener('click', (e) => {
+        e.stopPropagation();
+        noteEnabled = !noteEnabled;
+        syncNoteToggleUI();
+        if (noteEnabled && noteTextInput && !noteTextInput.value.trim()) {
+          noteTextInput.value = '李栢希';
+          noteText = '李栢希';
+        }
+        invalidatePdfCache();
+        renderGrid();
+      });
+    }
+
+    if (noteTextInput) {
+      noteTextInput.addEventListener('click', (e) => e.stopPropagation());
+      noteTextInput.addEventListener('input', () => {
+        noteText = noteTextInput.value;
+        invalidatePdfCache();
+        renderGrid();
+      });
+    }
+
+    syncWatermarkToggleUI();
+    syncNoteToggleUI();
+    syncHiddenToolsVisibility();
+
