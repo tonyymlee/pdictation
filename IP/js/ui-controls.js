@@ -1281,13 +1281,19 @@ brightnessSlider.addEventListener('input', () => {
     let logoTapCount = 0;
     let logoTapTimer = null;
 
+    function setElVisible(el, visible) {
+      if (!el) return;
+      el.classList.toggle('hidden', !visible);
+      el.style.display = visible ? '' : 'none';
+    }
+
     function syncHiddenToolsVisibility() {
       const isMerge = Boolean(directPdfMergeMode);
-      if (watermarkToggle) watermarkToggle.classList.toggle('hidden', !hiddenToolsUnlocked || isMerge);
-      if (noteToggle) noteToggle.classList.toggle('hidden', !hiddenToolsUnlocked || isMerge);
-      if (mergeModeToggle) mergeModeToggle.classList.toggle('hidden', !hiddenToolsUnlocked);
-      if (watermarkInputWrap) watermarkInputWrap.classList.toggle('hidden', !(hiddenToolsUnlocked && watermarkEnabled && !isMerge));
-      if (noteInputWrap) noteInputWrap.classList.toggle('hidden', !(hiddenToolsUnlocked && noteEnabled && !isMerge));
+      setElVisible(watermarkToggle, hiddenToolsUnlocked && !isMerge);
+      setElVisible(noteToggle, hiddenToolsUnlocked && !isMerge);
+      setElVisible(mergeModeToggle, hiddenToolsUnlocked);
+      setElVisible(watermarkInputWrap, hiddenToolsUnlocked && watermarkEnabled && !isMerge);
+      setElVisible(noteInputWrap, hiddenToolsUnlocked && noteEnabled && !isMerge);
     }
 
     function syncMergeModeUI() {
@@ -1297,7 +1303,7 @@ brightnessSlider.addEventListener('input', () => {
         mergeModeToggle.className = isMerge
           ? 'touch-btn px-2.5 py-1 rounded-xl border border-emerald-600 bg-emerald-600 text-xs font-semibold text-white transition-all shrink-0'
           : 'touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 transition-all shrink-0';
-        if (!hiddenToolsUnlocked) mergeModeToggle.classList.add('hidden');
+        setElVisible(mergeModeToggle, hiddenToolsUnlocked);
       }
 
       // 合併模式開啟時隱藏所有掃描／排版／水印／註解設定鈕，關閉時全部恢復
@@ -1314,14 +1320,10 @@ brightnessSlider.addEventListener('input', () => {
         cycleQualityBtn,
         cyclePaperBtn
       ];
-      nonMergeBtns.forEach((btn) => {
-        if (btn) btn.classList.toggle('hidden', isMerge);
-      });
+      nonMergeBtns.forEach((btn) => setElVisible(btn, !isMerge));
 
       const adjustSlidersRow = document.getElementById('adjustSlidersRow');
-      if (adjustSlidersRow) {
-        adjustSlidersRow.classList.toggle('hidden', isMerge);
-      }
+      setElVisible(adjustSlidersRow, !isMerge);
 
       syncHiddenToolsVisibility();
       if (!isMerge) {
