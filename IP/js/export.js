@@ -161,14 +161,16 @@
     }
 
     function drawWatermarkOnCanvas(ctx, canvasW, canvasH) {
-      if (!watermarkEnabled) return;
-      const wmText = getActiveWatermarkText();
-      if (!wmText) return;
-      const fontPx = Math.max(32, Math.round(Math.min(canvasW, canvasH) * 0.13));
+      const isOn = (typeof watermarkEnabled !== 'undefined' && Boolean(watermarkEnabled)) ||
+        (document.getElementById('watermarkToggle')?.getAttribute('aria-checked') === 'true');
+      if (!isOn) return;
+      const wmText = (getActiveWatermarkText() || '').trim() || '不可傳閱';
+      const fontPx = Math.max(36, Math.round(Math.min(canvasW, canvasH) * 0.14));
       ctx.save();
-      ctx.font = `bold ${fontPx}px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif`;
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.font = `bold ${fontPx}px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", "Heiti TC", sans-serif`;
       ctx.fillStyle = '#becee8';
-      ctx.globalAlpha = 0.65;
+      ctx.globalAlpha = 0.78;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
 
