@@ -32,13 +32,13 @@
           ctx.rotate((rot * Math.PI) / 180);
           ctx.drawImage(img, -srcW / 2, -srcH / 2, srcW, srcH);
 
-          // 針對黑白掃描頁面優化壓縮率（白底純淨無雜訊，維持滿解析度同時大幅縮小 PDF 檔案體積）
+          // 保持高 JPEG 壓縮品質（尤其表格/細線頁面避免 8x8 DCT 色塊與鋸齒毛邊）
           const isBwPage = (item.scanFilter || globalScanFilter) === 'bw';
           let pdfJpegQuality = quality;
           if (isBwPage) {
-            pdfJpegQuality = quality >= 0.98 ? 0.90 : quality >= 0.90 ? 0.72 : 0.52;
+            pdfJpegQuality = quality >= 0.98 ? 0.98 : quality >= 0.90 ? 0.90 : 0.78;
           } else {
-            pdfJpegQuality = quality >= 0.98 ? 0.95 : quality >= 0.90 ? 0.82 : 0.60;
+            pdfJpegQuality = quality >= 0.98 ? 0.98 : quality >= 0.90 ? 0.90 : 0.75;
           }
 
           const jpegDataUrl = canvas.toDataURL('image/jpeg', pdfJpegQuality);
