@@ -91,37 +91,80 @@
 
     function drawBottomLeftNote(doc, pageW, pageH) {
       if (!noteEnabled) return;
-      const label = getActiveNoteText();
+      const label = (getActiveNoteText() || '').trim();
       if (!label) return;
 
       const fontSize = Math.max(8, Math.round(Math.min(pageW, pageH) * 0.047));
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(fontSize);
-
-      const textW = doc.getTextWidth(label);
       const textH = fontSize * 0.352778;
       const padX = Math.max(2, textH * 0.5);
       const padY = Math.max(1.2, textH * 0.3);
       const edgeX = Math.max(5, Math.min(10, pageW * 0.03));
       const edgeY = Math.max(5, Math.min(10, pageH * 0.025));
 
+      // jsPDF 內建字型不支援中文，改以高解析度 Canvas 繪製中英文字樣再嵌入 PDF，確保「李栢希」等中文字完全清晰不亂碼
+      const pxPerMm = 12; // ~305 DPI，確保放大無鋸齒
+      const fontPx = Math.max(24, Math.round(textH * pxPerMm * 1.15));
+      const measureCanvas = document.createElement('canvas');
+      const mCtx = measureCanvas.getContext('2d');
+      const fontSpec = `600 ${fontPx}px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", "Heiti TC", sans-serif`;
+      mCtx.font = fontSpec;
+      const measuredPx = Math.max(12, Math.ceil(mCtx.measureText(label).width));
+      const textW = measuredPx / pxPerMm;
+
       const boxW = textW + padX * 2;
       const boxH = textH + padY * 2;
       const boxX = edgeX;
       const boxY = pageH - edgeY - boxH;
 
-      doc.setFillColor(255, 255, 255);
-      doc.roundedRect(boxX, boxY, boxW, boxH, 1.2, 1.2, 'F');
+      const cw = Math.max(16, Math.round(boxW * pxPerMm));
+      const ch = Math.max(12, Math.round(boxH * pxPerMm));
+      const badgeCanvas = document.createElement('canvas');
+      badgeCanvas.width = cw;
+      badgeCanvas.height = ch;
+      const bCtx = badgeCanvas.getContext('2d');
 
-      doc.setTextColor(15, 23, 42);
-      const textBaselineY = boxY + padY + textH * 0.82;
-      doc.text(label, boxX + padX, textBaselineY, { align: 'left' });
+      // 白色圓角底框（與右下角頁碼一致）
+      const rPx = Math.round(1.2 * pxPerMm);
+      bCtx.fillStyle = '#ffffff';
+      bCtx.beginPath();
+      bCtx.moveTo(rPx, 0);
+      bCtx.lineTo(cw - rPx, 0);
+      bCtx.quadraticCurveTo(cw, 0, cw, rPx);
+      bCtx.lineTo(cw, ch - rPx);
+      bCtx.quadraticCurveTo(cw, ch, cw - rPx, ch);
+      bCtx.lineTo(rPx, ch);
+      bCtx.quadraticCurveTo(0, ch, 0, ch - rPx);
+      bCtx.lineTo(0, rPx);
+      bCtx.quadraticCurveTo(0, 0, rPx, 0);
+      bCtx.closePath();
+      bCtx.fill();
+
+      bCtx.font = fontSpec;
+      bCtx.fillStyle = '#0f172a';
+      bCtx.textAlign = 'left';
+      bCtx.textBaseline = 'middle';
+      bCtx.fillText(label, Math.round(padX * pxPerMm), Math.round(ch * 0.52));
+
+      const badgeDataUrl = badgeCanvas.toDataURL('image/png');
+      badgeCanvas.width = 0;
+      badgeCanvas.height = 0;
+
+      doc.addImage(badgeDataUrl, 'PNG', boxX, boxY, boxW, boxH);
+    }
+
+    function getActiveWatermarkText() {
+      const inp = document.getElementById('watermarkTextInput');
+      if (inp && typeof inp.value === 'string') {
+        return inp.value;
+      }
+      return typeof watermarkText === 'string' ? watermarkText : '不可傳閱';
     }
 
     function drawWatermarkOnCanvas(ctx, canvasW, canvasH) {
       if (!watermarkEnabled) return;
-      const wmText = '不可傳閱';
-      const fontPx = Math.max(24, Math.round(Math.min(canvasW, canvasH) * 0.11));
+      const wmText = getActiveWatermarkText();
+      if (!wmText) return;
+      const fontPx = Math.max(32, Math.round(Math.min(canvasW, canvasH) * 0.13));
       ctx.save();
       ctx.font = `bold ${fontPx}px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif`;
       ctx.fillStyle = '#becee8';
@@ -129,18 +172,9 @@
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
 
-      const stepX = Math.max(220, Math.round(fontPx * 4.6));
-      const stepY = Math.max(160, Math.round(fontPx * 3.1));
-
       ctx.translate(canvasW / 2, canvasH / 2);
       ctx.rotate(-Math.PI / 6);
-
-      for (let y = -canvasH; y <= canvasH; y += stepY) {
-        const rowShift = (Math.abs(Math.round(y / stepY)) % 2) * (stepX * 0.5);
-        for (let x = -canvasW; x <= canvasW; x += stepX) {
-          ctx.fillText(wmText, x + rowShift, y);
-        }
-      }
+      ctx.fillText(wmText, 0, 0);
       ctx.restore();
     }
 
