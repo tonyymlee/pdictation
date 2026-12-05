@@ -5,7 +5,7 @@
         const img = new Image();
         img.onload = () => {
           // 保持原有高解析度像素尺寸（高畫質 2400px / 原畫質 4000px / 中畫質 1600px 不降低）
-          const maxDim = quality >= 0.98 ? 4000 : quality >= 0.90 ? 2400 : 1600;
+          const maxDim = quality >= 0.98 ? 4000 : quality >= 0.83 ? 2400 : quality >= 0.60 ? 1600 : 1200;
           let srcW = img.naturalWidth;
           let srcH = img.naturalHeight;
 
@@ -36,9 +36,9 @@
           const isBwPage = (item.scanFilter || globalScanFilter) === 'bw';
           let pdfJpegQuality = quality;
           if (isBwPage) {
-            pdfJpegQuality = quality >= 0.98 ? 0.98 : quality >= 0.90 ? 0.90 : 0.78;
+            pdfJpegQuality = quality >= 0.98 ? 0.98 : quality >= 0.83 ? 0.83 : quality >= 0.60 ? 0.78 : 0.60;
           } else {
-            pdfJpegQuality = quality >= 0.98 ? 0.98 : quality >= 0.90 ? 0.90 : 0.75;
+            pdfJpegQuality = quality >= 0.98 ? 0.98 : quality >= 0.83 ? 0.83 : quality >= 0.60 ? 0.75 : 0.58;
           }
 
           const jpegDataUrl = canvas.toDataURL('image/jpeg', pdfJpegQuality);
@@ -91,7 +91,7 @@
     async function buildPdfBlob() {
       const pageSize = pageSizeSelect.value;
       const imageFit = selectedImageFit;
-      const quality = selectedQuality || 0.90;
+      const quality = selectedQuality || 0.83;
       const margin = selectedMargin;
       const totalPages = images.length;
 
@@ -266,7 +266,7 @@
         throw new Error('圖片尺寸無效');
       }
 
-      const maxDim = quality >= 0.98 ? 4000 : quality >= 0.90 ? 2400 : 1600;
+      const maxDim = quality >= 0.98 ? 4000 : quality >= 0.83 ? 2400 : quality >= 0.60 ? 1600 : 1200;
       let srcW = img.naturalWidth;
       let srcH = img.naturalHeight;
       if (srcW > maxDim || srcH > maxDim) {
@@ -320,7 +320,7 @@
       isConverting = true;
       updatePdfPageCount();
       const base = getJpgBaseName();
-      const quality = selectedQuality || 0.90;
+      const quality = selectedQuality || 0.83;
       const total = images.length;
 
       try {

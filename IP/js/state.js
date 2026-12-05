@@ -43,7 +43,7 @@
     let selectedOrientation = 'portrait'; // 'portrait' | 'landscape'
     let selectedMargin = 0;               // 預設無邊距 (0 | 10 | 20)
     let selectedImageFit = 'cover';       // 預設填滿 ('cover' | 'contain')
-    let selectedQuality = 0.90;           // 0.90 | 0.65 | 0.98
+    let selectedQuality = 0.83;           // 0.83 | 0.65 | 0.45 | 0.98
     let showPageNumbers = true;           // 固定顯示於右下角 Page 1/3
     let isConverting = false;
     let lastGeneratedBlob = null;
@@ -66,8 +66,9 @@
     ];
 
     const qualityOptions = [
-      { value: 0.90, label: '高畫質' },
+      { value: 0.83, label: '高畫質' },
       { value: 0.65, label: '中畫質' },
+      { value: 0.45, label: '低畫質' },
       { value: 0.98, label: '原畫質' }
     ];
 

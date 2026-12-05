@@ -879,8 +879,8 @@
     }
 
     // 緊貼 A4 紙張四邊的矩形裁切偵測：
-    // 1. 若有外部桌面邊框（紙張與邊框有明顯明暗差）：用高對比背景 flood-fill + 行/列覆蓋率投影緊貼紙張四邊（不吃到桌面陰影）。
-    // 2. 若無外部邊框（白紙已鋪滿畫面、四邊皆為紙面）：直接回傳 null 保留完整頁面，絕不誤用墨跡框把下半頁切掉！
+    // 1. 有外部邊框時：維持原有高對比背景 flood-fill + 行/列覆蓋率投影邏輯，不改動。
+    // 2. 無外部邊框時：使用局部自適應亮度偵測整頁文字／筆畫與格線範圍（含陰影區），自動裁切出完整文字區域。
     function detectDocumentRect(img) {
       const maxDetectDim = 480;
       const scale = Math.min(1, maxDetectDim / Math.max(img.naturalWidth, img.naturalHeight));
@@ -895,10 +895,12 @@
       const rgba = ctx.getImageData(0, 0, w, h).data;
 
       const whiteness = new Float32Array(w * h);
+      const lumArr = new Float32Array(w * h);
       for (let i = 0, p = 0; i < w * h; i++, p += 4) {
         const r = rgba[p], g = rgba[p + 1], b = rgba[p + 2];
         const lum = 0.299 * r + 0.587 * g + 0.114 * b;
         const sat = Math.max(r, g, b) - Math.min(r, g, b);
+        lumArr[i] = lum;
         whiteness[i] = lum - sat * 1.15;
       }
 
@@ -935,58 +937,190 @@
         }
       }
       borderWhite.sort((a, b) => a - b);
-      // 取外圈 35% 分位（代表真實桌面背景，即使有 1~2 邊貼齊畫面邊緣仍能測到其餘邊的桌面）
       const bgWhite = borderWhite[Math.floor(borderWhite.length * 0.35)] || 0;
 
-      // 若無明顯外部邊框（紙張已滿版鋪滿畫面），直接回傳 null 保留全圖，避免誤切紙內內容
-      if (paperWhite - bgWhite < 18) {
-        return null;
-      }
-
-      // 使用 0.44 門檻從外圍 flood-fill 桌面背景，確保緊貼紙張實體邊緣而不把桌面暗邊包進來
-      const thresh = bgWhite + (paperWhite - bgWhite) * 0.44;
-      const outside = new Uint8Array(w * h);
       const queue = new Int32Array(w * h);
-      let head = 0, tail = 0;
 
-      const enqueueIfBg = (x, y) => {
-        const idx = y * w + x;
-        if (!outside[idx] && whiteness[idx] < thresh) {
-          outside[idx] = 1;
-          queue[tail++] = idx;
+      // 分支 1：有外部邊框（保留既有邏輯）
+      if (paperWhite - bgWhite >= 18) {
+        const thresh = bgWhite + (paperWhite - bgWhite) * 0.44;
+        const outside = new Uint8Array(w * h);
+        let head = 0, tail = 0;
+
+        const enqueueIfBg = (x, y) => {
+          const idx = y * w + x;
+          if (!outside[idx] && whiteness[idx] < thresh) {
+            outside[idx] = 1;
+            queue[tail++] = idx;
+          }
+        };
+
+        for (let x = 0; x < w; x++) { enqueueIfBg(x, 0); enqueueIfBg(x, h - 1); }
+        for (let y = 0; y < h; y++) { enqueueIfBg(0, y); enqueueIfBg(w - 1, y); }
+
+        while (head < tail) {
+          const idx = queue[head++];
+          const x = idx % w;
+          const y = (idx - x) / w;
+          if (x > 0) enqueueIfBg(x - 1, y);
+          if (x < w - 1) enqueueIfBg(x + 1, y);
+          if (y > 0) enqueueIfBg(x, y - 1);
+          if (y < h - 1) enqueueIfBg(x, y + 1);
         }
-      };
 
-      for (let x = 0; x < w; x++) { enqueueIfBg(x, 0); enqueueIfBg(x, h - 1); }
-      for (let y = 0; y < h; y++) { enqueueIfBg(0, y); enqueueIfBg(w - 1, y); }
+        if (tail >= w * h * 0.025) {
+          const visited = new Uint8Array(w * h);
+          const midX = w >> 1, midY = h >> 1;
+          let bestPixels = null;
+          let bestScore = -1;
 
-      while (head < tail) {
-        const idx = queue[head++];
-        const x = idx % w;
-        const y = (idx - x) / w;
-        if (x > 0) enqueueIfBg(x - 1, y);
-        if (x < w - 1) enqueueIfBg(x + 1, y);
-        if (y > 0) enqueueIfBg(x, y - 1);
-        if (y < h - 1) enqueueIfBg(x, y + 1);
+          for (let i = 0; i < w * h; i++) {
+            if (outside[i] || visited[i]) continue;
+            let qh = 0, qt = 0;
+            visited[i] = 1;
+            queue[qt++] = i;
+            let minX = w, maxX = 0, minY = h, maxY = 0;
+            let containsCenter = false;
+
+            while (qh < qt) {
+              const cur = queue[qh++];
+              const x = cur % w;
+              const y = (cur - x) / w;
+              if (x < minX) minX = x;
+              if (x > maxX) maxX = x;
+              if (y < minY) minY = y;
+              if (y > maxY) maxY = y;
+              if (Math.abs(x - midX) <= 8 && Math.abs(y - midY) <= 8) containsCenter = true;
+
+              if (x > 0 && !outside[cur - 1] && !visited[cur - 1]) { visited[cur - 1] = 1; queue[qt++] = cur - 1; }
+              if (x < w - 1 && !outside[cur + 1] && !visited[cur + 1]) { visited[cur + 1] = 1; queue[qt++] = cur + 1; }
+              if (y > 0 && !outside[cur - w] && !visited[cur - w]) { visited[cur - w] = 1; queue[qt++] = cur - w; }
+              if (y < h - 1 && !outside[cur + w] && !visited[cur + w]) { visited[cur + w] = 1; queue[qt++] = cur + w; }
+            }
+
+            if (qt >= Math.floor(w * h * 0.05)) {
+              const bw = maxX - minX + 1;
+              const bh = maxY - minY + 1;
+              const fill = qt / Math.max(1, bw * bh);
+              const score = qt * (containsCenter ? 5 : 1) * (0.55 + 0.45 * Math.min(1, fill));
+              if (score > bestScore) {
+                bestScore = score;
+                bestPixels = queue.slice(0, qt);
+              }
+            }
+          }
+
+          if (bestPixels && bestPixels.length >= 40) {
+            const mask = new Uint8Array(w * h);
+            let rawMinX = w, rawMaxX = 0, rawMinY = h, rawMaxY = 0;
+            for (let k = 0; k < bestPixels.length; k++) {
+              const idx = bestPixels[k];
+              mask[idx] = 1;
+              const x = idx % w;
+              const y = (idx - x) / w;
+              if (x < rawMinX) rawMinX = x;
+              if (x > rawMaxX) rawMaxX = x;
+              if (y < rawMinY) rawMinY = y;
+              if (y > rawMaxY) rawMaxY = y;
+            }
+
+            const spanW = Math.max(1, rawMaxX - rawMinX + 1);
+            const spanH = Math.max(1, rawMaxY - rawMinY + 1);
+            const minColPixels = Math.max(3, Math.floor(spanH * 0.35));
+            const minRowPixels = Math.max(3, Math.floor(spanW * 0.35));
+
+            let minX = rawMinX, maxX = rawMaxX;
+            for (let x = rawMinX; x <= rawMaxX; x++) {
+              let cnt = 0;
+              for (let y = rawMinY; y <= rawMaxY; y++) cnt += mask[y * w + x];
+              if (cnt >= minColPixels) { minX = x; break; }
+            }
+            for (let x = rawMaxX; x >= rawMinX; x--) {
+              let cnt = 0;
+              for (let y = rawMinY; y <= rawMaxY; y++) cnt += mask[y * w + x];
+              if (cnt >= minColPixels) { maxX = x; break; }
+            }
+
+            let minY = rawMinY, maxY = rawMaxY;
+            for (let y = rawMinY; y <= rawMaxY; y++) {
+              let cnt = 0;
+              const row = y * w;
+              for (let x = rawMinX; x <= rawMaxX; x++) cnt += mask[row + x];
+              if (cnt >= minRowPixels) { minY = y; break; }
+            }
+            for (let y = rawMaxY; y >= rawMinY; y--) {
+              let cnt = 0;
+              const row = y * w;
+              for (let x = rawMinX; x <= rawMaxX; x++) cnt += mask[row + x];
+              if (cnt >= minRowPixels) { maxY = y; break; }
+            }
+
+            const snapEdge = 0.008;
+            let left = Math.max(0, minX / w);
+            let top = Math.max(0, minY / h);
+            let right = Math.min(1, (maxX + 1) / w);
+            let bottom = Math.min(1, (maxY + 1) / h);
+
+            if (left < snapEdge) left = 0;
+            if (top < snapEdge) top = 0;
+            if (right > 1 - snapEdge) right = 1;
+            if (bottom > 1 - snapEdge) bottom = 1;
+
+            const rw = right - left;
+            const rh = bottom - top;
+            const areaRatio = rw * rh;
+            if (rw >= 0.18 && rh >= 0.18 && areaRatio >= 0.10 && areaRatio <= 0.995) {
+              return { left, top, right, bottom };
+            }
+          }
+          return null;
+        }
       }
 
-      // 幾乎沒有外部背景像素（滿版紙張），直接保留全圖
-      if (tail < w * h * 0.025) {
-        return null;
+      // 分支 2：無外部邊框時，用局部列亮度基準偵測整頁文字／筆畫範圍（兼顧下半頁陰影區，不漏裁文字）
+      const rowBg = new Float32Array(h);
+      const rowSamples = [];
+      for (let y = 0; y < h; y++) {
+        rowSamples.length = 0;
+        const row = y * w;
+        for (let x = 0; x < w; x += 2) {
+          rowSamples.push(lumArr[row + x]);
+        }
+        rowSamples.sort((a, b) => a - b);
+        const q70 = rowSamples[Math.floor(rowSamples.length * 0.70)] || 200;
+        rowBg[y] = q70;
+      }
+
+      const isWordPixel = new Uint8Array(w * h);
+      for (let y = 0; y < h; y++) {
+        const y0 = Math.max(0, y - 6);
+        const y1 = Math.min(h - 1, y + 6);
+        let localPaper = 0;
+        for (let yy = y0; yy <= y1; yy++) localPaper += rowBg[yy];
+        localPaper /= (y1 - y0 + 1);
+        const localInkThresh = Math.min(220, localPaper - 16);
+        const row = y * w;
+        for (let x = 0; x < w; x++) {
+          if (lumArr[row + x] < localInkThresh) {
+            isWordPixel[row + x] = 1;
+          }
+        }
       }
 
       const visited = new Uint8Array(w * h);
-      const midX = w >> 1, midY = h >> 1;
-      let bestPixels = null;
-      let bestScore = -1;
+      const borderMargin = Math.max(2, Math.floor(Math.min(w, h) * 0.015));
+      let uMinX = w, uMaxX = 0, uMinY = h, uMaxY = 0;
+      let foundWords = false;
+      let wordPixels = 0;
 
       for (let i = 0; i < w * h; i++) {
-        if (outside[i] || visited[i]) continue;
+        if (!isWordPixel[i] || visited[i]) continue;
         let qh = 0, qt = 0;
         visited[i] = 1;
         queue[qt++] = i;
+
         let minX = w, maxX = 0, minY = h, maxY = 0;
-        let containsCenter = false;
+        let touchesOuter = false;
 
         while (qh < qt) {
           const cur = queue[qh++];
@@ -996,79 +1130,40 @@
           if (x > maxX) maxX = x;
           if (y < minY) minY = y;
           if (y > maxY) maxY = y;
-          if (Math.abs(x - midX) <= 8 && Math.abs(y - midY) <= 8) containsCenter = true;
-
-          if (x > 0 && !outside[cur - 1] && !visited[cur - 1]) { visited[cur - 1] = 1; queue[qt++] = cur - 1; }
-          if (x < w - 1 && !outside[cur + 1] && !visited[cur + 1]) { visited[cur + 1] = 1; queue[qt++] = cur + 1; }
-          if (y > 0 && !outside[cur - w] && !visited[cur - w]) { visited[cur - w] = 1; queue[qt++] = cur - w; }
-          if (y < h - 1 && !outside[cur + w] && !visited[cur + w]) { visited[cur + w] = 1; queue[qt++] = cur + w; }
-        }
-
-        if (qt >= Math.floor(w * h * 0.05)) {
-          const bw = maxX - minX + 1;
-          const bh = maxY - minY + 1;
-          const fill = qt / Math.max(1, bw * bh);
-          const score = qt * (containsCenter ? 5 : 1) * (0.55 + 0.45 * Math.min(1, fill));
-          if (score > bestScore) {
-            bestScore = score;
-            bestPixels = queue.slice(0, qt);
+          if (x <= borderMargin || x >= w - 1 - borderMargin || y <= borderMargin || y >= h - 1 - borderMargin) {
+            touchesOuter = true;
           }
+
+          if (x > 0 && isWordPixel[cur - 1] && !visited[cur - 1]) { visited[cur - 1] = 1; queue[qt++] = cur - 1; }
+          if (x < w - 1 && isWordPixel[cur + 1] && !visited[cur + 1]) { visited[cur + 1] = 1; queue[qt++] = cur + 1; }
+          if (y > 0 && isWordPixel[cur - w] && !visited[cur - w]) { visited[cur - w] = 1; queue[qt++] = cur - w; }
+          if (y < h - 1 && isWordPixel[cur + w] && !visited[cur + w]) { visited[cur + w] = 1; queue[qt++] = cur + w; }
+        }
+
+        const compW = maxX - minX + 1;
+        const compH = maxY - minY + 1;
+        const isEdgeArtifact = touchesOuter && (compW < w * 0.10 || compH < h * 0.06) && qt < w * h * 0.008;
+        if (!isEdgeArtifact && qt >= 5) {
+          if (minX < uMinX) uMinX = minX;
+          if (maxX > uMaxX) uMaxX = maxX;
+          if (minY < uMinY) uMinY = minY;
+          if (maxY > uMaxY) uMaxY = maxY;
+          foundWords = true;
+          wordPixels += qt;
         }
       }
 
-      if (!bestPixels || bestPixels.length < 40) return null;
+      if (!foundWords || wordPixels < 15) return null;
 
-      // 建立紙張遮罩，並用「行/列紙張像素覆蓋率 >= 35%」定位四邊：
-      // 既能完整包住整張紙（不受紙內深色插圖影響），又能削掉微斜紙張突出的深色三角邊角！
-      const mask = new Uint8Array(w * h);
-      let rawMinX = w, rawMaxX = 0, rawMinY = h, rawMaxY = 0;
-      for (let k = 0; k < bestPixels.length; k++) {
-        const idx = bestPixels[k];
-        mask[idx] = 1;
-        const x = idx % w;
-        const y = (idx - x) / w;
-        if (x < rawMinX) rawMinX = x;
-        if (x > rawMaxX) rawMaxX = x;
-        if (y < rawMinY) rawMinY = y;
-        if (y > rawMaxY) rawMaxY = y;
-      }
+      const padX = 0.025;
+      const padTop = 0.03;
+      const padBottom = 0.03;
+      const snapEdge = 0.015;
 
-      const spanW = Math.max(1, rawMaxX - rawMinX + 1);
-      const spanH = Math.max(1, rawMaxY - rawMinY + 1);
-      const minColPixels = Math.max(3, Math.floor(spanH * 0.35));
-      const minRowPixels = Math.max(3, Math.floor(spanW * 0.35));
-
-      let minX = rawMinX, maxX = rawMaxX;
-      for (let x = rawMinX; x <= rawMaxX; x++) {
-        let cnt = 0;
-        for (let y = rawMinY; y <= rawMaxY; y++) cnt += mask[y * w + x];
-        if (cnt >= minColPixels) { minX = x; break; }
-      }
-      for (let x = rawMaxX; x >= rawMinX; x--) {
-        let cnt = 0;
-        for (let y = rawMinY; y <= rawMaxY; y++) cnt += mask[y * w + x];
-        if (cnt >= minColPixels) { maxX = x; break; }
-      }
-
-      let minY = rawMinY, maxY = rawMaxY;
-      for (let y = rawMinY; y <= rawMaxY; y++) {
-        let cnt = 0;
-        const row = y * w;
-        for (let x = rawMinX; x <= rawMaxX; x++) cnt += mask[row + x];
-        if (cnt >= minRowPixels) { minY = y; break; }
-      }
-      for (let y = rawMaxY; y >= rawMinY; y--) {
-        let cnt = 0;
-        const row = y * w;
-        for (let x = rawMinX; x <= rawMaxX; x++) cnt += mask[row + x];
-        if (cnt >= minRowPixels) { maxY = y; break; }
-      }
-
-      const snapEdge = 0.008;
-      let left = Math.max(0, minX / w);
-      let top = Math.max(0, minY / h);
-      let right = Math.min(1, (maxX + 1) / w);
-      let bottom = Math.min(1, (maxY + 1) / h);
+      let left = Math.max(0, uMinX / w - padX);
+      let top = Math.max(0, uMinY / h - padTop);
+      let right = Math.min(1, (uMaxX + 1) / w + padX);
+      let bottom = Math.min(1, (uMaxY + 1) / h + padBottom);
 
       if (left < snapEdge) left = 0;
       if (top < snapEdge) top = 0;
@@ -1078,7 +1173,7 @@
       const rw = right - left;
       const rh = bottom - top;
       const areaRatio = rw * rh;
-      if (rw >= 0.18 && rh >= 0.18 && areaRatio >= 0.10 && areaRatio <= 0.995) {
+      if (rw >= 0.18 && rh >= 0.18 && areaRatio >= 0.10 && areaRatio <= 0.985) {
         return { left, top, right, bottom };
       }
       return null;
