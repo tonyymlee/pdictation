@@ -293,10 +293,32 @@
     // =========================================================================
     const pdfOnlyInput = document.getElementById('pdfOnlyInput');
 
-    function openPdfOnlyPicker() {
+    async function openPdfOnlyPicker() {
+      // 優先使用 File System Access API（若瀏覽器支援），可強制系統資料夾只顯示 .pdf 檔案
+      if (typeof window.showOpenFilePicker === 'function') {
+        try {
+          const handles = await window.showOpenFilePicker({
+            multiple: true,
+            excludeAcceptAllOption: true,
+            types: [
+              {
+                description: 'PDF 文件 (*.pdf)',
+                accept: { 'application/pdf': ['.pdf'] }
+              }
+            ]
+          });
+          if (handles && handles.length > 0) {
+            const files = await Promise.all(handles.map((h) => h.getFile()));
+            await handleDirectPdfFiles(files);
+          }
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
       if (pdfOnlyInput) {
         try { pdfOnlyInput.removeAttribute('capture'); } catch (_) {}
-        pdfOnlyInput.setAttribute('accept', 'application/pdf,.pdf');
+        pdfOnlyInput.setAttribute('accept', 'application/pdf');
         pdfOnlyInput.value = '';
         pdfOnlyInput.click();
       }
