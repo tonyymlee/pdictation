@@ -9,7 +9,7 @@
   <meta http-equiv="Expires" content="0" />
   <script>
     (function () {
-      var APP_VERSION = '2026.12.05.89'; // 每次更新修改此版本號
+      var APP_VERSION = '2026.12.05.92'; // 每次更新修改此版本號
       var STORAGE_KEY = 'pdfmerge_app_version';
       var saved = null;
       try { saved = localStorage.getItem(STORAGE_KEY); } catch (_) {}
@@ -275,6 +275,11 @@
               <!-- 隱藏功能：合併（直接合併多個 PDF 檔案，不轉成 JPG），預設關閉且隱藏 -->
               <button id="mergeModeToggle" type="button" role="switch" aria-checked="false" class="hidden touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 transition-all shrink-0">
                 合併
+              </button>
+
+              <!-- 隱藏功能：手寫（選取圖片時偵測手寫字跡並改以電腦字覆寫），預設關閉且隱藏 -->
+              <button id="handwritingReplaceToggle" type="button" role="switch" aria-checked="false" title="選取圖片時偵測手寫字跡並以電腦字覆寫" class="hidden touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 transition-all shrink-0">
+                手寫
               </button>
             </div>
 
@@ -568,9 +573,39 @@
       <canvas id="cropCanvas" class="max-w-full max-h-full rounded-lg shadow-2xl cursor-crosshair"></canvas>
     </div>
 
-    <!-- 底部控制列：2 個切換鈕 + 套用 -->
-    <div class="px-4 py-3 bg-slate-900 border-t border-slate-800 shrink-0" style="padding-bottom: max(0.875rem, env(safe-area-inset-bottom));">
+    <!-- 底部控制列：貼圖 + 2 個切換鈕 + 套用 -->
+    <div class="px-4 py-3 bg-slate-900 border-t border-slate-800 space-y-2 shrink-0" style="padding-bottom: max(0.875rem, env(safe-area-inset-bottom));">
+      <input id="cropPasteImgInput" type="file" accept="image/*" class="sr-only-file" tabindex="-1" aria-hidden="true" />
+      <div id="cropPasteToolbar" class="hidden max-w-xl mx-auto p-2 rounded-xl bg-slate-950/90 border border-slate-800 space-y-2">
+        <div class="flex flex-wrap items-center justify-center gap-1.5">
+          <button id="cropPastePickBtn" type="button" class="touch-btn px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">
+            選擇圖片
+          </button>
+          <button id="cropPasteClipBtn" type="button" class="touch-btn px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/40 text-xs font-bold">
+            貼上剪貼簿
+          </button>
+          <button id="cropPasteDelBtn" type="button" class="hidden touch-btn px-2.5 py-1 rounded-lg bg-rose-950/70 hover:bg-rose-900 text-rose-300 border border-rose-700/60 text-xs font-semibold">
+            刪除貼圖
+          </button>
+        </div>
+        <div id="cropPasteControls" class="hidden space-y-1.5">
+          <div class="flex items-center gap-2">
+            <span class="text-[11px] text-slate-400 shrink-0 w-12">寬度</span>
+            <input id="cropPasteWidthSlider" type="range" min="8" max="100" step="1" value="35" class="flex-1 accent-cyan-400 cursor-pointer h-1.5 bg-slate-700 rounded-lg" />
+            <span id="cropPasteWidthVal" class="text-[11px] font-bold text-cyan-300 tabular-nums w-10 text-right">35%</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="text-[11px] text-slate-400 shrink-0 w-12">角度</span>
+            <input id="cropPasteAngleSlider" type="range" min="-180" max="180" step="1" value="0" class="flex-1 accent-amber-400 cursor-pointer h-1.5 bg-slate-700 rounded-lg" />
+            <span id="cropPasteAngleVal" class="text-[11px] font-bold text-amber-300 tabular-nums w-10 text-right">0°</span>
+          </div>
+        </div>
+      </div>
+
       <div class="max-w-xl mx-auto flex items-center gap-2">
+        <button id="cropPasteBtn" type="button" title="貼上圖片至此畫面" class="touch-btn py-2.5 px-3 rounded-xl text-xs font-bold border border-cyan-500/50 bg-slate-800 hover:bg-slate-700 text-cyan-300 transition-all shrink-0">
+          貼圖
+        </button>
         <button id="cropFilterCycleBtn" type="button" title="切換：黑白 ↔ 原圖 ↔ 增亮" class="touch-btn flex-1 py-2.5 px-3 rounded-xl text-xs font-bold border border-cyan-400/60 bg-slate-800 text-cyan-300 transition-all">
           黑白
         </button>
