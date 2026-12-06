@@ -9,7 +9,7 @@
   <meta http-equiv="Expires" content="0" />
   <script>
     (function () {
-      var APP_VERSION = '2026.12.05.70'; // 每次更新修改此版本號
+      var APP_VERSION = '2026.12.05.72'; // 每次更新修改此版本號
       var STORAGE_KEY = 'pdfmerge_app_version';
       var saved = null;
       try { saved = localStorage.getItem(STORAGE_KEY); } catch (_) {}
@@ -206,8 +206,8 @@
           <div class="no-drop-click mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2 cursor-default">
             <!-- Row 1: 全部切換按鈕 -->
             <div class="flex flex-wrap items-center justify-center gap-1.5">
-              <!-- 頁碼（無開關圖示，僅高亮） -->
-              <button id="pageNumberToggle" type="button" role="switch" aria-checked="true" title="點擊開關右下角頁碼" class="touch-btn px-2.5 py-1 rounded-xl border border-emerald-600 bg-emerald-600 text-xs font-semibold text-white transition-all shrink-0">
+              <!-- 頁碼模式循環：頁碼（PDF+JPG）/ P碼（只限PDF）/ 無頁（PDF+JPG皆無），預設頁碼 -->
+              <button id="pageNumberToggle" type="button" title="點擊切換頁碼模式：頁碼（PDF+JPG）/ P碼（只限PDF）/ 無頁（皆無）" class="touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0">
                 頁碼
               </button>
 
@@ -426,13 +426,13 @@
         <!-- 隱藏設定匯入／匯出列（連按標題「件」3 次顯示） -->
         <div id="configImportExportBar" style="display:none;" class="hidden pt-2 pb-1 w-full flex flex-wrap items-center justify-center text-center gap-2 text-xs">
           <input id="configCsvInput" type="file" accept=".csv" class="sr-only-file" tabindex="-1" aria-hidden="true" />
-          <a id="importConfigCsvLink" href="#" class="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 font-semibold hover:bg-indigo-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap text-center">
+          <a id="importConfigCsvLink" href="#" class="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold transition-colors whitespace-nowrap text-center">
             匯入設定
           </a>
-          <a id="exportConfigCsvLink" href="#" class="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap text-center">
+          <a id="exportConfigCsvLink" href="#" class="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold transition-colors whitespace-nowrap text-center">
             匯出設定
           </a>
-          <a id="exportServerFilesLink" href="#" class="px-3 py-1.5 rounded-xl border border-emerald-600/60 bg-emerald-600 text-white font-semibold hover:opacity-90 transition-colors whitespace-nowrap text-center">
+          <a id="exportServerFilesLink" href="#" class="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold transition-colors whitespace-nowrap text-center">
             匯出更新檔
           </a>
         </div>
