@@ -1527,6 +1527,7 @@ brightnessSlider.addEventListener('input', () => {
     const noteInputWrap = document.getElementById('noteInputWrap');
     const noteTextInput = document.getElementById('noteTextInput');
     const mergeModeToggle = document.getElementById('mergeModeToggle');
+    const handwritingReplaceToggle = document.getElementById('handwritingReplaceToggle');
 
     let logoTapCount = 0;
     let logoTapTimer = null;
@@ -1552,9 +1553,37 @@ brightnessSlider.addEventListener('input', () => {
       setElVisible(watermarkToggle, hiddenToolsUnlocked && !isMerge);
       setElVisible(noteToggle, hiddenToolsUnlocked && !isMerge);
       setElVisible(mergeModeToggle, hiddenToolsUnlocked);
+      setElVisible(handwritingReplaceToggle, hiddenToolsUnlocked && !isMerge);
       setElVisible(watermarkInputWrap, hiddenToolsUnlocked && watermarkEnabled && !isMerge);
       setElVisible(noteInputWrap, hiddenToolsUnlocked && noteEnabled && !isMerge);
     }
+
+    function syncHandwritingReplaceUI() {
+      if (!handwritingReplaceToggle) return;
+      const on = Boolean(handwritingReplaceEnabled);
+      handwritingReplaceToggle.setAttribute('aria-checked', String(on));
+      handwritingReplaceToggle.className = on
+        ? 'touch-btn px-2.5 py-1 rounded-xl border border-emerald-600 bg-emerald-600 text-xs font-semibold text-white transition-all shrink-0'
+        : 'touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 transition-all shrink-0';
+    }
+
+    if (handwritingReplaceToggle) {
+      handwritingReplaceToggle.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        handwritingReplaceEnabled = !handwritingReplaceEnabled;
+        syncHandwritingReplaceUI();
+        if (typeof showStatus === 'function') {
+          showStatus(
+            handwritingReplaceEnabled
+              ? '已開啟「手寫」：選取圖片時會偵測手寫字跡並改以電腦字覆寫。'
+              : '已關閉「手寫」字跡覆寫。',
+            'info'
+          );
+        }
+      });
+    }
+    syncHandwritingReplaceUI();
 
     function syncMergeModeUI() {
       const isMerge = Boolean(directPdfMergeMode);

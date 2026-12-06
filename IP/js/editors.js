@@ -8,6 +8,9 @@
     let dragMode = null;
     let dragStartPos = null;
     let dragStartQuad = null;
+    let cropDraftOverlays = []; // [{ id, img, dataUrl, xPct, yPct, wPct, rotDeg }]
+    let cropSelectedOverlayId = null;
+    let cropOverlayDrag = null; // { id, startX, startY, origXPct, origYPct }
 
     const cropFilterOrder = ['color_bw', 'color', 'none', 'bw', 'enhance'];
     const cropFilterLabels = { color_bw: '彩黑', color: '彩圖', none: '原圖', bw: '黑白', enhance: '增亮' };
@@ -202,6 +205,33 @@
       });
     }
 
+      // 繪製貼圖圖層（支援任意角度旋轉與位置縮放）
+      if (Array.isArray(cropDraftOverlays) && cropDraftOverlays.length > 0) {
+        for (const ov of cropDraftOverlays) {
+          if (!ov || !ov.img) continue;
+          const ow = drawW * ((Number(ov.wPct) || 35) / 100);
+          const aspect = (ov.img.naturalHeight || 1) / Math.max(1, ov.img.naturalWidth || 1);
+          const oh = ow * aspect;
+          const ox = drawW * ((Number(ov.xPct) || 25) / 100);
+          const oy = drawH * ((Number(ov.yPct) || 25) / 100);
+          const cx = ox + ow / 2;
+          const cy = oy + oh / 2;
+          const deg = Number(ov.rotDeg) || 0;
+
+          ctx.save();
+          ctx.translate(cx, cy);
+          if (deg !== 0) ctx.rotate((deg * Math.PI) / 180);
+          ctx.drawImage(ov.img, -ow / 2, -oh / 2, ow, oh);
+          if (ov.id === cropSelectedOverlayId) {
+            ctx.strokeStyle = '#22d3ee';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(-ow / 2, -oh / 2, ow, oh);
+          }
+          ctx.restore();
+        }
+      }
+    }
+
     function setPhotoEditInfo(pageElId, fileElId, itemId) {
       const idx = images.findIndex((i) => i.id === itemId);
       const pageEl = document.getElementById(pageElId);
@@ -228,6 +258,12 @@
 
       activeCropId = itemId;
       activeCropFilter = item.scanFilter || globalScanFilter;
+      cropDraftOverlays = [];
+      cropSelectedOverlayId = null;
+      cropOverlayDrag = null;
+      const cpToolbar = document.getElementById('cropPasteToolbar');
+      if (cpToolbar) cpToolbar.classList.add('hidden');
+      syncCropPasteControls();
 
       cropModal.classList.remove('hidden');
       pushHistoryLayer('crop');
@@ -398,7 +434,214 @@
       }
     });
 
-    if (cropApplyBtn) cropApplyBtn.addEventListener('click', () => {
+    const cropPasteBtn = document.getElementById('cropPasteBtn');
+    const cropPasteToolbar = document.getElementById('cropPasteToolbar');
+    const cropPasteImgInput = document.getElementById('cropPasteImgInput');
+    const cropPastePickBtn = document.getElementById('cropPastePickBtn');
+    const cropPasteClipBtn = document.getElementById('cropPasteClipBtn');
+    const cropPasteDelBtn = document.getElementById('cropPasteDelBtn');
+    const cropPasteControls = document.getElementById('cropPasteControls');
+    const cropPasteWidthSlider = document.getElementById('cropPasteWidthSlider');
+    const cropPasteWidthVal = document.getElementById('cropPasteWidthVal');
+    const cropPasteAngleSlider = document.getElementById('cropPasteAngleSlider');
+    const cropPasteAngleVal = document.getElementById('cropPasteAngleVal');
+
+    function syncCropPasteControls() {
+      const sel = cropDraftOverlays.find((o) => o.id === cropSelectedOverlayId) || null;
+      if (cropPasteDelBtn) cropPasteDelBtn.classList.toggle('hidden', !sel);
+      if (cropPasteControls) cropPasteControls.classList.toggle('hidden', !sel);
+      if (sel) {
+        const w = Math.round(sel.wPct || 35);
+        const deg = Math.round(sel.rotDeg || 0);
+        if (cropPasteWidthSlider) cropPasteWidthSlider.value = String(w);
+        if (cropPasteWidthVal) cropPasteWidthVal.textContent = `${w}%`;
+        if (cropPasteAngleSlider) cropPasteAngleSlider.value = String(deg);
+        if (cropPasteAngleVal) cropPasteAngleVal.textContent = `${deg}°`;
+      }
+    }
+
+    async function addImageToCropModal(dataUrl) {
+      if (!dataUrl || typeof dataUrl !== 'string') return;
+      try {
+        const ovImg = await loadImageElement(dataUrl);
+        const newOv = {
+          id: 'cov_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7),
+          img: ovImg,
+          dataUrl,
+          xPct: 25,
+          yPct: 25,
+          wPct: 35,
+          rotDeg: 0
+        };
+        cropDraftOverlays.push(newOv);
+        cropSelectedOverlayId = newOv.id;
+        if (cropPasteToolbar) cropPasteToolbar.classList.remove('hidden');
+        syncCropPasteControls();
+        drawCropEditor();
+        showStatus('已加入貼圖，可拖曳位置或調整寬度與角度。', 'success');
+      } catch (err) {
+        console.error('載入貼圖失敗:', err);
+      }
+    }
+
+    if (cropPasteBtn) {
+      cropPasteBtn.addEventListener('click', async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (cropPasteToolbar) {
+          cropPasteToolbar.classList.toggle('hidden');
+        }
+        if (cropDraftOverlays.length === 0 && navigator.clipboard && typeof navigator.clipboard.read === 'function') {
+          try {
+            const clipItems = await navigator.clipboard.read();
+            for (const clipItem of clipItems) {
+              const imgType = clipItem.types.find((t) => t.startsWith('image/'));
+              if (imgType) {
+                const blob = await clipItem.getType(imgType);
+                const reader = new FileReader();
+                reader.onload = () => addImageToCropModal(reader.result);
+                reader.readAsDataURL(blob);
+                return;
+              }
+            }
+          } catch (_) {}
+        }
+      });
+    }
+
+    if (cropPastePickBtn && cropPasteImgInput) {
+      cropPastePickBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        cropPasteImgInput.value = '';
+        cropPasteImgInput.click();
+      });
+      cropPasteImgInput.addEventListener('change', (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (!f) return;
+        const reader = new FileReader();
+        reader.onload = () => addImageToCropModal(reader.result);
+        reader.readAsDataURL(f);
+      });
+    }
+
+    if (cropPasteClipBtn) {
+      cropPasteClipBtn.addEventListener('click', async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (navigator.clipboard && typeof navigator.clipboard.read === 'function') {
+          try {
+            const clipItems = await navigator.clipboard.read();
+            for (const clipItem of clipItems) {
+              const imgType = clipItem.types.find((t) => t.startsWith('image/'));
+              if (imgType) {
+                const blob = await clipItem.getType(imgType);
+                const reader = new FileReader();
+                reader.onload = () => addImageToCropModal(reader.result);
+                reader.readAsDataURL(blob);
+                return;
+              }
+            }
+          } catch (_) {}
+        }
+        showStatus('請按 Ctrl+V / 長按貼上圖片，或點「選擇圖片」。', 'info');
+      });
+    }
+
+    window.addEventListener('paste', (e) => {
+      if (!cropModal || cropModal.classList.contains('hidden')) return;
+      const items = e.clipboardData && e.clipboardData.items;
+      if (!items) return;
+      for (const it of items) {
+        if (it.type && it.type.startsWith('image/')) {
+          const f = it.getAsFile();
+          if (f) {
+            e.preventDefault();
+            const reader = new FileReader();
+            reader.onload = () => addImageToCropModal(reader.result);
+            reader.readAsDataURL(f);
+            return;
+          }
+        }
+      }
+    });
+
+    if (cropPasteDelBtn) {
+      cropPasteDelBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!cropSelectedOverlayId) return;
+        cropDraftOverlays = cropDraftOverlays.filter((o) => o.id !== cropSelectedOverlayId);
+        cropSelectedOverlayId = cropDraftOverlays.length > 0 ? cropDraftOverlays[cropDraftOverlays.length - 1].id : null;
+        syncCropPasteControls();
+        drawCropEditor();
+      });
+    }
+
+    if (cropPasteWidthSlider) {
+      cropPasteWidthSlider.addEventListener('input', () => {
+        const sel = cropDraftOverlays.find((o) => o.id === cropSelectedOverlayId);
+        if (!sel) return;
+        sel.wPct = Math.max(8, Math.min(100, Number(cropPasteWidthSlider.value) || 35));
+        if (cropPasteWidthVal) cropPasteWidthVal.textContent = `${Math.round(sel.wPct)}%`;
+        drawCropEditor();
+      });
+    }
+
+    if (cropPasteAngleSlider) {
+      cropPasteAngleSlider.addEventListener('input', () => {
+        const sel = cropDraftOverlays.find((o) => o.id === cropSelectedOverlayId);
+        if (!sel) return;
+        sel.rotDeg = Math.max(-180, Math.min(180, Number(cropPasteAngleSlider.value) || 0));
+        if (cropPasteAngleVal) cropPasteAngleVal.textContent = `${Math.round(sel.rotDeg)}°`;
+        drawCropEditor();
+      });
+    }
+
+    function burnCropDraftOverlaysIntoDataUrl(baseDataUrl) {
+      return new Promise(async (resolve) => {
+        if (!Array.isArray(cropDraftOverlays) || cropDraftOverlays.length === 0) {
+          resolve(baseDataUrl);
+          return;
+        }
+        try {
+          const baseImg = await loadImageElement(baseDataUrl);
+          const w = baseImg.naturalWidth;
+          const h = baseImg.naturalHeight;
+          const c = document.createElement('canvas');
+          c.width = w;
+          c.height = h;
+          const ctx = c.getContext('2d');
+          ctx.drawImage(baseImg, 0, 0, w, h);
+
+          for (const ov of cropDraftOverlays) {
+            if (!ov || !ov.img) continue;
+            const ow = w * ((Number(ov.wPct) || 35) / 100);
+            const aspect = (ov.img.naturalHeight || 1) / Math.max(1, ov.img.naturalWidth || 1);
+            const oh = ow * aspect;
+            const ox = w * ((Number(ov.xPct) || 25) / 100);
+            const oy = h * ((Number(ov.yPct) || 25) / 100);
+            const cx = ox + ow / 2;
+            const cy = oy + oh / 2;
+            const deg = Number(ov.rotDeg) || 0;
+            ctx.save();
+            ctx.translate(cx, cy);
+            if (deg !== 0) ctx.rotate((deg * Math.PI) / 180);
+            ctx.drawImage(ov.img, -ow / 2, -oh / 2, ow, oh);
+            ctx.restore();
+          }
+
+          const out = c.toDataURL('image/jpeg', 0.92);
+          c.width = 0;
+          c.height = 0;
+          resolve(out);
+        } catch (_) {
+          resolve(baseDataUrl);
+        }
+      });
+    }
+
+    if (cropApplyBtn) cropApplyBtn.addEventListener('click', async () => {
       if (!activeCropId || !activeCropImg || !activeCropQuad) return;
       const idx = images.findIndex((i) => i.id === activeCropId);
       if (idx === -1) return;
@@ -426,7 +669,8 @@
       );
 
       if (processed) {
-        images[idx].dataUrl = processed.dataUrl;
+        const finalUrl = await burnCropDraftOverlaysIntoDataUrl(processed.dataUrl);
+        images[idx].dataUrl = finalUrl;
         images[idx].width = processed.width;
         images[idx].height = processed.height;
         images[idx].scanFilter = activeCropFilter;
@@ -440,6 +684,8 @@
         }
       }
 
+      cropDraftOverlays = [];
+      cropSelectedOverlayId = null;
       invalidatePdfCache();
       renderGrid();
       closeCropModal(false);

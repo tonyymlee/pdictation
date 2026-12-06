@@ -397,20 +397,25 @@
         const item = directPdfFiles[i];
         showStatus(`正在合併第 ${i + 1} / ${directPdfFiles.length} 個 PDF（${item.name}）…`, 'info');
         const srcDoc = await PDFLib.PDFDocument.load(item.arrayBuffer, { ignoreEncryption: true });
-        const copiedPages = await mergedPdf.copyPages(srcDoc, srcDoc.getPageIndices());
+        const allIndices = srcDoc.getPageIndices();
+        const orderedIndices = (Array.isArray(item.pageOrder) && item.pageOrder.length === allIndices.length)
+          ? item.pageOrder.filter((idx) => Number.isInteger(idx) && idx >= 0 && idx < allIndices.length)
+          : allIndices;
+        const copiedPages = await mergedPdf.copyPages(srcDoc, orderedIndices);
         const rots = Array.isArray(item.pageRotations) ? item.pageRotations : [];
         const ovs = Array.isArray(item.pageOverlays) ? item.pageOverlays : [];
 
         for (let pageIdx = 0; pageIdx < copiedPages.length; pageIdx++) {
+          const origPageIdx = orderedIndices[pageIdx] ?? pageIdx;
           const p = copiedPages[pageIdx];
-          const extraDeg = ((rots[pageIdx] || 0) % 360 + 360) % 360;
+          const extraDeg = ((rots[origPageIdx] || 0) % 360 + 360) % 360;
           const origAngle = (p.getRotation && typeof p.getRotation().angle === 'number') ? p.getRotation().angle : 0;
           const finalAngle = ((origAngle + extraDeg) % 360 + 360) % 360;
           if (extraDeg !== 0 && typeof PDFLib.degrees === 'function') {
             p.setRotation(PDFLib.degrees(finalAngle));
           }
 
-          const pageOverlayList = Array.isArray(ovs[pageIdx]) ? ovs[pageIdx] : [];
+          const pageOverlayList = Array.isArray(ovs[origPageIdx]) ? ovs[origPageIdx] : [];
           if (pageOverlayList.length > 0) {
             const rawW = p.getWidth();
             const rawH = p.getHeight();

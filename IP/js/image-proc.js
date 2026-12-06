@@ -1261,3 +1261,226 @@
       }
       return null;
     }
+
+    // =========================================================================
+    // 「手寫」偵測與電腦字覆寫引擎（選取圖片模式）
+    // =========================================================================
+    let __hwOcrWorkerPromise = null;
+
+    async function getHandwritingOcrWorker() {
+      if (typeof Tesseract === 'undefined' || !Tesseract.createWorker) {
+        return null;
+      }
+      if (!__hwOcrWorkerPromise) {
+        __hwOcrWorkerPromise = (async () => {
+          try {
+            const worker = await Tesseract.createWorker('chi_tra+eng', 1, {
+              logger: () => {}
+            });
+            return worker;
+          } catch (_) {
+            try {
+              return await Tesseract.createWorker('eng', 1, { logger: () => {} });
+            } catch (err2) {
+              console.warn('Tesseract OCR 初始化失敗:', err2);
+              return null;
+            }
+          }
+        })();
+      }
+      return await __hwOcrWorkerPromise;
+    }
+
+    /**
+     * 估算框內筆畫的手寫特徵分數（0..1，越高越傾向手寫字跡而非整齊印刷電腦字）
+     */
+    function scoreHandwritingBox(gray, w, h, x0, y0, x1, y1) {
+      const bx0 = Math.max(1, Math.floor(x0));
+      const by0 = Math.max(1, Math.floor(y0));
+      const bx1 = Math.min(w - 2, Math.ceil(x1));
+      const by1 = Math.min(h - 2, Math.ceil(y1));
+      const bw = bx1 - bx0;
+      const bh = by1 - by0;
+      if (bw < 6 || bh < 6) return 0;
+
+      // 估計框外周圍紙張亮度
+      let bgSum = 0, bgCnt = 0;
+      const pad = 4;
+      for (let y = Math.max(0, by0 - pad); y < Math.min(h, by1 + pad); y++) {
+        for (let x = Math.max(0, bx0 - pad); x < Math.min(w, bx1 + pad); x++) {
+          if (x >= bx0 && x <= bx1 && y >= by0 && y <= by1) continue;
+          bgSum += gray[y * w + x];
+          bgCnt++;
+        }
+      }
+      const paperLum = bgCnt > 0 ? (bgSum / bgCnt) : 230;
+      const inkThresh = Math.min(190, Math.max(70, paperLum - 35));
+
+      let inkCount = 0;
+      let roughnessSum = 0;
+      let roughnessCnt = 0;
+      const rowCounts = new Float32Array(bh);
+
+      for (let y = by0; y < by1; y++) {
+        let rInk = 0;
+        for (let x = bx0; x < bx1; x++) {
+          const idx = y * w + x;
+          const v = gray[idx];
+          if (v < inkThresh) {
+            inkCount++;
+            rInk++;
+            // 計算相鄰筆畫邊緣不規則度（手寫筆壓與邊緣鋸齒起伏較大）
+            const gx = Math.abs(gray[idx + 1] - gray[idx - 1]);
+            const gy = Math.abs(gray[idx + w] - gray[idx - w]);
+            if (gx > 25 || gy > 25) {
+              roughnessSum += (gx + gy) * 0.5;
+              roughnessCnt++;
+            }
+          }
+        }
+        rowCounts[y - by0] = rInk;
+      }
+
+      if (inkCount < 12) return 0;
+
+      // 印刷電腦字上下基線較平齊、列筆畫分布較集中；手寫字上下起伏與筆畫粗細變化較大
+      let meanRow = 0;
+      for (let i = 0; i < bh; i++) meanRow += rowCounts[i];
+      meanRow /= Math.max(1, bh);
+
+      let varRow = 0;
+      for (let i = 0; i < bh; i++) {
+        const diff = rowCounts[i] - meanRow;
+        varRow += diff * diff;
+      }
+      const stdRow = Math.sqrt(varRow / Math.max(1, bh));
+      const rowCv = meanRow > 0 ? (stdRow / meanRow) : 0;
+
+      const avgRough = roughnessCnt > 0 ? (roughnessSum / roughnessCnt) : 0;
+      const roughScore = Math.max(0, Math.min(1, (avgRough - 38) / 55));
+      const cvScore = Math.max(0, Math.min(1, (rowCv - 0.55) / 0.85));
+
+      return roughScore * 0.55 + cvScore * 0.45;
+    }
+
+    /**
+     * 偵測圖片中的手寫字跡並改以電腦字覆寫（回傳更新後的 dataUrl）
+     */
+    async function replaceHandwritingWithComputerText(dataUrl, onProgress) {
+      if (!dataUrl || typeof dataUrl !== 'string') return { dataUrl, replacedCount: 0 };
+      const worker = await getHandwritingOcrWorker();
+      if (!worker) {
+        return { dataUrl, replacedCount: 0 };
+      }
+
+      const img = await loadImageElement(dataUrl);
+      const natW = img.naturalWidth;
+      const natH = img.naturalHeight;
+      if (!natW || !natH) return { dataUrl, replacedCount: 0 };
+
+      const maxWork = 1800;
+      const scale = Math.min(1, maxWork / Math.max(natW, natH));
+      const w = Math.max(60, Math.round(natW * scale));
+      const h = Math.max(60, Math.round(natH * scale));
+
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0, w, h);
+
+      let ocrResult = null;
+      try {
+        if (typeof onProgress === 'function') onProgress('正在辨識手寫字跡…');
+        ocrResult = await worker.recognize(canvas, {}, { blocks: true, text: true });
+      } catch (err) {
+        console.warn('OCR 辨識失敗:', err);
+        canvas.width = 0;
+        canvas.height = 0;
+        return { dataUrl, replacedCount: 0 };
+      }
+
+      const words = [];
+      const blocks = (ocrResult && ocrResult.data && Array.isArray(ocrResult.data.blocks))
+        ? ocrResult.data.blocks
+        : [];
+      for (const blk of blocks) {
+        const paras = Array.isArray(blk.paragraphs) ? blk.paragraphs : [];
+        for (const para of paras) {
+          const lines = Array.isArray(para.lines) ? para.lines : [];
+          for (const line of lines) {
+            const wList = Array.isArray(line.words) ? line.words : [];
+            for (const word of wList) {
+              const txt = (word.text || '').trim();
+              const bbox = word.bbox;
+              if (!txt || !bbox) continue;
+              words.push({
+                text: txt,
+                conf: Number(word.confidence) || 0,
+                x0: bbox.x0,
+                y0: bbox.y0,
+                x1: bbox.x1,
+                y1: bbox.y1
+              });
+            }
+          }
+        }
+      }
+
+      if (words.length === 0) {
+        canvas.width = 0;
+        canvas.height = 0;
+        return { dataUrl, replacedCount: 0 };
+      }
+
+      const rgba = ctx.getImageData(0, 0, w, h).data;
+      const gray = new Uint8Array(w * h);
+      for (let i = 0, p = 0; i < w * h; i++, p += 4) {
+        gray[i] = (rgba[p] * 77 + rgba[p + 1] * 150 + rgba[p + 2] * 29) >> 8;
+      }
+
+      let replacedCount = 0;
+      for (const wd of words) {
+        const bw = wd.x1 - wd.x0;
+        const bh = wd.y1 - wd.y0;
+        if (bw < 8 || bh < 8) continue;
+
+        const hwScore = scoreHandwritingBox(gray, w, h, wd.x0, wd.y0, wd.x1, wd.y1);
+        // 偵測到手寫特徵分數達標，且辨識出有效字元時，以電腦字覆寫
+        if (hwScore >= 0.36 && wd.text.length > 0) {
+          const padX = Math.max(1, Math.round(bw * 0.04));
+          const padY = Math.max(1, Math.round(bh * 0.06));
+          const rx = Math.max(0, wd.x0 - padX);
+          const ry = Math.max(0, wd.y0 - padY);
+          const rw = Math.min(w - rx, bw + padX * 2);
+          const rh = Math.min(h - ry, bh + padY * 2);
+
+          // 1. 清除原手寫字跡區域（白底覆蓋）
+          ctx.save();
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(rx, ry, rw, rh);
+
+          // 2. 以整齊電腦字體繪製辨識文字
+          let fontSize = Math.max(10, Math.round(rh * 0.78));
+          const fontFamily = '"Noto Sans TC", "PingFang TC", "Microsoft JhengHei", Arial, sans-serif';
+          ctx.font = `600 ${fontSize}px ${fontFamily}`;
+          const measured = ctx.measureText(wd.text).width;
+          if (measured > rw * 0.96 && measured > 0) {
+            fontSize = Math.max(9, Math.floor(fontSize * ((rw * 0.96) / measured)));
+            ctx.font = `600 ${fontSize}px ${fontFamily}`;
+          }
+
+          ctx.fillStyle = '#0f172a';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(wd.text, rx + Math.max(1, rw * 0.02), ry + rh * 0.52);
+          ctx.restore();
+          replacedCount++;
+        }
+      }
+
+      const outUrl = replacedCount > 0 ? canvas.toDataURL('image/jpeg', 0.92) : dataUrl;
+      canvas.width = 0;
+      canvas.height = 0;
+      return { dataUrl: outUrl, replacedCount };
+    }

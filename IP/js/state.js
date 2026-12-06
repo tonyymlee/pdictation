@@ -105,6 +105,7 @@
     let noteEnabled = Boolean(DEFAULT_APP_CONFIG.noteEnabled);              // 「註解」預設關閉
     let noteText = DEFAULT_APP_CONFIG.noteText || '李栢希';              // 「註解」預設字樣
     let directPdfMergeMode = false;       // 「合併」直接合併 PDF 模式（預設關閉）
+    let handwritingReplaceEnabled = false;  // 「手寫」選取圖片時偵測手寫字跡並改以電腦字覆寫（預設關閉）
     let directPdfFiles = [];              // 直接合併 PDF 模式的檔案清單 [{ id, name, size, pageCount, arrayBuffer, thumbDataUrl }]
     let isConverting = false;
     let lastGeneratedBlob = null;

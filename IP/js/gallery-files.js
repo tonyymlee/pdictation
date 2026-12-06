@@ -238,6 +238,20 @@
             scanFilterCustom: false,
             brightnessOffset: 0
           });
+          const lastGalImg = images[images.length - 1];
+          if (lastGalImg && typeof handwritingReplaceEnabled !== 'undefined' && handwritingReplaceEnabled && typeof replaceHandwritingWithComputerText === 'function') {
+            try {
+              const hwRes = await replaceHandwritingWithComputerText(lastGalImg.dataUrl, (msg) => showStatus(msg, 'info'));
+              if (hwRes && hwRes.dataUrl && hwRes.replacedCount > 0) {
+                lastGalImg.dataUrl = hwRes.dataUrl;
+                const hwImg = await loadImageElement(hwRes.dataUrl);
+                lastGalImg.width = hwImg.naturalWidth || lastGalImg.width;
+                lastGalImg.height = hwImg.naturalHeight || lastGalImg.height;
+              }
+            } catch (hwErr) {
+              console.warn('相簿手寫字跡覆寫略過:', hwErr);
+            }
+          }
         } catch (err) {
           console.error('加入圖片失敗:', err);
         }
@@ -540,6 +554,20 @@
         scanFilterCustom: false,
         brightnessOffset: 0
       });
+      const lastImg = images[images.length - 1];
+      if (lastImg && typeof handwritingReplaceEnabled !== 'undefined' && handwritingReplaceEnabled && typeof replaceHandwritingWithComputerText === 'function') {
+        try {
+          const hwRes = await replaceHandwritingWithComputerText(lastImg.dataUrl, (msg) => showStatus(msg, 'info'));
+          if (hwRes && hwRes.dataUrl && hwRes.replacedCount > 0) {
+            lastImg.dataUrl = hwRes.dataUrl;
+            const hwImg = await loadImageElement(hwRes.dataUrl);
+            lastImg.width = hwImg.naturalWidth || lastImg.width;
+            lastImg.height = hwImg.naturalHeight || lastImg.height;
+          }
+        } catch (hwErr) {
+          console.warn('手寫字跡覆寫略過:', hwErr);
+        }
+      }
       return isCropped;
     }
 
@@ -656,6 +684,7 @@
             name: file.name || `文件_${directPdfFiles.length + 1}.pdf`,
             size: file.size || arrayBuffer.byteLength || 0,
             pageCount: pCount,
+            pageOrder: Array.from({ length: Math.max(0, pCount) }, (_, idx) => idx),
             pageRotations: new Array(Math.max(0, pCount)).fill(0),
             pageOverlays: new Array(Math.max(0, pCount)).fill(null).map(() => []),
             pageThumbs: pCount > 0 && info && info.thumbDataUrl ? [info.thumbDataUrl] : [],
@@ -774,7 +803,9 @@
         const ovs = Array.isArray(pdfItem.pageOverlays) ? pdfItem.pageOverlays : [];
         const rotatedCount = rots.filter((r) => ((r || 0) % 360) !== 0).length;
         const pastedPageCount = ovs.filter((arr) => Array.isArray(arr) && arr.length > 0).length;
-        const firstRot = (rots[0] || 0) % 360;
+        const pOrder = Array.isArray(pdfItem.pageOrder) && pdfItem.pageOrder.length > 0 ? pdfItem.pageOrder : [0];
+        const firstOrigIdx = pOrder[0] ?? 0;
+        const firstRot = (rots[firstOrigIdx] || 0) % 360;
 
         const previewHtml = pdfItem.thumbDataUrl
           ? `<img src="${pdfItem.thumbDataUrl}" alt="${escapeHtml(pdfItem.name)}" class="max-w-full max-h-full object-contain select-none pointer-events-none rounded shadow-xs transition-transform duration-200" style="transform: rotate(${firstRot}deg);" />`
@@ -1064,12 +1095,9 @@
       }).join('');
     }
 
-    function renderPdfPagesGrid(pdfItem) {
-      const gridEl = document.getElementById('pdfPagesGrid');
-      const countEl = document.getElementById('pdfPagesModalCount');
-      const titleEl = document.getElementById('pdfPagesModalTitle');
-      if (!gridEl || !pdfItem) return;
+    let pdfPagesSortable = null;
 
+    function ensurePdfItemPageArrays(pdfItem) {
       const total = pdfItem.pageCount || (pdfItem.pageRotations ? pdfItem.pageRotations.length : 0);
       if (!Array.isArray(pdfItem.pageRotations) || pdfItem.pageRotations.length < total) {
         const nextRots = new Array(total).fill(0);
@@ -1085,62 +1113,150 @@
         }
         pdfItem.pageOverlays = nextOvs;
       }
+      if (!Array.isArray(pdfItem.pageOrder) || pdfItem.pageOrder.length !== total) {
+        const valid = Array.isArray(pdfItem.pageOrder)
+          ? pdfItem.pageOrder.filter((n) => Number.isInteger(n) && n >= 0 && n < total)
+          : [];
+        const seen = new Set(valid);
+        for (let k = 0; k < total; k++) {
+          if (!seen.has(k)) valid.push(k);
+        }
+        pdfItem.pageOrder = valid.slice(0, total);
+      }
       if (!Array.isArray(pdfItem.pageThumbs)) pdfItem.pageThumbs = [];
+      return total;
+    }
+
+    function initPdfPagesSortable(pdfItem) {
+      const gridEl = document.getElementById('pdfPagesGrid');
+      if (!gridEl || typeof Sortable === 'undefined') return;
+      if (pdfPagesSortable) {
+        try { pdfPagesSortable.destroy(); } catch (_) {}
+        pdfPagesSortable = null;
+      }
+      pdfPagesSortable = new Sortable(gridEl, {
+        animation: 160,
+        draggable: '.pdf-subpage-card',
+        handle: '.pdf-subpage-drag',
+        forceFallback: true,
+        fallbackOnBody: true,
+        fallbackTolerance: 4,
+        delay: 100,
+        delayOnTouchOnly: true,
+        onEnd: function (evt) {
+          if (!activePdfPagesId) return;
+          const item = directPdfFiles.find((f) => f.id === activePdfPagesId);
+          if (!item || !Array.isArray(item.pageOrder)) return;
+          const oldIdx = evt.oldIndex;
+          const newIdx = evt.newIndex;
+          if (oldIdx !== undefined && newIdx !== undefined && oldIdx !== newIdx) {
+            const [moved] = item.pageOrder.splice(oldIdx, 1);
+            item.pageOrder.splice(newIdx, 0, moved);
+            invalidatePdfCache();
+            renderPdfPagesGrid(item);
+          }
+        }
+      });
+    }
+
+    function renderPdfPagesGrid(pdfItem) {
+      const gridEl = document.getElementById('pdfPagesGrid');
+      const countEl = document.getElementById('pdfPagesModalCount');
+      const titleEl = document.getElementById('pdfPagesModalTitle');
+      if (!gridEl || !pdfItem) return;
+
+      const total = ensurePdfItemPageArrays(pdfItem);
+      const order = pdfItem.pageOrder;
 
       if (titleEl) titleEl.textContent = pdfItem.name || '';
       if (countEl) countEl.textContent = total ? `（共 ${total} 頁）` : '';
 
       gridEl.innerHTML = '';
-      for (let i = 0; i < total; i++) {
-        const rot = (pdfItem.pageRotations[i] || 0) % 360;
-        const thumb = pdfItem.pageThumbs[i] || null;
-        const overlays = Array.isArray(pdfItem.pageOverlays[i]) ? pdfItem.pageOverlays[i] : [];
+      for (let pos = 0; pos < order.length; pos++) {
+        const origIdx = order[pos];
+        const rot = (pdfItem.pageRotations[origIdx] || 0) % 360;
+        const thumb = pdfItem.pageThumbs[origIdx] || null;
+        const overlays = Array.isArray(pdfItem.pageOverlays[origIdx]) ? pdfItem.pageOverlays[origIdx] : [];
         const cell = document.createElement('div');
-        cell.className = 'bg-slate-900 border border-slate-800 rounded-xl overflow-hidden flex flex-col';
+        cell.dataset.origPageIdx = String(origIdx);
+        cell.className = 'pdf-subpage-card bg-slate-900 border border-slate-800 rounded-xl overflow-hidden flex flex-col';
         cell.innerHTML = `
           <div class="relative aspect-[3/4] bg-slate-950 flex items-center justify-center overflow-hidden p-2">
             ${thumb
               ? `<div class="relative inline-flex items-center justify-center max-w-full max-h-full transition-transform duration-200" style="transform: rotate(${rot}deg);">
-                   <img src="${thumb}" alt="第 ${i + 1} 頁" class="block max-w-full max-h-full object-contain rounded select-none pointer-events-none" />
+                   <img src="${thumb}" alt="第 ${pos + 1} 頁" class="block max-w-full max-h-full object-contain rounded select-none pointer-events-none" />
                    ${renderOverlayBadgesHtml(overlays)}
                  </div>`
-              : `<span class="text-xs text-slate-500">載入第 ${i + 1} 頁…</span>`
+              : `<span class="text-xs text-slate-500">載入第 ${pos + 1} 頁…</span>`
             }
             <span class="absolute top-1.5 left-1.5 bg-slate-900/85 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-md">
-              第 ${i + 1} 頁
+              第 ${pos + 1} 頁${origIdx !== pos ? ` (原#${origIdx + 1})` : ''}
             </span>
             <div class="absolute top-1.5 right-1.5 flex items-center gap-1">
               ${overlays.length > 0 ? `<span class="bg-cyan-400 text-slate-950 text-[10px] font-bold px-1.5 py-0.5 rounded-md">貼圖 ${overlays.length}</span>` : ''}
               ${rot !== 0 ? `<span class="bg-amber-500 text-slate-950 text-[10px] font-bold px-1.5 py-0.5 rounded-md">${rot}°</span>` : ''}
+              <button
+                type="button"
+                class="pdf-subpage-drag w-7 h-7 rounded-lg bg-slate-800/95 text-slate-200 border border-slate-600 flex items-center justify-center cursor-grab active:cursor-grabbing shadow-sm"
+                title="按住拖曳調整頁序"
+                aria-label="按住拖曳調整頁序"
+              >
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 8h16M4 16h16" />
+                </svg>
+              </button>
             </div>
           </div>
-          <div class="p-2 border-t border-slate-800 flex items-center justify-between gap-1">
-            <button
-              type="button"
-              data-pdf-page-paste="${i}"
-              class="touch-btn flex-1 px-2 py-1 rounded-lg bg-slate-800 hover:bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors"
-              title="新增並貼上圖片至此頁"
-            >
-              <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-              </svg>
-              <span>貼圖</span>
-            </button>
-            <button
-              type="button"
-              data-pdf-page-rotate="${i}"
-              class="touch-btn flex-1 px-2 py-1 rounded-lg bg-slate-800 hover:bg-indigo-600 text-slate-200 hover:text-white text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors"
-              title="順時針旋轉 90°"
-            >
-              <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-              </svg>
-              <span>旋轉</span>
-            </button>
+          <div class="p-2 border-t border-slate-800 space-y-1.5">
+            <div class="flex items-center justify-between gap-1">
+              <button
+                type="button"
+                data-pdf-page-paste="${origIdx}"
+                class="touch-btn flex-1 px-2 py-1 rounded-lg bg-slate-800 hover:bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors"
+                title="新增並貼上圖片至此頁"
+              >
+                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                </svg>
+                <span>貼圖</span>
+              </button>
+              <button
+                type="button"
+                data-pdf-page-rotate="${origIdx}"
+                class="touch-btn flex-1 px-2 py-1 rounded-lg bg-slate-800 hover:bg-indigo-600 text-slate-200 hover:text-white text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors"
+                title="順時針旋轉 90°"
+              >
+                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+                <span>旋轉</span>
+              </button>
+            </div>
+            <div class="flex items-center justify-between gap-1">
+              <button
+                type="button"
+                data-pdf-page-move="${pos}:-1"
+                ${pos === 0 ? 'disabled' : ''}
+                class="touch-btn flex-1 px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-slate-300 text-[11px] font-semibold transition-colors"
+                title="向前移動一頁"
+              >
+                ↑ 前移
+              </button>
+              <button
+                type="button"
+                data-pdf-page-move="${pos}:1"
+                ${pos === order.length - 1 ? 'disabled' : ''}
+                class="touch-btn flex-1 px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-slate-300 text-[11px] font-semibold transition-colors"
+                title="向後移動一頁"
+              >
+                ↓ 後移
+              </button>
+            </div>
           </div>
         `;
         gridEl.appendChild(cell);
       }
+      initPdfPagesSortable(pdfItem);
     }
 
     const pdfPagesAllCycleAngles = [0, 90, 270];
@@ -1174,6 +1290,7 @@
         const pdfDoc = await pdfjsLib.getDocument({ data: copyBuf }).promise;
         const total = pdfDoc.numPages || pdfItem.pageCount || 0;
         if (!pdfItem.pageCount) pdfItem.pageCount = total;
+        ensurePdfItemPageArrays(pdfItem);
         if (!Array.isArray(pdfItem.pageThumbs)) pdfItem.pageThumbs = [];
 
         for (let p = 1; p <= total; p++) {
@@ -1200,6 +1317,68 @@
       } catch (err) {
         console.warn('載入 PDF 單頁縮圖失敗:', err);
       }
+    }
+
+    const pdfPagesGridEl = document.getElementById('pdfPagesGrid');
+    const closePdfPagesModalBtn = document.getElementById('closePdfPagesModalBtn');
+    const pdfPagesDoneBtn = document.getElementById('pdfPagesDoneBtn');
+    const pdfPagesResetAllBtn = document.getElementById('pdfPagesResetAllBtn');
+
+    if (pdfPagesGridEl) {
+      pdfPagesGridEl.addEventListener('click', (e) => {
+        const moveBtn = e.target.closest('[data-pdf-page-move]');
+        if (moveBtn && activePdfPagesId) {
+          const spec = String(moveBtn.getAttribute('data-pdf-page-move') || '').split(':');
+          const curPos = Number(spec[0]);
+          const delta = Number(spec[1]);
+          const pdfItem = directPdfFiles.find((f) => f.id === activePdfPagesId);
+          if (pdfItem && Array.isArray(pdfItem.pageOrder) && Number.isFinite(curPos)) {
+            const targetPos = curPos + delta;
+            if (targetPos >= 0 && targetPos < pdfItem.pageOrder.length) {
+              const tmp = pdfItem.pageOrder[curPos];
+              pdfItem.pageOrder[curPos] = pdfItem.pageOrder[targetPos];
+              pdfItem.pageOrder[targetPos] = tmp;
+              invalidatePdfCache();
+              renderPdfPagesGrid(pdfItem);
+            }
+          }
+          return;
+        }
+        const pasteBtn = e.target.closest('[data-pdf-page-paste]');
+        if (pasteBtn && activePdfPagesId) {
+          const pageIdx = Number(pasteBtn.getAttribute('data-pdf-page-paste'));
+          if (Number.isFinite(pageIdx) && pageIdx >= 0) {
+            openPdfPagePasteModal(activePdfPagesId, pageIdx);
+          }
+          return;
+        }
+        const rotBtn = e.target.closest('[data-pdf-page-rotate]');
+        if (!rotBtn || !activePdfPagesId) return;
+        const pageIdx = Number(rotBtn.getAttribute('data-pdf-page-rotate'));
+        const pdfItem = directPdfFiles.find((f) => f.id === activePdfPagesId);
+        if (!pdfItem || !Number.isFinite(pageIdx) || pageIdx < 0) return;
+        if (!Array.isArray(pdfItem.pageRotations)) {
+          pdfItem.pageRotations = new Array(pdfItem.pageCount || 0).fill(0);
+        }
+        pdfItem.pageRotations[pageIdx] = ((pdfItem.pageRotations[pageIdx] || 0) + 90) % 360;
+        invalidatePdfCache();
+        renderPdfPagesGrid(pdfItem);
+      });
+    }
+    if (closePdfPagesModalBtn) closePdfPagesModalBtn.addEventListener('click', closePdfPagesModal);
+    if (pdfPagesDoneBtn) pdfPagesDoneBtn.addEventListener('click', closePdfPagesModal);
+    if (pdfPagesResetAllBtn) {
+      pdfPagesResetAllBtn.addEventListener('click', () => {
+        if (!activePdfPagesId) return;
+        const pdfItem = directPdfFiles.find((f) => f.id === activePdfPagesId);
+        if (!pdfItem) return;
+        pdfPagesAllCycleIdx = (pdfPagesAllCycleIdx + 1) % pdfPagesAllCycleAngles.length;
+        const targetDeg = pdfPagesAllCycleAngles[pdfPagesAllCycleIdx];
+        pdfItem.pageRotations = new Array(pdfItem.pageCount || 0).fill(targetDeg);
+        syncPdfPagesAllBtnLabel();
+        invalidatePdfCache();
+        renderPdfPagesGrid(pdfItem);
+      });
     }
 
     // =========================================================================
