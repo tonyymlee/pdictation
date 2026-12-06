@@ -128,7 +128,7 @@
       ctx.drawImage(activeCropImg, 0, 0, drawW, drawH);
       ctx.filter = 'none';
 
-      // 繪製貼圖圖層（支援任意角度旋轉與位置縮放）
+      // 繪製貼圖圖層（直接在貼圖上顯示旋轉與縮放圓形按鈕）
       if (Array.isArray(cropDraftOverlays) && cropDraftOverlays.length > 0) {
         for (const ov of cropDraftOverlays) {
           if (!ov || !ov.img) continue;
@@ -140,15 +140,72 @@
           const cx = ox + ow / 2;
           const cy = oy + oh / 2;
           const deg = Number(ov.rotDeg) || 0;
+          const isSel = ov.id === cropSelectedOverlayId;
 
           ctx.save();
           ctx.translate(cx, cy);
           if (deg !== 0) ctx.rotate((deg * Math.PI) / 180);
           ctx.drawImage(ov.img, -ow / 2, -oh / 2, ow, oh);
-          if (ov.id === cropSelectedOverlayId) {
+
+          if (isSel) {
+            // 外框
             ctx.strokeStyle = '#22d3ee';
             ctx.lineWidth = 2.5;
             ctx.strokeRect(-ow / 2, -oh / 2, ow, oh);
+
+            // 上方正中旋轉按鈕（琥珀色圓鈕）
+            const rotKnobY = -oh / 2 - 22;
+            ctx.strokeStyle = '#f59e0b';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(0, -oh / 2);
+            ctx.lineTo(0, rotKnobY);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(0, rotKnobY, 12, 0, Math.PI * 2);
+            ctx.fillStyle = '#f59e0b';
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#ffffff';
+            ctx.stroke();
+
+            // 旋轉箭頭圖示
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(0, rotKnobY, 5.2, -Math.PI * 0.75, Math.PI * 0.65);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(3.5, rotKnobY - 5.5);
+            ctx.lineTo(5.8, rotKnobY - 2.5);
+            ctx.lineTo(2.4, rotKnobY - 2.2);
+            ctx.stroke();
+
+            // 右下角調整大小按鈕（青藍色圓鈕）
+            const resKnobX = ow / 2;
+            const resKnobY = oh / 2;
+            ctx.beginPath();
+            ctx.arc(resKnobX, resKnobY, 12, 0, Math.PI * 2);
+            ctx.fillStyle = '#06b6d4';
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#ffffff';
+            ctx.stroke();
+
+            // 雙向縮放斜箭頭圖示
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(resKnobX - 4.5, resKnobY - 4.5);
+            ctx.lineTo(resKnobX + 4.5, resKnobY + 4.5);
+            ctx.moveTo(resKnobX + 1.2, resKnobY + 4.5);
+            ctx.lineTo(resKnobX + 4.5, resKnobY + 4.5);
+            ctx.lineTo(resKnobX + 4.5, resKnobY + 1.2);
+            ctx.moveTo(resKnobX - 1.2, resKnobY - 4.5);
+            ctx.lineTo(resKnobX - 4.5, resKnobY - 4.5);
+            ctx.lineTo(resKnobX - 4.5, resKnobY - 1.2);
+            ctx.stroke();
           }
           ctx.restore();
         }
@@ -298,9 +355,133 @@
       return { x, y, px: e.clientX - rect.left, py: e.clientY - rect.top, w: rect.width, h: rect.height };
     }
 
+    function getCropOverlayGeometry(ov, stageW, stageH) {
+      const ow = stageW * ((Number(ov.wPct) || 35) / 100);
+      const aspect = (ov.img.naturalHeight || 1) / Math.max(1, ov.img.naturalWidth || 1);
+      const oh = ow * aspect;
+      const ox = stageW * ((Number(ov.xPct) || 25) / 100);
+      const oy = stageH * ((Number(ov.yPct) || 25) / 100);
+      const cx = ox + ow / 2;
+      const cy = oy + oh / 2;
+      const deg = Number(ov.rotDeg) || 0;
+      const rad = (deg * Math.PI) / 180;
+      const cosR = Math.cos(rad);
+      const sinR = Math.sin(rad);
+      const localToStage = (lx, ly) => ({
+        x: cx + lx * cosR - ly * sinR,
+        y: cy + lx * sinR + ly * cosR
+      });
+      const stageToLocal = (sx, sy) => {
+        const dx = sx - cx;
+        const dy = sy - cy;
+        return {
+          x: dx * cosR + dy * sinR,
+          y: -dx * sinR + dy * cosR
+        };
+      };
+      return {
+        ow, oh, ox, oy, cx, cy, deg,
+        rotKnob: localToStage(0, -oh / 2 - 22),
+        resKnob: localToStage(ow / 2, oh / 2),
+        stageToLocal
+      };
+    }
+
+    const cropActivePointers = new Map();
+    let cropOverlayPinch = null;
+
     cropCanvas.addEventListener('pointerdown', (e) => {
       if (!activeCropQuad) return;
       const pos = getPointerNormPos(e);
+      cropActivePointers.set(e.pointerId, { px: pos.px, py: pos.py });
+
+      // 1) 優先檢查目前選取貼圖上的直接控制按鈕（上方旋轉鈕、右下縮放鈕）
+      if (cropSelectedOverlayId && Array.isArray(cropDraftOverlays)) {
+        const selOv = cropDraftOverlays.find((o) => o.id === cropSelectedOverlayId);
+        if (selOv && selOv.img) {
+          const geom = getCropOverlayGeometry(selOv, pos.w, pos.h);
+          if (Math.hypot(geom.rotKnob.x - pos.px, geom.rotKnob.y - pos.py) <= 28) {
+            dragMode = 'overlay-rotate';
+            const startAng = Math.atan2(pos.py - geom.cy, pos.px - geom.cx) * (180 / Math.PI);
+            cropOverlayDrag = {
+              id: selOv.id,
+              cx: geom.cx,
+              cy: geom.cy,
+              startAng,
+              origDeg: geom.deg
+            };
+            cropCanvas.setPointerCapture(e.pointerId);
+            drawCropEditor();
+            return;
+          }
+          if (Math.hypot(geom.resKnob.x - pos.px, geom.resKnob.y - pos.py) <= 28) {
+            dragMode = 'overlay-resize';
+            const startDist = Math.max(12, Math.hypot(pos.px - geom.cx, pos.py - geom.cy));
+            cropOverlayDrag = {
+              id: selOv.id,
+              cx: geom.cx,
+              cy: geom.cy,
+              startDist,
+              origWPct: Number(selOv.wPct) || 35
+            };
+            cropCanvas.setPointerCapture(e.pointerId);
+            drawCropEditor();
+            return;
+          }
+        }
+      }
+
+      // 2) 雙指同時按在畫布且有貼圖時：直接雙指縮放與旋轉貼圖
+      if (cropActivePointers.size === 2 && cropSelectedOverlayId && Array.isArray(cropDraftOverlays)) {
+        const selOv = cropDraftOverlays.find((o) => o.id === cropSelectedOverlayId);
+        if (selOv) {
+          const pts = Array.from(cropActivePointers.values());
+          const dist = Math.max(10, Math.hypot(pts[1].px - pts[0].px, pts[1].py - pts[0].py));
+          const ang = Math.atan2(pts[1].py - pts[0].py, pts[1].px - pts[0].px) * (180 / Math.PI);
+          dragMode = 'overlay-pinch';
+          cropOverlayPinch = {
+            id: selOv.id,
+            startDist: dist,
+            startAng: ang,
+            origWPct: Number(selOv.wPct) || 35,
+            origDeg: Number(selOv.rotDeg) || 0
+          };
+          return;
+        }
+      }
+
+      // 3) 檢查是否點中任一貼圖本體（拖曳移動）
+      let hitOverlay = null;
+      if (Array.isArray(cropDraftOverlays) && cropDraftOverlays.length > 0) {
+        for (let i = cropDraftOverlays.length - 1; i >= 0; i--) {
+          const ov = cropDraftOverlays[i];
+          if (!ov || !ov.img) continue;
+          const geom = getCropOverlayGeometry(ov, pos.w, pos.h);
+          const loc = geom.stageToLocal(pos.px, pos.py);
+          if (Math.abs(loc.x) <= geom.ow / 2 + 6 && Math.abs(loc.y) <= geom.oh / 2 + 6) {
+            hitOverlay = ov;
+            break;
+          }
+        }
+      }
+
+      if (hitOverlay) {
+        cropSelectedOverlayId = hitOverlay.id;
+        syncCropPasteControls();
+        dragMode = 'overlay';
+        cropOverlayDrag = {
+          id: hitOverlay.id,
+          startX: pos.x,
+          startY: pos.y,
+          origXPct: hitOverlay.xPct,
+          origYPct: hitOverlay.yPct
+        };
+        cropCanvas.setPointerCapture(e.pointerId);
+        drawCropEditor();
+        return;
+      }
+
+      // 4) 檢查四角裁切控點與裁切框移動
       const handles = [
         { key: 'tl', x: activeCropQuad.tl.x * pos.w, y: activeCropQuad.tl.y * pos.h },
         { key: 'tr', x: activeCropQuad.tr.x * pos.w, y: activeCropQuad.tr.y * pos.h },
@@ -318,36 +499,8 @@
         }
       }
 
-      let hitOverlay = null;
-      if (!closest && Array.isArray(cropDraftOverlays) && cropDraftOverlays.length > 0) {
-        for (let i = cropDraftOverlays.length - 1; i >= 0; i--) {
-          const ov = cropDraftOverlays[i];
-          if (!ov || !ov.img) continue;
-          const ow = pos.w * ((Number(ov.wPct) || 35) / 100);
-          const aspect = (ov.img.naturalHeight || 1) / Math.max(1, ov.img.naturalWidth || 1);
-          const oh = ow * aspect;
-          const ox = pos.w * ((Number(ov.xPct) || 25) / 100);
-          const oy = pos.h * ((Number(ov.yPct) || 25) / 100);
-          if (pos.px >= ox && pos.px <= ox + ow && pos.py >= oy && pos.py <= oy + oh) {
-            hitOverlay = ov;
-            break;
-          }
-        }
-      }
-
       if (closest) {
         dragMode = closest;
-      } else if (hitOverlay) {
-        cropSelectedOverlayId = hitOverlay.id;
-        syncCropPasteControls();
-        dragMode = 'overlay';
-        cropOverlayDrag = {
-          id: hitOverlay.id,
-          startX: pos.x,
-          startY: pos.y,
-          origXPct: hitOverlay.xPct,
-          origYPct: hitOverlay.yPct
-        };
       } else if (pointInQuad(pos.x, pos.y, activeCropQuad)) {
         dragMode = 'move';
         dragStartPos = { x: pos.x, y: pos.y };
@@ -361,17 +514,54 @@
     });
 
     cropCanvas.addEventListener('pointermove', (e) => {
-      if (!dragMode || !activeCropQuad) return;
+      if (!activeCropQuad) return;
       const pos = getPointerNormPos(e);
+      if (cropActivePointers.has(e.pointerId)) {
+        cropActivePointers.set(e.pointerId, { px: pos.px, py: pos.py });
+      }
+
+      if (dragMode === 'overlay-pinch' && cropOverlayPinch && cropActivePointers.size >= 2) {
+        const ov = cropDraftOverlays.find((o) => o.id === cropOverlayPinch.id);
+        if (ov) {
+          const pts = Array.from(cropActivePointers.values());
+          const dist = Math.max(10, Math.hypot(pts[1].px - pts[0].px, pts[1].py - pts[0].py));
+          const ang = Math.atan2(pts[1].py - pts[0].py, pts[1].px - pts[0].px) * (180 / Math.PI);
+          ov.wPct = Math.max(8, Math.min(100, cropOverlayPinch.origWPct * (dist / cropOverlayPinch.startDist)));
+          let d = Math.round(cropOverlayPinch.origDeg + (ang - cropOverlayPinch.startAng));
+          while (d > 180) d -= 360;
+          while (d <= -180) d += 360;
+          ov.rotDeg = d;
+          drawCropEditor();
+        }
+        return;
+      }
+
+      if (!dragMode) return;
       const minSize = 0.08;
 
-      if (dragMode === 'overlay' && cropOverlayDrag) {
+      if (dragMode === 'overlay-rotate' && cropOverlayDrag) {
+        const ov = cropDraftOverlays.find((o) => o.id === cropOverlayDrag.id);
+        if (ov) {
+          const curAng = Math.atan2(pos.py - cropOverlayDrag.cy, pos.px - cropOverlayDrag.cx) * (180 / Math.PI);
+          let d = Math.round(cropOverlayDrag.origDeg + (curAng - cropOverlayDrag.startAng));
+          while (d > 180) d -= 360;
+          while (d <= -180) d += 360;
+          ov.rotDeg = d;
+        }
+      } else if (dragMode === 'overlay-resize' && cropOverlayDrag) {
+        const ov = cropDraftOverlays.find((o) => o.id === cropOverlayDrag.id);
+        if (ov) {
+          const curDist = Math.max(8, Math.hypot(pos.px - cropOverlayDrag.cx, pos.py - cropOverlayDrag.cy));
+          const scale = curDist / cropOverlayDrag.startDist;
+          ov.wPct = Math.max(8, Math.min(100, cropOverlayDrag.origWPct * scale));
+        }
+      } else if (dragMode === 'overlay' && cropOverlayDrag) {
         const ov = cropDraftOverlays.find((o) => o.id === cropOverlayDrag.id);
         if (ov) {
           const dxPct = (pos.x - cropOverlayDrag.startX) * 100;
           const dyPct = (pos.y - cropOverlayDrag.startY) * 100;
-          ov.xPct = Math.max(0, Math.min(90, cropOverlayDrag.origXPct + dxPct));
-          ov.yPct = Math.max(0, Math.min(90, cropOverlayDrag.origYPct + dyPct));
+          ov.xPct = Math.max(-20, Math.min(95, cropOverlayDrag.origXPct + dxPct));
+          ov.yPct = Math.max(-20, Math.min(95, cropOverlayDrag.origYPct + dyPct));
         }
       } else if (dragMode === 'move' && dragStartPos && dragStartQuad) {
         const minX = Math.min(dragStartQuad.tl.x, dragStartQuad.tr.x, dragStartQuad.br.x, dragStartQuad.bl.x);
@@ -433,19 +623,21 @@
       drawCropEditor();
     });
 
-    cropCanvas.addEventListener('pointerup', (e) => {
+    const endCropPointer = (e) => {
+      cropActivePointers.delete(e.pointerId);
+      if (cropActivePointers.size < 2) {
+        cropOverlayPinch = null;
+      }
       if (dragMode) {
         dragMode = null;
         cropOverlayDrag = null;
         try { cropCanvas.releasePointerCapture(e.pointerId); } catch (_) {}
         drawCropEditor();
       }
-    });
+    };
 
-    cropCanvas.addEventListener('pointercancel', () => {
-      dragMode = null;
-      drawCropEditor();
-    });
+    cropCanvas.addEventListener('pointerup', endCropPointer);
+    cropCanvas.addEventListener('pointercancel', endCropPointer);
 
     window.addEventListener('resize', () => {
       if (!cropModal.classList.contains('hidden')) drawCropEditor();
@@ -477,24 +669,9 @@
     const cropPastePickBtn = document.getElementById('cropPastePickBtn');
     const cropPasteClipBtn = document.getElementById('cropPasteClipBtn');
     const cropPasteDelBtn = document.getElementById('cropPasteDelBtn');
-    const cropPasteControls = document.getElementById('cropPasteControls');
-    const cropPasteWidthSlider = document.getElementById('cropPasteWidthSlider');
-    const cropPasteWidthVal = document.getElementById('cropPasteWidthVal');
-    const cropPasteAngleSlider = document.getElementById('cropPasteAngleSlider');
-    const cropPasteAngleVal = document.getElementById('cropPasteAngleVal');
-
     function syncCropPasteControls() {
       const sel = cropDraftOverlays.find((o) => o.id === cropSelectedOverlayId) || null;
       if (cropPasteDelBtn) cropPasteDelBtn.classList.toggle('hidden', !sel);
-      if (cropPasteControls) cropPasteControls.classList.toggle('hidden', !sel);
-      if (sel) {
-        const w = Math.round(sel.wPct || 35);
-        const deg = Math.round(sel.rotDeg || 0);
-        if (cropPasteWidthSlider) cropPasteWidthSlider.value = String(w);
-        if (cropPasteWidthVal) cropPasteWidthVal.textContent = `${w}%`;
-        if (cropPasteAngleSlider) cropPasteAngleSlider.value = String(deg);
-        if (cropPasteAngleVal) cropPasteAngleVal.textContent = `${deg}°`;
-      }
     }
 
     async function addImageToCropModal(dataUrl) {
