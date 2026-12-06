@@ -1127,26 +1127,47 @@
       return total;
     }
 
+    function swapPdfSubpageOrder(curPos, delta) {
+      if (!activePdfPagesId) return;
+      const pdfItem = directPdfFiles.find((f) => f.id === activePdfPagesId);
+      if (!pdfItem) return;
+      ensurePdfItemPageArrays(pdfItem);
+      const pos = Number(curPos);
+      const step = Number(delta);
+      if (!Number.isInteger(pos) || !Number.isInteger(step)) return;
+      const targetPos = pos + step;
+      if (targetPos < 0 || targetPos >= pdfItem.pageOrder.length) return;
+      const tmp = pdfItem.pageOrder[pos];
+      pdfItem.pageOrder[pos] = pdfItem.pageOrder[targetPos];
+      pdfItem.pageOrder[targetPos] = tmp;
+      invalidatePdfCache();
+      renderPdfPagesGrid(pdfItem);
+    }
+
     function initPdfPagesSortable(pdfItem) {
       const gridEl = document.getElementById('pdfPagesGrid');
+      const modalEl = document.getElementById('pdfPagesModal');
       if (!gridEl || typeof Sortable === 'undefined') return;
       if (pdfPagesSortable) {
         try { pdfPagesSortable.destroy(); } catch (_) {}
         pdfPagesSortable = null;
       }
       pdfPagesSortable = new Sortable(gridEl, {
-        animation: 160,
+        animation: 150,
         draggable: '.pdf-subpage-card',
         handle: '.pdf-subpage-drag',
         forceFallback: true,
-        fallbackOnBody: true,
-        fallbackTolerance: 4,
-        delay: 100,
-        delayOnTouchOnly: true,
+        fallbackOnBody: false,
+        appendTo: modalEl || document.body,
+        fallbackTolerance: 3,
+        delay: 0,
+        delayOnTouchOnly: false,
+        touchStartThreshold: 2,
         onEnd: function (evt) {
           if (!activePdfPagesId) return;
           const item = directPdfFiles.find((f) => f.id === activePdfPagesId);
-          if (!item || !Array.isArray(item.pageOrder)) return;
+          if (!item) return;
+          ensurePdfItemPageArrays(item);
           const oldIdx = evt.oldIndex;
           const newIdx = evt.newIndex;
           if (oldIdx !== undefined && newIdx !== undefined && oldIdx !== newIdx) {
@@ -1197,11 +1218,12 @@
               ${rot !== 0 ? `<span class="bg-amber-500 text-slate-950 text-[10px] font-bold px-1.5 py-0.5 rounded-md">${rot}°</span>` : ''}
               <button
                 type="button"
-                class="pdf-subpage-drag w-7 h-7 rounded-lg bg-slate-800/95 text-slate-200 border border-slate-600 flex items-center justify-center cursor-grab active:cursor-grabbing shadow-sm"
+                style="touch-action:none;-webkit-user-select:none;user-select:none;"
+                class="pdf-subpage-drag w-8 h-8 rounded-lg bg-slate-800/95 text-slate-200 border border-slate-600 flex items-center justify-center cursor-grab active:cursor-grabbing shadow-sm"
                 title="按住拖曳調整頁序"
                 aria-label="按住拖曳調整頁序"
               >
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <svg class="w-3.5 h-3.5 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M4 8h16M4 16h16" />
                 </svg>
               </button>
@@ -1237,7 +1259,7 @@
                 type="button"
                 data-pdf-page-move="${pos}:-1"
                 ${pos === 0 ? 'disabled' : ''}
-                class="touch-btn flex-1 px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-slate-300 text-[11px] font-semibold transition-colors"
+                class="pdf-move-up-btn touch-btn flex-1 px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-slate-300 text-[11px] font-semibold transition-colors"
                 title="向前移動一頁"
               >
                 ↑ 前移
@@ -1246,7 +1268,7 @@
                 type="button"
                 data-pdf-page-move="${pos}:1"
                 ${pos === order.length - 1 ? 'disabled' : ''}
-                class="touch-btn flex-1 px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-slate-300 text-[11px] font-semibold transition-colors"
+                class="pdf-move-down-btn touch-btn flex-1 px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-slate-300 text-[11px] font-semibold transition-colors"
                 title="向後移動一頁"
               >
                 ↓ 後移
@@ -1254,6 +1276,23 @@
             </div>
           </div>
         `;
+        const upBtn = cell.querySelector('.pdf-move-up-btn');
+        const downBtn = cell.querySelector('.pdf-move-down-btn');
+        const curPosCapture = pos;
+        if (upBtn && curPosCapture > 0) {
+          upBtn.addEventListener('click', (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            swapPdfSubpageOrder(curPosCapture, -1);
+          });
+        }
+        if (downBtn && curPosCapture < order.length - 1) {
+          downBtn.addEventListener('click', (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            swapPdfSubpageOrder(curPosCapture, 1);
+          });
+        }
         gridEl.appendChild(cell);
       }
       initPdfPagesSortable(pdfItem);
