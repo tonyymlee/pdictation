@@ -1794,6 +1794,24 @@
 
     if (pdfPagesGridEl) {
       pdfPagesGridEl.addEventListener('click', (e) => {
+        const moveBtn = e.target.closest('[data-pdf-page-move]');
+        if (moveBtn && activePdfPagesId) {
+          const spec = String(moveBtn.getAttribute('data-pdf-page-move') || '').split(':');
+          const curPos = Number(spec[0]);
+          const delta = Number(spec[1]);
+          const pdfItem = directPdfFiles.find((f) => f.id === activePdfPagesId);
+          if (pdfItem && Array.isArray(pdfItem.pageOrder) && Number.isFinite(curPos) && Number.isFinite(delta)) {
+            const targetPos = curPos + delta;
+            if (targetPos >= 0 && targetPos < pdfItem.pageOrder.length) {
+              const tmp = pdfItem.pageOrder[curPos];
+              pdfItem.pageOrder[curPos] = pdfItem.pageOrder[targetPos];
+              pdfItem.pageOrder[targetPos] = tmp;
+              invalidatePdfCache();
+              renderPdfPagesGrid(pdfItem);
+            }
+          }
+          return;
+        }
         const pasteBtn = e.target.closest('[data-pdf-page-paste]');
         if (pasteBtn && activePdfPagesId) {
           const pageIdx = Number(pasteBtn.getAttribute('data-pdf-page-paste'));
