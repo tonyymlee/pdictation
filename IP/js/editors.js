@@ -110,6 +110,7 @@
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       cropCanvas.style.width = `${Math.round(drawW)}px`;
       cropCanvas.style.height = `${Math.round(drawH)}px`;
+      cropCanvas.style.touchAction = 'none';
       cropCanvas.width = Math.round(drawW * dpr);
       cropCanvas.height = Math.round(drawH * dpr);
 
@@ -126,6 +127,32 @@
       }
       ctx.drawImage(activeCropImg, 0, 0, drawW, drawH);
       ctx.filter = 'none';
+
+      // 繪製貼圖圖層（支援任意角度旋轉與位置縮放）
+      if (Array.isArray(cropDraftOverlays) && cropDraftOverlays.length > 0) {
+        for (const ov of cropDraftOverlays) {
+          if (!ov || !ov.img) continue;
+          const ow = drawW * ((Number(ov.wPct) || 35) / 100);
+          const aspect = (ov.img.naturalHeight || 1) / Math.max(1, ov.img.naturalWidth || 1);
+          const oh = ow * aspect;
+          const ox = drawW * ((Number(ov.xPct) || 25) / 100);
+          const oy = drawH * ((Number(ov.yPct) || 25) / 100);
+          const cx = ox + ow / 2;
+          const cy = oy + oh / 2;
+          const deg = Number(ov.rotDeg) || 0;
+
+          ctx.save();
+          ctx.translate(cx, cy);
+          if (deg !== 0) ctx.rotate((deg * Math.PI) / 180);
+          ctx.drawImage(ov.img, -ow / 2, -oh / 2, ow, oh);
+          if (ov.id === cropSelectedOverlayId) {
+            ctx.strokeStyle = '#22d3ee';
+            ctx.lineWidth = 2.5;
+            ctx.strokeRect(-ow / 2, -oh / 2, ow, oh);
+          }
+          ctx.restore();
+        }
+      }
 
       const tl = { x: activeCropQuad.tl.x * drawW, y: activeCropQuad.tl.y * drawH };
       const tr = { x: activeCropQuad.tr.x * drawW, y: activeCropQuad.tr.y * drawH };
@@ -204,32 +231,6 @@
         ctx.restore();
       });
     }
-
-      // 繪製貼圖圖層（支援任意角度旋轉與位置縮放）
-      if (Array.isArray(cropDraftOverlays) && cropDraftOverlays.length > 0) {
-        for (const ov of cropDraftOverlays) {
-          if (!ov || !ov.img) continue;
-          const ow = drawW * ((Number(ov.wPct) || 35) / 100);
-          const aspect = (ov.img.naturalHeight || 1) / Math.max(1, ov.img.naturalWidth || 1);
-          const oh = ow * aspect;
-          const ox = drawW * ((Number(ov.xPct) || 25) / 100);
-          const oy = drawH * ((Number(ov.yPct) || 25) / 100);
-          const cx = ox + ow / 2;
-          const cy = oy + oh / 2;
-          const deg = Number(ov.rotDeg) || 0;
-
-          ctx.save();
-          ctx.translate(cx, cy);
-          if (deg !== 0) ctx.rotate((deg * Math.PI) / 180);
-          ctx.drawImage(ov.img, -ow / 2, -oh / 2, ow, oh);
-          if (ov.id === cropSelectedOverlayId) {
-            ctx.strokeStyle = '#22d3ee';
-            ctx.lineWidth = 2;
-            ctx.strokeRect(-ow / 2, -oh / 2, ow, oh);
-          }
-          ctx.restore();
-        }
-      }
 
     function setPhotoEditInfo(pageElId, fileElId, itemId) {
       const idx = images.findIndex((i) => i.id === itemId);
@@ -317,8 +318,36 @@
         }
       }
 
+      let hitOverlay = null;
+      if (!closest && Array.isArray(cropDraftOverlays) && cropDraftOverlays.length > 0) {
+        for (let i = cropDraftOverlays.length - 1; i >= 0; i--) {
+          const ov = cropDraftOverlays[i];
+          if (!ov || !ov.img) continue;
+          const ow = pos.w * ((Number(ov.wPct) || 35) / 100);
+          const aspect = (ov.img.naturalHeight || 1) / Math.max(1, ov.img.naturalWidth || 1);
+          const oh = ow * aspect;
+          const ox = pos.w * ((Number(ov.xPct) || 25) / 100);
+          const oy = pos.h * ((Number(ov.yPct) || 25) / 100);
+          if (pos.px >= ox && pos.px <= ox + ow && pos.py >= oy && pos.py <= oy + oh) {
+            hitOverlay = ov;
+            break;
+          }
+        }
+      }
+
       if (closest) {
         dragMode = closest;
+      } else if (hitOverlay) {
+        cropSelectedOverlayId = hitOverlay.id;
+        syncCropPasteControls();
+        dragMode = 'overlay';
+        cropOverlayDrag = {
+          id: hitOverlay.id,
+          startX: pos.x,
+          startY: pos.y,
+          origXPct: hitOverlay.xPct,
+          origYPct: hitOverlay.yPct
+        };
       } else if (pointInQuad(pos.x, pos.y, activeCropQuad)) {
         dragMode = 'move';
         dragStartPos = { x: pos.x, y: pos.y };
@@ -336,7 +365,15 @@
       const pos = getPointerNormPos(e);
       const minSize = 0.08;
 
-      if (dragMode === 'move' && dragStartPos && dragStartQuad) {
+      if (dragMode === 'overlay' && cropOverlayDrag) {
+        const ov = cropDraftOverlays.find((o) => o.id === cropOverlayDrag.id);
+        if (ov) {
+          const dxPct = (pos.x - cropOverlayDrag.startX) * 100;
+          const dyPct = (pos.y - cropOverlayDrag.startY) * 100;
+          ov.xPct = Math.max(0, Math.min(90, cropOverlayDrag.origXPct + dxPct));
+          ov.yPct = Math.max(0, Math.min(90, cropOverlayDrag.origYPct + dyPct));
+        }
+      } else if (dragMode === 'move' && dragStartPos && dragStartQuad) {
         const minX = Math.min(dragStartQuad.tl.x, dragStartQuad.tr.x, dragStartQuad.br.x, dragStartQuad.bl.x);
         const maxX = Math.max(dragStartQuad.tl.x, dragStartQuad.tr.x, dragStartQuad.br.x, dragStartQuad.bl.x);
         const minY = Math.min(dragStartQuad.tl.y, dragStartQuad.tr.y, dragStartQuad.br.y, dragStartQuad.bl.y);
@@ -399,6 +436,7 @@
     cropCanvas.addEventListener('pointerup', (e) => {
       if (dragMode) {
         dragMode = null;
+        cropOverlayDrag = null;
         try { cropCanvas.releasePointerCapture(e.pointerId); } catch (_) {}
         drawCropEditor();
       }
