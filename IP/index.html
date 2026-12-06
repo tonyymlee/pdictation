@@ -9,7 +9,7 @@
   <meta http-equiv="Expires" content="0" />
   <script>
     (function () {
-      var APP_VERSION = '2026.12.05.81'; // 每次更新修改此版本號
+      var APP_VERSION = '2026.12.05.82'; // 每次更新修改此版本號
       var STORAGE_KEY = 'pdfmerge_app_version';
       var saved = null;
       try { saved = localStorage.getItem(STORAGE_KEY); } catch (_) {}
@@ -729,8 +729,8 @@
 
     <div class="px-4 py-3 bg-slate-900 border-t border-slate-800 shrink-0" style="padding-bottom: max(0.875rem, env(safe-area-inset-bottom));">
       <div class="max-w-md mx-auto flex items-center gap-2.5">
-        <button id="pdfPagesResetAllBtn" type="button" class="touch-btn py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700">
-          全部重設 0°
+        <button id="pdfPagesResetAllBtn" type="button" title="點擊切換全部頁面角度：0° → 90° → 270°" class="touch-btn py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700">
+          全部 0°
         </button>
         <button id="pdfPagesDoneBtn" type="button" class="touch-btn flex-1 py-2.5 px-4 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-900 text-sm font-bold shadow-sm">
           完成
