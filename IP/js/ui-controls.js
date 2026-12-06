@@ -1954,8 +1954,7 @@ brightnessSlider.addEventListener('input', () => {
     function buildCurrentConfigCsv() {
       const esc = (v) => {
         const s = String(v ?? '');
-        return /[,"
-]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+        return /[,"\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
       };
       const rows = [
         ['key', 'value', 'description'],
@@ -1987,8 +1986,7 @@ brightnessSlider.addEventListener('input', () => {
         ...Object.entries(DEFAULT_APP_CONFIG.sub_inline || {}).map(([k, v]) => [`sub_inline_${k}`, v, '同一行 sub - sub-sub 選單 (格式: 1|2|3 - A|B|C)']),
         ...Object.entries(DEFAULT_APP_CONFIG.sub_stacked || {}).map(([k, v]) => [`sub_stacked_${k}`, v, '分兩行 sub / sub-sub 選單 (格式: v1u|v2u|v3u / 1|2|3|4|5|6|7|8|9|10)'])
       ];
-      return '﻿' + rows.map((r) => r.map(esc).join(',')).join('
-');
+      return '\uFEFF' + rows.map((r) => r.map(esc).join(',')).join('\r\n');
     }
 
     async function exportUpdatedServerFilesZip() {
@@ -2045,9 +2043,7 @@ brightnessSlider.addEventListener('input', () => {
         sub_stacked: DEFAULT_APP_CONFIG.sub_stacked || {}
       };
 
-      const cfgJsonPretty = JSON.stringify(exportedConfigObj, null, 6).replace(/
-\}$/, '
-    }');
+      const cfgJsonPretty = JSON.stringify(exportedConfigObj, null, 6).replace(/\n\}$/, '\n    }');
       stateText = stateText.replace(
         /const DEFAULT_APP_CONFIG = Object\.assign\(\{[\s\S]*?\}, savedCustomConfig \|\| \{\}\);/,
         `const DEFAULT_APP_CONFIG = Object.assign(${cfgJsonPretty}, savedCustomConfig || {});`
