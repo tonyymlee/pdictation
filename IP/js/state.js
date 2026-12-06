@@ -340,9 +340,11 @@
     }
 
     function isAnyModalOpen() {
+      const pdfPagesModalEl = document.getElementById('pdfPagesModal');
       return !liveCameraModal.classList.contains('hidden') ||
         !cropModal.classList.contains('hidden') ||
         (drawModal && !drawModal.classList.contains('hidden')) ||
+        (pdfPagesModalEl && !pdfPagesModalEl.classList.contains('hidden')) ||
         (shareModal && !shareModal.classList.contains('hidden')) ||
         !galleryModal.classList.contains('hidden') ||
         exitConfirmOpen;
@@ -385,6 +387,10 @@
       if (layer === 'camera') hideLiveCameraUIOnly();
       else if (layer === 'crop') hideCropUIOnly();
       else if (layer === 'draw') hideDrawUIOnly();
+      else if (layer === 'pdfPages') {
+        const m = document.getElementById('pdfPagesModal');
+        if (m) m.classList.add('hidden');
+      }
       else if (layer === 'share') hideShareUIOnly();
       else if (layer === 'gallery') hideGalleryUIOnly();
 
@@ -424,6 +430,12 @@
       }
       if ((shareModal && !shareModal.classList.contains('hidden'))) {
         hideShareUIOnly();
+        armBackTrap();
+        return;
+      }
+      const pdfPagesModalEl = document.getElementById('pdfPagesModal');
+      if (pdfPagesModalEl && !pdfPagesModalEl.classList.contains('hidden')) {
+        pdfPagesModalEl.classList.add('hidden');
         armBackTrap();
         return;
       }
