@@ -1812,9 +1812,7 @@ brightnessSlider.addEventListener('input', () => {
     }
 
     function applyImportedCsvText(csvText) {
-      const lines = (csvText || '').replace(/^﻿/, '').split(/
-?
-/).filter((l) => l.trim() && !l.trim().startsWith('#'));
+      const lines = (csvText || '').replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.trim() && !l.trim().startsWith('#'));
       if (lines.length === 0) {
         throw new Error('CSV 檔案內容為空');
       }
