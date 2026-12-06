@@ -43,6 +43,38 @@
           }
 
           drawWatermarkOnCanvas(ctx, canvasW, canvasH);
+      const includeJpgPageNum = (typeof pageNumberMode !== 'undefined') ? (pageNumberMode === 'all') : Boolean(showPageNumbers);
+      if (includeJpgPageNum && typeof item._pageIndex === 'number' && typeof item._totalPages === 'number') {
+        const label = `Page ${item._pageIndex + 1}/${item._totalPages}`;
+        const fontPx = Math.max(18, Math.round(Math.min(canvasW, canvasH) * 0.022));
+        const padX = Math.max(8, Math.round(fontPx * 0.45));
+        const padY = Math.max(5, Math.round(fontPx * 0.25));
+        const edgeX = Math.max(14, Math.round(canvasW * 0.025));
+        const edgeY = Math.max(14, Math.round(canvasH * 0.025));
+        ctx.save();
+        ctx.font = `600 ${fontPx}px Arial, sans-serif`;
+        const textW = Math.ceil(ctx.measureText(label).width);
+        const boxW = textW + padX * 2;
+        const boxH = fontPx + padY * 2;
+        const boxX = canvasW - edgeX - boxW;
+        const boxY = canvasH - edgeY - boxH;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+        ctx.strokeStyle = 'rgba(203, 213, 225, 0.9)';
+        ctx.lineWidth = Math.max(1, Math.round(fontPx * 0.05));
+        ctx.beginPath();
+        if (typeof ctx.roundRect === 'function') {
+          ctx.roundRect(boxX, boxY, boxW, boxH, Math.max(3, Math.round(fontPx * 0.15)));
+        } else {
+          ctx.rect(boxX, boxY, boxW, boxH);
+        }
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#0f172a';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, boxX + boxW - padX, boxY + boxH * 0.52);
+        ctx.restore();
+      }
           const jpegDataUrl = canvas.toDataURL('image/jpeg', pdfJpegQuality);
           canvas.width = 0;
           canvas.height = 0;
@@ -232,7 +264,8 @@
           pageW = doc.internal.pageSize.getWidth();
           pageH = doc.internal.pageSize.getHeight();
           const topMargin = margin;
-          const bottomMargin = showPageNumbers ? Math.max(margin, 14) : margin;
+          const includePdfPageNum = (typeof pageNumberMode !== 'undefined') ? (pageNumberMode !== 'none') : Boolean(showPageNumbers);
+          const bottomMargin = includePdfPageNum ? Math.max(margin, 14) : margin;
           const availW = Math.max(10, pageW - margin * 2);
           const availH = Math.max(10, pageH - topMargin - bottomMargin);
 
@@ -266,7 +299,7 @@
           doc.addImage(rendered.dataUrl, 'JPEG', offsetX, offsetY, drawW, drawH, undefined, 'MEDIUM');
         }
 
-        if (showPageNumbers) {
+        if (includePdfPageNum) {
           drawBottomRightPageNumber(doc, i + 1, totalPages, pageW, pageH);
         }
         if (noteEnabled) {
@@ -504,7 +537,7 @@
         // 只有 1 張：直接下載單一 JPG
         if (total === 1) {
           showStatus('正在匯出照片…', 'info');
-          const blob = await renderPageToJpegBlob(images[0], quality);
+          const blob = await renderPageToJpegBlob(Object.assign({}, images[0], { _pageIndex: 0, _totalPages: total }), quality);
           if (!blob || blob.size < 100) throw new Error('輸出空白');
           downloadBlobAsFile(blob, `${base}.jpg`);
           showStatus('已匯出 1 張照片。', 'success');
@@ -517,7 +550,7 @@
           let ok = 0;
           for (let i = 0; i < total; i++) {
             showStatus(`正在匯出照片 ${i + 1} / ${total}…`, 'info');
-            const blob = await renderPageToJpegBlob(images[i], quality);
+            const blob = await renderPageToJpegBlob(Object.assign({}, images[i], { _pageIndex: i, _totalPages: total }), quality);
             if (!blob || blob.size < 100) continue;
             downloadBlobAsFile(blob, `${base}_${i + 1}.jpg`);
             ok++;
@@ -532,7 +565,7 @@
         const exportTime = new Date();
         for (let i = 0; i < total; i++) {
           showStatus(`正在加入第 ${i + 1} / ${total} 張…`, 'info');
-          const blob = await renderPageToJpegBlob(images[i], quality);
+          const blob = await renderPageToJpegBlob(Object.assign({}, images[i], { _pageIndex: i, _totalPages: total }), quality);
           if (!blob || blob.size < 100) {
             throw new Error(`第 ${i + 1} 頁輸出空白`);
           }
