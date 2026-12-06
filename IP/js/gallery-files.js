@@ -1319,68 +1319,6 @@
       }
     }
 
-    const pdfPagesGridEl = document.getElementById('pdfPagesGrid');
-    const closePdfPagesModalBtn = document.getElementById('closePdfPagesModalBtn');
-    const pdfPagesDoneBtn = document.getElementById('pdfPagesDoneBtn');
-    const pdfPagesResetAllBtn = document.getElementById('pdfPagesResetAllBtn');
-
-    if (pdfPagesGridEl) {
-      pdfPagesGridEl.addEventListener('click', (e) => {
-        const moveBtn = e.target.closest('[data-pdf-page-move]');
-        if (moveBtn && activePdfPagesId) {
-          const spec = String(moveBtn.getAttribute('data-pdf-page-move') || '').split(':');
-          const curPos = Number(spec[0]);
-          const delta = Number(spec[1]);
-          const pdfItem = directPdfFiles.find((f) => f.id === activePdfPagesId);
-          if (pdfItem && Array.isArray(pdfItem.pageOrder) && Number.isFinite(curPos)) {
-            const targetPos = curPos + delta;
-            if (targetPos >= 0 && targetPos < pdfItem.pageOrder.length) {
-              const tmp = pdfItem.pageOrder[curPos];
-              pdfItem.pageOrder[curPos] = pdfItem.pageOrder[targetPos];
-              pdfItem.pageOrder[targetPos] = tmp;
-              invalidatePdfCache();
-              renderPdfPagesGrid(pdfItem);
-            }
-          }
-          return;
-        }
-        const pasteBtn = e.target.closest('[data-pdf-page-paste]');
-        if (pasteBtn && activePdfPagesId) {
-          const pageIdx = Number(pasteBtn.getAttribute('data-pdf-page-paste'));
-          if (Number.isFinite(pageIdx) && pageIdx >= 0) {
-            openPdfPagePasteModal(activePdfPagesId, pageIdx);
-          }
-          return;
-        }
-        const rotBtn = e.target.closest('[data-pdf-page-rotate]');
-        if (!rotBtn || !activePdfPagesId) return;
-        const pageIdx = Number(rotBtn.getAttribute('data-pdf-page-rotate'));
-        const pdfItem = directPdfFiles.find((f) => f.id === activePdfPagesId);
-        if (!pdfItem || !Number.isFinite(pageIdx) || pageIdx < 0) return;
-        if (!Array.isArray(pdfItem.pageRotations)) {
-          pdfItem.pageRotations = new Array(pdfItem.pageCount || 0).fill(0);
-        }
-        pdfItem.pageRotations[pageIdx] = ((pdfItem.pageRotations[pageIdx] || 0) + 90) % 360;
-        invalidatePdfCache();
-        renderPdfPagesGrid(pdfItem);
-      });
-    }
-    if (closePdfPagesModalBtn) closePdfPagesModalBtn.addEventListener('click', closePdfPagesModal);
-    if (pdfPagesDoneBtn) pdfPagesDoneBtn.addEventListener('click', closePdfPagesModal);
-    if (pdfPagesResetAllBtn) {
-      pdfPagesResetAllBtn.addEventListener('click', () => {
-        if (!activePdfPagesId) return;
-        const pdfItem = directPdfFiles.find((f) => f.id === activePdfPagesId);
-        if (!pdfItem) return;
-        pdfPagesAllCycleIdx = (pdfPagesAllCycleIdx + 1) % pdfPagesAllCycleAngles.length;
-        const targetDeg = pdfPagesAllCycleAngles[pdfPagesAllCycleIdx];
-        pdfItem.pageRotations = new Array(pdfItem.pageCount || 0).fill(targetDeg);
-        syncPdfPagesAllBtnLabel();
-        invalidatePdfCache();
-        renderPdfPagesGrid(pdfItem);
-      });
-    }
-
     // =========================================================================
     // 合併 PDF 單頁貼上圖片編輯器（選擇圖片 / 剪貼簿貼上 / 拖曳定位 / 自由縮放與任意角度旋轉）
     // =========================================================================

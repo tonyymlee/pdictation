@@ -230,7 +230,6 @@
           ctx.restore();
         }
       }
-    }
 
     function setPhotoEditInfo(pageElId, fileElId, itemId) {
       const idx = images.findIndex((i) => i.id === itemId);
