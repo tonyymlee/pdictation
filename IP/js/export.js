@@ -215,26 +215,44 @@
 
 
     function getSanitizedFilename() {
-      if (typeof normalizeFilenameEndTag === 'function') {
-        normalizeFilenameEndTag(null);
-      }
-      const raw = (pdfFilenameInput.value || defaultFilePrefix).trim();
+      const raw = (pdfFilenameInput && typeof pdfFilenameInput.value === 'string' && pdfFilenameInput.value.trim())
+        ? pdfFilenameInput.value.trim()
+        : defaultFilePrefix;
       const cleaned = raw.replace(/[<>:"/\\|?*]+/g, '-').replace(/\.pdf$/i, '') || defaultFilePrefix;
       return `${cleaned}.pdf`;
     }
 
+    function createPdfDocInstance(orient, formatSpec) {
+      if (typeof window.jsPDF === 'function') {
+        return new window.jsPDF({ orientation: orient, unit: 'mm', format: formatSpec, compress: true });
+      }
+      if (window.jspdf && typeof window.jspdf.jsPDF === 'function') {
+        return new window.jspdf.jsPDF({ orientation: orient, unit: 'mm', format: formatSpec, compress: true });
+      }
+      if (typeof jsPDF === 'function') {
+        return new jsPDF({ orientation: orient, unit: 'mm', format: formatSpec, compress: true });
+      }
+      throw new Error('jsPDF 元件未載入（請檢查網路連線或重新整理頁面）');
+    }
+
     async function buildPdfBlob() {
-      const pageSize = pageSizeSelect.value;
-      const imageFit = selectedImageFit;
+      const pageSize = (pageSizeSelect && pageSizeSelect.value) || 'a4';
+      const imageFit = selectedImageFit || 'cover';
       const quality = selectedQuality || 0.83;
-      const margin = selectedMargin;
+      const margin = Number.isFinite(Number(selectedMargin)) ? Number(selectedMargin) : 0;
       const totalPages = images.length;
+      if (!totalPages) {
+        throw new Error('沒有可匯出的頁面');
+      }
 
       let doc = null;
 
       for (let i = 0; i < totalPages; i++) {
         showStatus(`正在處理第 ${i + 1} / ${totalPages} 頁...`, 'info');
         const rendered = await renderRotatedImageForPdf(images[i], quality);
+        if (!rendered || !rendered.dataUrl || !rendered.width || !rendered.height) {
+          throw new Error(`第 ${i + 1} 頁影像資料無效`);
+        }
 
         let pageW, pageH;
 
@@ -245,18 +263,17 @@
           const orient = pageW >= pageH ? 'l' : 'p';
 
           if (!doc) {
-            doc = new jsPDF({ orientation: orient, unit: 'mm', format: [pageW, pageH], compress: true });
+            doc = createPdfDocInstance(orient, [pageW, pageH]);
           } else {
             doc.addPage([pageW, pageH], orient);
           }
 
-          doc.addImage(rendered.dataUrl, 'JPEG', 0, 0, pageW, pageH, undefined, 'MEDIUM');
+          doc.addImage(rendered.dataUrl, 'JPEG', 0, 0, pageW, pageH, undefined, 'FAST');
         } else {
           const orient = selectedOrientation === 'landscape' ? 'l' : 'p';
-          // A4 = 210×297；F4 = 210×330（常見香港／亞洲用紙）；jsPDF 2.5.1 expects string ('a4') or [w, h] array
-          const formatSpec = pageSize === 'f4' ? [210, 330] : (pageSize || 'a4');
+          const formatSpec = pageSize === 'f4' ? [210, 330] : pageSize;
           if (!doc) {
-            doc = new jsPDF({ orientation: orient, unit: 'mm', format: formatSpec, compress: true });
+            doc = createPdfDocInstance(orient, formatSpec);
           } else {
             doc.addPage(formatSpec, orient);
           }
@@ -296,9 +313,10 @@
             offsetY = topMargin + (availH - drawH) / 2;
           }
 
-          doc.addImage(rendered.dataUrl, 'JPEG', offsetX, offsetY, drawW, drawH, undefined, 'MEDIUM');
+          doc.addImage(rendered.dataUrl, 'JPEG', offsetX, offsetY, drawW, drawH, undefined, 'FAST');
         }
 
+        const includePdfPageNum = (typeof pageNumberMode !== 'undefined') ? (pageNumberMode !== 'none') : Boolean(showPageNumbers);
         if (includePdfPageNum) {
           drawBottomRightPageNumber(doc, i + 1, totalPages, pageW, pageH);
         }
@@ -384,6 +402,9 @@
       showStatus('正在建立 PDF…', 'info');
 
       try {
+        if (typeof normalizeFilenameEndTag === 'function') {
+          try { normalizeFilenameEndTag(null); } catch (_) {}
+        }
         const { blob, filename } = await buildPdfBlob();
         triggerDownload(blob, filename);
         showStatus(`已下載「${filename}」（共 ${images.length} 頁）。`, 'success');
