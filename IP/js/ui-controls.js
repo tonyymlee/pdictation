@@ -1566,7 +1566,10 @@ brightnessSlider.addEventListener('input', () => {
       nonMergeBtns.forEach((btn) => setElVisible(btn, !isMerge));
 
       const adjustSlidersRow = document.getElementById('adjustSlidersRow');
-      setElVisible(adjustSlidersRow, !isMerge);
+      if (adjustSlidersRow) {
+        adjustSlidersRow.classList.toggle('hidden', isMerge);
+        adjustSlidersRow.style.display = isMerge ? 'none' : 'flex';
+      }
 
       syncHiddenToolsVisibility();
       if (!isMerge) {
