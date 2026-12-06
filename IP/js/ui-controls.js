@@ -1237,16 +1237,23 @@
     // =========================================================================
     // 主框精簡控制列：頁碼、裁切、黑白/原圖、方向/邊距/縮放/畫質、亮度/銳利度
     // =========================================================================
+    const pageNumberCycleOrder = ['all', 'pdf_only', 'none'];
+    const pageNumberCycleLabels = { all: '頁碼', pdf_only: 'P碼', none: '無頁' };
+
     function syncPageNumberUI() {
-      pageNumberToggle.setAttribute('aria-checked', String(showPageNumbers));
-      pageNumberToggle.className = showPageNumbers
-        ? 'touch-btn px-2.5 py-1 rounded-xl border border-emerald-600 bg-emerald-600 text-xs font-semibold text-white transition-all shrink-0'
-        : 'touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 transition-all shrink-0';
+      if (!pageNumberToggle) return;
+      const mode = pageNumberCycleOrder.includes(pageNumberMode) ? pageNumberMode : 'all';
+      pageNumberMode = mode;
+      showPageNumbers = mode !== 'none';
+      pageNumberToggle.textContent = pageNumberCycleLabels[mode] || '頁碼';
+      pageNumberToggle.className = 'touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0';
     }
 
     pageNumberToggle.addEventListener('click', (e) => {
       e.stopPropagation();
-      showPageNumbers = !showPageNumbers;
+      const idx = pageNumberCycleOrder.indexOf(pageNumberMode);
+      pageNumberMode = pageNumberCycleOrder[(idx + 1) % pageNumberCycleOrder.length];
+      showPageNumbers = pageNumberMode !== 'none';
       syncPageNumberUI();
       invalidatePdfCache();
       renderGrid();
@@ -1872,7 +1879,15 @@ brightnessSlider.addEventListener('input', () => {
         else if (key === 'selectedImageFit' && ['cover', 'contain'].includes(val)) nextCfg.selectedImageFit = val;
         else if (key === 'selectedQuality' && [0.83, 0.65, 0.45, 0.98].includes(Number(val))) nextCfg.selectedQuality = Number(val);
         else if (key === 'defaultPaperSize' && ['a4', 'f4', 'fit'].includes(val.toLowerCase())) nextCfg.defaultPaperSize = val.toLowerCase();
-        else if (key === 'showPageNumbers') nextCfg.showPageNumbers = parseBoolVal(val, nextCfg.showPageNumbers);
+        else if (key === 'pageNumberMode' && ['all', 'pdf_only', 'none'].includes(val)) {
+          nextCfg.pageNumberMode = val;
+          nextCfg.showPageNumbers = val !== 'none';
+        }
+        else if (key === 'showPageNumbers') {
+          const b = parseBoolVal(val, nextCfg.showPageNumbers);
+          nextCfg.showPageNumbers = b;
+          nextCfg.pageNumberMode = b ? 'all' : 'none';
+        }
         else if (key === 'watermarkEnabled') nextCfg.watermarkEnabled = parseBoolVal(val, nextCfg.watermarkEnabled);
         else if (key === 'watermarkText') nextCfg.watermarkText = val;
         else if (key === 'noteEnabled') nextCfg.noteEnabled = parseBoolVal(val, nextCfg.noteEnabled);
@@ -1916,7 +1931,8 @@ brightnessSlider.addEventListener('input', () => {
       selectedMargin = DEFAULT_APP_CONFIG.selectedMargin;
       selectedImageFit = DEFAULT_APP_CONFIG.selectedImageFit;
       selectedQuality = DEFAULT_APP_CONFIG.selectedQuality;
-      showPageNumbers = Boolean(DEFAULT_APP_CONFIG.showPageNumbers);
+      pageNumberMode = DEFAULT_APP_CONFIG.pageNumberMode || (DEFAULT_APP_CONFIG.showPageNumbers ? 'all' : 'none');
+      showPageNumbers = pageNumberMode !== 'none';
       watermarkEnabled = Boolean(DEFAULT_APP_CONFIG.watermarkEnabled);
       watermarkText = DEFAULT_APP_CONFIG.watermarkText;
       noteEnabled = Boolean(DEFAULT_APP_CONFIG.noteEnabled);
@@ -1986,7 +2002,7 @@ brightnessSlider.addEventListener('input', () => {
         ['selectedImageFit', selectedImageFit, '縮放 (cover / contain)'],
         ['selectedQuality', selectedQuality, '畫質 (0.83 / 0.65 / 0.45 / 0.98)'],
         ['defaultPaperSize', pageSizeSelect ? pageSizeSelect.value : 'a4', '紙張 (a4 / f4 / fit)'],
-        ['showPageNumbers', showPageNumbers, '頁碼 (true / false)'],
+        ['pageNumberMode', pageNumberMode, '頁碼模式 (all=頁碼:PDF+JPG / pdf_only=P碼:只限PDF / none=無頁:皆無)'],
         ['watermarkEnabled', watermarkEnabled, '水預設開關 (true / false)'],
         ['watermarkText', watermarkText, '預設水印文字'],
         ['noteEnabled', noteEnabled, '註解預設開關 (true / false)'],
@@ -2041,6 +2057,7 @@ brightnessSlider.addEventListener('input', () => {
         selectedImageFit,
         selectedQuality,
         defaultPaperSize: pageSizeSelect ? pageSizeSelect.value : 'a4',
+        pageNumberMode,
         showPageNumbers,
         watermarkEnabled,
         watermarkText,
