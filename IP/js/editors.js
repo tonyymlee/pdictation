@@ -792,7 +792,7 @@
       });
     }
 
-    function burnCropDraftOverlaysIntoDataUrl(baseDataUrl) {
+    function burnCropDraftOverlaysIntoDataUrl(baseDataUrl, rectToUse, fullOrigImg) {
       return new Promise(async (resolve) => {
         if (!Array.isArray(cropDraftOverlays) || cropDraftOverlays.length === 0) {
           resolve(baseDataUrl);
@@ -802,6 +802,8 @@
           const baseImg = await loadImageElement(baseDataUrl);
           const w = baseImg.naturalWidth;
           const h = baseImg.naturalHeight;
+          const fullSrcW = (fullOrigImg && fullOrigImg.naturalWidth) || w;
+          const fullSrcH = (fullOrigImg && fullOrigImg.naturalHeight) || h;
           const c = document.createElement('canvas');
           c.width = w;
           c.height = h;
@@ -819,7 +821,7 @@
             const fullX = (Number(ov.xPct) || 25) / 100;
             const fullY = (Number(ov.yPct) || 25) / 100;
             const aspect = (ov.img.naturalHeight || 1) / Math.max(1, ov.img.naturalWidth || 1);
-            const fullH = (fullW * baseImg.naturalWidth * aspect) / Math.max(1, baseImg.naturalHeight);
+            const fullH = (fullW * fullSrcW * aspect) / Math.max(1, fullSrcH);
 
             const ow = (fullW / boxW) * w;
             const oh = (fullH / boxH) * h;
@@ -839,7 +841,8 @@
           c.width = 0;
           c.height = 0;
           resolve(out);
-        } catch (_) {
+        } catch (err) {
+          console.error('合成貼圖失敗:', err);
           resolve(baseDataUrl);
         }
       });
@@ -873,7 +876,7 @@
       );
 
       if (processed) {
-        const finalUrl = await burnCropDraftOverlaysIntoDataUrl(processed.dataUrl);
+        const finalUrl = await burnCropDraftOverlaysIntoDataUrl(processed.dataUrl, rectToUse, activeCropImg);
         images[idx].dataUrl = finalUrl;
         images[idx].width = processed.width;
         images[idx].height = processed.height;
@@ -1471,4 +1474,3 @@
         }
       });
     }
-
