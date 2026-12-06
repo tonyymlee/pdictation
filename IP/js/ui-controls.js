@@ -2021,23 +2021,60 @@ brightnessSlider.addEventListener('input', () => {
         showStatus('ZIP 元件未載入，無法打包更新檔案。', 'error');
         return;
       }
-      showStatus('正在產生可上傳至伺服器的更新檔案 (ZIP)…', 'info');
+      showStatus('正在產生完整更新檔案包 (ZIP)…', 'info');
 
-      const ver = window.__APP_VER__ || '2026.12.05.57';
+      const ver = window.__APP_VER__ || '2026.12.05.76';
       const nextVer = ver + '_custom';
 
-      const [idxResp, stateResp, uiResp] = await Promise.all([
-        fetch(`index.html?v=${encodeURIComponent(ver)}`, { cache: 'no-store' }),
-        fetch(`js/state.js?v=${encodeURIComponent(ver)}`, { cache: 'no-store' }),
-        fetch(`js/ui-controls.js?v=${encodeURIComponent(ver)}`, { cache: 'no-store' })
-      ]);
+      const textPaths = [
+        'index.html',
+        'manifest.json',
+        'styles.css',
+        'js/state.js',
+        'js/camera.js',
+        'js/ui-controls.js',
+        'js/image-proc.js',
+        'js/editors.js',
+        'js/gallery-files.js',
+        'js/export.js'
+      ];
 
-      let idxText = await idxResp.text();
-      let stateText = await stateResp.text();
-      let uiText = await uiResp.text();
+      const binaryPaths = [
+        'assets/icon-64.png',
+        'assets/icon-180.png',
+        'assets/icon-192.png',
+        'assets/icon-192-4.png',
+        'assets/icon-512.png'
+      ];
+
+      const fetchedTexts = {};
+      for (const p of textPaths) {
+        try {
+          const resp = await fetch(`${p}?v=${encodeURIComponent(ver)}`, { cache: 'no-store' });
+          if (resp && resp.ok) {
+            fetchedTexts[p] = await resp.text();
+          }
+        } catch (_) {}
+      }
+
+      const fetchedBinaries = {};
+      for (const p of binaryPaths) {
+        try {
+          const resp = await fetch(`${p}?v=${encodeURIComponent(ver)}`, { cache: 'no-store' });
+          if (resp && resp.ok) {
+            fetchedBinaries[p] = await resp.arrayBuffer();
+          }
+        } catch (_) {}
+      }
+
+      let idxText = fetchedTexts['index.html'] || (document.documentElement ? document.documentElement.outerHTML : '');
+      let stateText = fetchedTexts['js/state.js'] || '';
+      let uiText = fetchedTexts['js/ui-controls.js'] || '';
 
       // 1) 更新 index.html 版本號以清除舊快取
-      idxText = idxText.replace(/var APP_VERSION = '[^']+';/, `var APP_VERSION = '${nextVer}';`);
+      if (idxText) {
+        idxText = idxText.replace(/var APP_VERSION = '[^']+';/, `var APP_VERSION = '${nextVer}';`);
+      }
 
       // 2) 將目前設定寫死回 js/state.js 的 DEFAULT_APP_CONFIG
       const exportedConfigObj = {
@@ -2072,29 +2109,41 @@ brightnessSlider.addEventListener('input', () => {
       };
 
       const cfgJsonPretty = JSON.stringify(exportedConfigObj, null, 6).replace(/\n\}$/, '\n    }');
-      stateText = stateText.replace(
-        /const DEFAULT_APP_CONFIG = Object\.assign\(\{[\s\S]*?\}, savedCustomConfig \|\| \{\}\);/,
-        `const DEFAULT_APP_CONFIG = Object.assign(${cfgJsonPretty}, savedCustomConfig || {});`
-      );
+      if (stateText) {
+        stateText = stateText.replace(
+          /const DEFAULT_APP_CONFIG = Object\.assign\(\{[\s\S]*?\}, savedCustomConfig \|\| \{\}\);/,
+          `const DEFAULT_APP_CONFIG = Object.assign(${cfgJsonPretty}, savedCustomConfig || {});`
+        );
+      }
 
       // 3) 同步更新 js/ui-controls.js 預設啟動科目高亮
-      uiText = uiText.replace(
-        /showFilenameShortcuts\('科'\);\s*if \(typeof highlightActiveMainShortcut === 'function'\) \{\s*highlightActiveMainShortcut\('科', '科工'\);\s*\}/,
-        `showFilenameShortcuts(${JSON.stringify(exportedConfigObj.defaultSubject)});
+      if (uiText) {
+        uiText = uiText.replace(
+          /showFilenameShortcuts\('科'\);\s*if \(typeof highlightActiveMainShortcut === 'function'\) \{\s*highlightActiveMainShortcut\('科', '科工'\);\s*\}/,
+          `showFilenameShortcuts(${JSON.stringify(exportedConfigObj.defaultSubject)});
     if (typeof highlightActiveMainShortcut === 'function') {
       highlightActiveMainShortcut(${JSON.stringify(exportedConfigObj.defaultSubject)}, ${JSON.stringify(exportedConfigObj.defaultItem)});
     }`
-      );
+        );
+      }
 
       const zip = new JSZip();
-      zip.file('index.html', idxText);
-      zip.file('js/state.js', stateText);
-      zip.file('js/ui-controls.js', uiText);
+      if (idxText) zip.file('index.html', idxText);
+      if (fetchedTexts['manifest.json']) zip.file('manifest.json', fetchedTexts['manifest.json']);
+      if (fetchedTexts['styles.css']) zip.file('styles.css', fetchedTexts['styles.css']);
+      if (stateText) zip.file('js/state.js', stateText);
+      for (const p of ['js/camera.js', 'js/image-proc.js', 'js/editors.js', 'js/gallery-files.js', 'js/export.js']) {
+        if (fetchedTexts[p]) zip.file(p, fetchedTexts[p]);
+      }
+      zip.file('js/ui-controls.js', uiText || ui_js);
+      for (const [p, buf] of Object.entries(fetchedBinaries)) {
+        zip.file(p, buf);
+      }
       zip.file('pdfmerge-config.csv', buildCurrentConfigCsv());
 
       const zipBlob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
       downloadBlobAsFile(zipBlob, 'pdf-merge-server-update.zip');
-      showStatus('已匯出伺服器更新包（含 index.html、js/state.js、js/ui-controls.js 與設定 CSV）。', 'success');
+      showStatus('已匯出完整更新包（含 index.html、manifest.json、styles.css、js/*、assets/* 與設定 CSV）。', 'success');
     }
 
     if (importConfigCsvLink && configCsvInput) {
