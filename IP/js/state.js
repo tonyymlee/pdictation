@@ -57,6 +57,7 @@
       selectedImageFit: 'cover',
       selectedQuality: 0.83,
       defaultPaperSize: 'a4',
+      pageNumberMode: 'all', // 'all' (頁碼: PDF+JPG) | 'pdf_only' (P碼: 只限PDF) | 'none' (無頁: 皆無頁碼)
       showPageNumbers: true,
       watermarkEnabled: false,
       watermarkText: '不可傳閱',
@@ -93,7 +94,11 @@
     let selectedMargin = Number.isFinite(Number(DEFAULT_APP_CONFIG.selectedMargin)) ? Number(DEFAULT_APP_CONFIG.selectedMargin) : 0;               // 預設無邊距 (0 | 10 | 20)
     let selectedImageFit = DEFAULT_APP_CONFIG.selectedImageFit || 'cover';       // 預設填滿 ('cover' | 'contain')
     let selectedQuality = Number.isFinite(Number(DEFAULT_APP_CONFIG.selectedQuality)) ? Number(DEFAULT_APP_CONFIG.selectedQuality) : 0.83;           // 0.83 | 0.65 | 0.45 | 0.98
-    let showPageNumbers = Boolean(DEFAULT_APP_CONFIG.showPageNumbers);           // 固定顯示於右下角 Page 1/3
+    let pageNumberMode = DEFAULT_APP_CONFIG.pageNumberMode || 'all'; // 'all' | 'pdf_only' | 'none'
+    if (savedCustomConfig && typeof savedCustomConfig.pageNumberMode !== 'string' && typeof savedCustomConfig.showPageNumbers === 'boolean') {
+      pageNumberMode = savedCustomConfig.showPageNumbers ? 'all' : 'none';
+    }
+    let showPageNumbers = pageNumberMode !== 'none';
     let hiddenToolsUnlocked = false;      // 連續按左上角 logo 3 次解鎖顯示「水」與「註解」
     let watermarkEnabled = Boolean(DEFAULT_APP_CONFIG.watermarkEnabled);         // 「水」預設關閉
     let watermarkText = DEFAULT_APP_CONFIG.watermarkText || '不可傳閱';       // 「水」預設水印字樣
@@ -476,4 +481,3 @@
         }
       }, 100);
     });
-
