@@ -1648,7 +1648,7 @@ brightnessSlider.addEventListener('input', () => {
         if (logoTapTimer) clearTimeout(logoTapTimer);
         logoTapTimer = setTimeout(() => {
           logoTapCount = 0;
-        }, 900);
+        }, 1500);
 
         if (logoTapCount >= 3) {
           logoTapCount = 0;
@@ -1658,6 +1658,9 @@ brightnessSlider.addEventListener('input', () => {
           }
           hiddenToolsUnlocked = !hiddenToolsUnlocked;
           syncHiddenToolsVisibility();
+          if (typeof showStatus === 'function') {
+            showStatus(hiddenToolsUnlocked ? '已顯示隱藏功能（水／註解／合併）' : '已隱藏功能', 'info');
+          }
         }
       });
     }
@@ -1763,7 +1766,7 @@ brightnessSlider.addEventListener('input', () => {
         if (charTapTimer) clearTimeout(charTapTimer);
         charTapTimer = setTimeout(() => {
           charTapCount = 0;
-        }, 900);
+        }, 1500);
 
         if (charTapCount >= 3) {
           charTapCount = 0;
@@ -1775,6 +1778,9 @@ brightnessSlider.addEventListener('input', () => {
           setElVisible(configImportExportBar, configBarVisible);
           if (configBarVisible && configImportExportBar) {
             configImportExportBar.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+          if (typeof showStatus === 'function') {
+            showStatus(configBarVisible ? '已顯示底部 CSV 匯入／匯出列' : '已隱藏底部 CSV 匯入／匯出列', 'info');
           }
         }
       });
@@ -2113,4 +2119,3 @@ brightnessSlider.addEventListener('input', () => {
         }
       });
     }
-
