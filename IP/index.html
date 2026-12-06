@@ -9,7 +9,7 @@
   <meta http-equiv="Expires" content="0" />
   <script>
     (function () {
-      var APP_VERSION = '2026.12.05.68'; // 每次更新修改此版本號
+      var APP_VERSION = '2026.12.05.69'; // 每次更新修改此版本號
       var STORAGE_KEY = 'pdfmerge_app_version';
       var saved = null;
       try { saved = localStorage.getItem(STORAGE_KEY); } catch (_) {}
@@ -424,16 +424,16 @@
         </div>
 
         <!-- 隱藏設定匯入／匯出列（連按標題「件」3 次顯示） -->
-        <div id="configImportExportBar" style="display:none;" class="hidden pt-2 pb-1 flex flex-wrap items-center justify-center gap-3 text-xs">
-          <input id="configCsvInput" type="file" accept=".csv,text/csv" class="sr-only-file" tabindex="-1" aria-hidden="true" />
-          <a id="importConfigCsvLink" href="#" class="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 font-semibold hover:bg-indigo-50 dark:hover:bg-slate-800 transition-colors">
-            匯入設定 (CSV)
+        <div id="configImportExportBar" style="display:none;" class="hidden pt-2 pb-1 flex flex-wrap items-center justify-center gap-2 text-xs">
+          <input id="configCsvInput" type="file" accept="text/csv,text/comma-separated-values,application/csv" class="sr-only-file" tabindex="-1" aria-hidden="true" />
+          <a id="importConfigCsvLink" href="#" class="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 font-semibold hover:bg-indigo-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap">
+            匯入設定
           </a>
-          <a id="exportConfigCsvLink" href="#" class="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
-            匯出設定 (CSV)
+          <a id="exportConfigCsvLink" href="#" class="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap">
+            匯出設定
           </a>
-          <a id="exportServerFilesLink" href="#" class="px-3 py-1.5 rounded-xl border border-emerald-600/60 bg-emerald-600 text-white font-semibold hover:opacity-90 transition-colors">
-            匯出更新檔 (ZIP)
+          <a id="exportServerFilesLink" href="#" class="px-3 py-1.5 rounded-xl border border-emerald-600/60 bg-emerald-600 text-white font-semibold hover:opacity-90 transition-colors whitespace-nowrap">
+            匯出更新檔
           </a>
         </div>
       </div>
