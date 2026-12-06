@@ -1921,7 +1921,11 @@ brightnessSlider.addEventListener('input', () => {
           }
         }
         else if (key.startsWith('menu_') || ['sub_1_9', 'sub_1_10'].includes(key)) {
-          const items = (c2 ? cols.slice(1) : val.split(/[|;、]/))
+          const rawTokens = val.includes('|') || val.includes(';') || val.includes('、')
+            ? [val]
+            : (cols.length > 2 ? cols.slice(1) : [val]);
+          const items = rawTokens
+            .flatMap((chunk) => String(chunk || '').split(/[|;、]/))
             .map((s) => s.trim())
             .filter(Boolean);
           if (items.length > 0) nextCfg[key] = items;
