@@ -2077,9 +2077,33 @@ brightnessSlider.addEventListener('input', () => {
     }
 
     if (importConfigCsvLink && configCsvInput) {
-      importConfigCsvLink.addEventListener('click', (e) => {
+      importConfigCsvLink.addEventListener('click', async (e) => {
         e.preventDefault();
         e.stopPropagation();
+        if (typeof window.showOpenFilePicker === 'function') {
+          try {
+            const handles = await window.showOpenFilePicker({
+              multiple: false,
+              excludeAcceptAllOption: true,
+              types: [
+                {
+                  description: 'CSV 設定檔 (*.csv)',
+                  accept: { 'text/csv': ['.csv'] }
+                }
+              ]
+            });
+            if (handles && handles.length > 0) {
+              const file = await handles[0].getFile();
+              const text = await file.text();
+              applyImportedCsvText(text);
+              showStatus(`已匯入「${file.name}」並更新預設數值與檔名選單！`, 'success');
+            }
+            return;
+          } catch (err) {
+            if (err && err.name === 'AbortError') return;
+          }
+        }
+        configCsvInput.setAttribute('accept', 'text/csv,text/comma-separated-values,application/csv');
         configCsvInput.value = '';
         configCsvInput.click();
       });
