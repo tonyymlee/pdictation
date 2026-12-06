@@ -573,8 +573,6 @@
         renderCustomTwoLevelShortcuts(customTwo);
         return;
       }
-      if (!filenameSubShortcuts) return;
-      const val = (pdfFilenameInput.value || '').trim();
 
       // 1. 優先檢查是否為 exam 模式
       const examCtx = detectExamContextFromFilename(val);
