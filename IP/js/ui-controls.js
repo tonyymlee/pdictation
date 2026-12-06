@@ -165,7 +165,7 @@
     function detectNumberedHwFromFilename(val) {
       const v = stripAllEndTags(val || '').trim();
       const cls = buildSubjectCharClass();
-      const m = v.match(new RegExp(`^([A-Za-z]{1,2}\d{1,2})([${cls}])_(.+)$`));
+      const m = v.match(new RegExp(`^([A-Za-z]{1,2}\\d{1,2})([${cls}])_(.+)$`));
       if (!m) return null;
       const prefix = m[1];
       const lang = normalizeMatchedLang(m[2]);
@@ -194,7 +194,7 @@
     function detectExamContextFromFilename(val) {
       const v = stripAllEndTags(val || '').trim();
       const cls = buildSubjectCharClass();
-      const m = v.match(new RegExp(`^([A-Za-z]{1,2}\d{1,2})([${cls}])_exam(.*)$`, 'i'));
+      const m = v.match(new RegExp(`^([A-Za-z]{1,2}\\d{1,2})([${cls}])_exam(.*)$`, 'i'));
       if (!m) return null;
       const normLang = normalizeMatchedLang(m[2]);
       return { prefix: m[1], lang: normLang, tail: m[3] || '' };
@@ -493,7 +493,7 @@
     function detectCustomTwoLevelHwFromFilename(val) {
       const v = stripAllEndTags(val || '').trim();
       const cls = buildSubjectCharClass();
-      const m = v.match(new RegExp(`^([A-Za-z]{1,2}\d{1,2})([${cls}])_(.+)$`));
+      const m = v.match(new RegExp(`^([A-Za-z]{1,2}\\d{1,2})([${cls}])_(.+)$`));
       if (!m) return null;
       const prefix = m[1];
       const lang = normalizeMatchedLang(m[2]);
