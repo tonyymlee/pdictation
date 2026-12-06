@@ -650,11 +650,14 @@
         try {
           const arrayBuffer = await file.arrayBuffer();
           const info = await buildPdfFirstPageThumb(arrayBuffer);
+          const pCount = (info && info.pageCount) || 0;
           directPdfFiles.push({
             id: 'pdf_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8),
             name: file.name || `文件_${directPdfFiles.length + 1}.pdf`,
             size: file.size || arrayBuffer.byteLength || 0,
-            pageCount: (info && info.pageCount) || 0,
+            pageCount: pCount,
+            pageRotations: new Array(Math.max(0, pCount)).fill(0),
+            pageThumbs: pCount > 0 && info && info.thumbDataUrl ? [info.thumbDataUrl] : [],
             arrayBuffer,
             thumbDataUrl: (info && info.thumbDataUrl) || null
           });
@@ -766,8 +769,12 @@
         card.dataset.id = pdfItem.id;
         card.className = 'page-card group bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm hover:border-indigo-300 dark:hover:border-indigo-700 transition-all animate-fade-in flex flex-col';
 
+        const rots = Array.isArray(pdfItem.pageRotations) ? pdfItem.pageRotations : [];
+        const rotatedCount = rots.filter((r) => ((r || 0) % 360) !== 0).length;
+        const firstRot = (rots[0] || 0) % 360;
+
         const previewHtml = pdfItem.thumbDataUrl
-          ? `<img src="${pdfItem.thumbDataUrl}" alt="${escapeHtml(pdfItem.name)}" class="max-w-full max-h-full object-contain select-none pointer-events-none rounded shadow-xs" />`
+          ? `<img src="${pdfItem.thumbDataUrl}" alt="${escapeHtml(pdfItem.name)}" class="max-w-full max-h-full object-contain select-none pointer-events-none rounded shadow-xs transition-transform duration-200" style="transform: rotate(${firstRot}deg);" />`
           : `<div class="flex flex-col items-center justify-center text-rose-500">
                <svg class="w-12 h-12" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
                  <path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
@@ -776,13 +783,14 @@
              </div>`;
 
         card.innerHTML = `
-          <div class="relative aspect-[4/3] bg-slate-100 dark:bg-slate-950 flex items-center justify-center overflow-hidden p-2">
+          <div data-action="pdf-pages" data-id="${pdfItem.id}" class="relative aspect-[4/3] bg-slate-100 dark:bg-slate-950 flex items-center justify-center overflow-hidden p-2 cursor-pointer" title="點擊檢視並旋轉個別頁面">
             ${previewHtml}
-            <div class="absolute top-2 left-2 flex items-center gap-1">
+            <div class="absolute top-2 left-2 flex items-center gap-1 flex-wrap">
               <span class="bg-slate-900/80 text-white text-[11px] font-bold px-2 py-0.5 rounded-lg backdrop-blur-xs">
                 #${index + 1}
               </span>
               ${pdfItem.pageCount ? `<span class="bg-indigo-600/90 text-white text-[10px] font-semibold px-1.5 py-0.5 rounded-md">${pdfItem.pageCount} 頁</span>` : ''}
+              ${rotatedCount > 0 ? `<span class="bg-amber-500/95 text-slate-950 text-[10px] font-bold px-1.5 py-0.5 rounded-md">已旋轉 ${rotatedCount} 頁</span>` : ''}
             </div>
             <button
               type="button"
@@ -803,6 +811,18 @@
             </div>
 
             <div class="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                data-action="pdf-pages"
+                data-id="${pdfItem.id}"
+                class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/70 text-slate-600 hover:text-indigo-600 dark:text-slate-300 dark:hover:text-indigo-400 flex items-center justify-center transition-colors"
+                title="旋轉個別頁面"
+                aria-label="旋轉個別頁面"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+              </button>
               <button
                 type="button"
                 data-action="pdf-move-up"
@@ -1011,10 +1031,161 @@
       updatePdfPageCount();
     }
 
+    let activePdfPagesId = null;
+    let activePdfPagesToken = 0;
+
+    function closePdfPagesModal() {
+      activePdfPagesId = null;
+      activePdfPagesToken++;
+      closeModalByLayer('pdfPages', false);
+      renderGrid();
+    }
+
+    function renderPdfPagesGrid(pdfItem) {
+      const gridEl = document.getElementById('pdfPagesGrid');
+      const countEl = document.getElementById('pdfPagesModalCount');
+      const titleEl = document.getElementById('pdfPagesModalTitle');
+      if (!gridEl || !pdfItem) return;
+
+      const total = pdfItem.pageCount || (pdfItem.pageRotations ? pdfItem.pageRotations.length : 0);
+      if (!Array.isArray(pdfItem.pageRotations) || pdfItem.pageRotations.length < total) {
+        const nextRots = new Array(total).fill(0);
+        if (Array.isArray(pdfItem.pageRotations)) {
+          pdfItem.pageRotations.forEach((v, idx) => { if (idx < total) nextRots[idx] = v || 0; });
+        }
+        pdfItem.pageRotations = nextRots;
+      }
+      if (!Array.isArray(pdfItem.pageThumbs)) pdfItem.pageThumbs = [];
+
+      if (titleEl) titleEl.textContent = pdfItem.name || '';
+      if (countEl) countEl.textContent = total ? `（共 ${total} 頁）` : '';
+
+      gridEl.innerHTML = '';
+      for (let i = 0; i < total; i++) {
+        const rot = (pdfItem.pageRotations[i] || 0) % 360;
+        const thumb = pdfItem.pageThumbs[i] || null;
+        const cell = document.createElement('div');
+        cell.className = 'bg-slate-900 border border-slate-800 rounded-xl overflow-hidden flex flex-col';
+        cell.innerHTML = `
+          <div class="relative aspect-[3/4] bg-slate-950 flex items-center justify-center overflow-hidden p-2">
+            ${thumb
+              ? `<img src="${thumb}" alt="第 ${i + 1} 頁" class="max-w-full max-h-full object-contain rounded transition-transform duration-200 select-none pointer-events-none" style="transform: rotate(${rot}deg);" />`
+              : `<span class="text-xs text-slate-500">載入第 ${i + 1} 頁…</span>`
+            }
+            <span class="absolute top-1.5 left-1.5 bg-slate-900/85 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-md">
+              第 ${i + 1} 頁
+            </span>
+            ${rot !== 0 ? `<span class="absolute top-1.5 right-1.5 bg-amber-500 text-slate-950 text-[10px] font-bold px-1.5 py-0.5 rounded-md">${rot}°</span>` : ''}
+          </div>
+          <div class="p-2 border-t border-slate-800 flex items-center justify-between gap-1.5">
+            <span class="text-[11px] font-medium text-slate-400 tabular-nums">${rot}°</span>
+            <button
+              type="button"
+              data-pdf-page-rotate="${i}"
+              class="touch-btn px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-indigo-600 text-slate-200 hover:text-white text-xs font-semibold inline-flex items-center gap-1 transition-colors"
+              title="順時針旋轉 90°"
+            >
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+              <span>旋轉</span>
+            </button>
+          </div>
+        `;
+        gridEl.appendChild(cell);
+      }
+    }
+
+    async function openPdfPagesModal(pdfId) {
+      const pdfItem = directPdfFiles.find((f) => f.id === pdfId);
+      const modalEl = document.getElementById('pdfPagesModal');
+      if (!pdfItem || !modalEl) return;
+
+      activePdfPagesId = pdfId;
+      const myToken = ++activePdfPagesToken;
+      modalEl.classList.remove('hidden');
+      pushHistoryLayer('pdfPages');
+      renderPdfPagesGrid(pdfItem);
+
+      if (typeof pdfjsLib === 'undefined') return;
+      try {
+        pdfjsLib.GlobalWorkerOptions.workerSrc =
+          'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        const copyBuf = pdfItem.arrayBuffer.slice(0);
+        const pdfDoc = await pdfjsLib.getDocument({ data: copyBuf }).promise;
+        const total = pdfDoc.numPages || pdfItem.pageCount || 0;
+        if (!pdfItem.pageCount) pdfItem.pageCount = total;
+        if (!Array.isArray(pdfItem.pageThumbs)) pdfItem.pageThumbs = [];
+
+        for (let p = 1; p <= total; p++) {
+          if (activePdfPagesToken !== myToken || activePdfPagesId !== pdfId) return;
+          if (pdfItem.pageThumbs[p - 1]) continue;
+          const page = await pdfDoc.getPage(p);
+          const unscaled = page.getViewport({ scale: 1 });
+          const scale = Math.min(1.0, 360 / Math.max(unscaled.width, unscaled.height));
+          const viewport = page.getViewport({ scale });
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(40, Math.floor(viewport.width));
+          canvas.height = Math.max(40, Math.floor(viewport.height));
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          await page.render({ canvasContext: ctx, viewport }).promise;
+          pdfItem.pageThumbs[p - 1] = canvas.toDataURL('image/jpeg', 0.72);
+          canvas.width = 0;
+          canvas.height = 0;
+          if (activePdfPagesToken === myToken && activePdfPagesId === pdfId) {
+            renderPdfPagesGrid(pdfItem);
+          }
+        }
+      } catch (err) {
+        console.warn('載入 PDF 單頁縮圖失敗:', err);
+      }
+    }
+
+    const pdfPagesGridEl = document.getElementById('pdfPagesGrid');
+    const closePdfPagesModalBtn = document.getElementById('closePdfPagesModalBtn');
+    const pdfPagesDoneBtn = document.getElementById('pdfPagesDoneBtn');
+    const pdfPagesResetAllBtn = document.getElementById('pdfPagesResetAllBtn');
+
+    if (pdfPagesGridEl) {
+      pdfPagesGridEl.addEventListener('click', (e) => {
+        const rotBtn = e.target.closest('[data-pdf-page-rotate]');
+        if (!rotBtn || !activePdfPagesId) return;
+        const pageIdx = Number(rotBtn.getAttribute('data-pdf-page-rotate'));
+        const pdfItem = directPdfFiles.find((f) => f.id === activePdfPagesId);
+        if (!pdfItem || !Number.isFinite(pageIdx) || pageIdx < 0) return;
+        if (!Array.isArray(pdfItem.pageRotations)) {
+          pdfItem.pageRotations = new Array(pdfItem.pageCount || 0).fill(0);
+        }
+        pdfItem.pageRotations[pageIdx] = ((pdfItem.pageRotations[pageIdx] || 0) + 90) % 360;
+        invalidatePdfCache();
+        renderPdfPagesGrid(pdfItem);
+      });
+    }
+    if (closePdfPagesModalBtn) closePdfPagesModalBtn.addEventListener('click', closePdfPagesModal);
+    if (pdfPagesDoneBtn) pdfPagesDoneBtn.addEventListener('click', closePdfPagesModal);
+    if (pdfPagesResetAllBtn) {
+      pdfPagesResetAllBtn.addEventListener('click', () => {
+        if (!activePdfPagesId) return;
+        const pdfItem = directPdfFiles.find((f) => f.id === activePdfPagesId);
+        if (!pdfItem) return;
+        pdfItem.pageRotations = new Array(pdfItem.pageCount || 0).fill(0);
+        invalidatePdfCache();
+        renderPdfPagesGrid(pdfItem);
+      });
+    }
+
     imageGrid.addEventListener('click', async (e) => {
-      const btn = e.target.closest('button[data-action]');
-      if (!btn) return;
-      const { action, id } = btn.dataset;
+      if (e.target.closest('.drag-handle')) return;
+      const actionEl = e.target.closest('[data-action]');
+      if (!actionEl) return;
+      const { action, id } = actionEl.dataset;
+
+      if (action === 'pdf-pages') {
+        openPdfPagesModal(id);
+        return;
+      }
 
       if (action === 'pdf-move-up' || action === 'pdf-move-down' || action === 'pdf-delete') {
         const pIdx = directPdfFiles.findIndex((f) => f.id === id);
