@@ -253,8 +253,8 @@
           doc.addImage(rendered.dataUrl, 'JPEG', 0, 0, pageW, pageH, undefined, 'MEDIUM');
         } else {
           const orient = selectedOrientation === 'landscape' ? 'l' : 'p';
-          // A4 = 210×297；F4 = 210×330（常見香港／亞洲用紙）
-          const formatSpec = pageSize === 'f4' ? [210, 330] : pageSize;
+          // A4 = 210×297；F4 = 210×330（常見香港／亞洲用紙）；jsPDF 2.5.1 expects string ('a4') or [w, h] array
+          const formatSpec = pageSize === 'f4' ? [210, 330] : (pageSize || 'a4');
           if (!doc) {
             doc = new jsPDF({ orientation: orient, unit: 'mm', format: formatSpec, compress: true });
           } else {
@@ -389,7 +389,8 @@
         showStatus(`已下載「${filename}」（共 ${images.length} 頁）。`, 'success');
       } catch (err) {
         console.error('建立 PDF 失敗:', err);
-        showStatus('建立 PDF 失敗，請嘗試降低圖片品質後重試。', 'error');
+        const detail = (err && (err.message || String(err))) || '';
+        showStatus(`建立 PDF 失敗${detail ? '：' + detail : '，請嘗試降低圖片品質後重試。'}`, 'error');
       } finally {
         isConverting = false;
         updatePdfPageCount();
