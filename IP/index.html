@@ -9,7 +9,7 @@
   <meta http-equiv="Expires" content="0" />
   <script>
     (function () {
-      var APP_VERSION = '2026.12.05.82'; // 每次更新修改此版本號
+      var APP_VERSION = '2026.12.05.83'; // 每次更新修改此版本號
       var STORAGE_KEY = 'pdfmerge_app_version';
       var saved = null;
       try { saved = localStorage.getItem(STORAGE_KEY); } catch (_) {}
@@ -734,6 +734,64 @@
         </button>
         <button id="pdfPagesDoneBtn" type="button" class="touch-btn flex-1 py-2.5 px-4 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-900 text-sm font-bold shadow-sm">
           完成
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 合併 PDF 單頁貼上圖片編輯視窗 -->
+  <div id="pdfPagePasteModal" class="hidden fixed inset-0 z-[55] bg-slate-950/95 backdrop-blur-sm flex flex-col">
+    <div class="px-3.5 sm:px-4 py-2.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
+      <div class="min-w-0">
+        <h3 class="text-sm sm:text-base font-bold text-white truncate">貼上圖片至此 PDF 頁面 <span id="pdfPastePageInfo" class="font-semibold text-cyan-300"></span></h3>
+        <p id="pdfPasteFileInfo" class="text-[11px] text-slate-400 truncate mt-0.5">選擇檔案或直接貼上剪貼簿圖片，拖曳調整位置與大小</p>
+      </div>
+      <button id="closePdfPasteModalBtn" type="button" class="touch-btn w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center shrink-0" aria-label="關閉">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+
+    <div id="pdfPasteStageWrap" class="flex-1 min-h-0 flex items-center justify-center p-3 sm:p-5 overflow-hidden bg-slate-950 select-none">
+      <div id="pdfPasteStage" class="relative inline-block shadow-2xl rounded-lg overflow-hidden bg-white">
+        <img id="pdfPasteBgImg" src="" alt="PDF 頁面預覽" class="block max-w-full max-h-[62vh] object-contain pointer-events-none select-none" draggable="false" />
+        <div id="pdfPasteOverlayLayer" class="absolute inset-0 overflow-hidden"></div>
+      </div>
+    </div>
+
+    <div class="px-3.5 sm:px-4 py-3 bg-slate-900 border-t border-slate-800 space-y-2.5 shrink-0" style="padding-bottom: max(0.875rem, env(safe-area-inset-bottom));">
+      <input id="pdfPasteImgInput" type="file" accept="image/*" class="sr-only-file" tabindex="-1" aria-hidden="true" />
+      <div class="max-w-xl mx-auto flex flex-wrap items-center justify-center gap-2">
+        <button id="pdfPastePickImgBtn" type="button" class="touch-btn px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+          <span>選擇圖片</span>
+        </button>
+        <button id="pdfPasteClipboardBtn" type="button" class="touch-btn px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/50 text-xs font-bold inline-flex items-center gap-1.5 transition-colors">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+          </svg>
+          <span>貼上剪貼簿圖片</span>
+        </button>
+        <button id="pdfPasteRemoveSelectedBtn" type="button" class="hidden touch-btn px-3 py-1.5 rounded-xl bg-rose-950/70 hover:bg-rose-900 text-rose-300 border border-rose-700/60 text-xs font-semibold transition-colors">
+          刪除選取圖片
+        </button>
+      </div>
+
+      <div id="pdfPasteSizeRow" class="hidden max-w-xl mx-auto flex items-center gap-2">
+        <span class="text-[11px] text-slate-400 shrink-0">圖片寬度</span>
+        <input id="pdfPasteScaleSlider" type="range" min="10" max="100" step="1" value="40" class="flex-1 accent-cyan-400 cursor-pointer h-1.5 bg-slate-700 rounded-lg" />
+        <span id="pdfPasteScaleVal" class="text-[11px] font-bold text-cyan-300 tabular-nums w-10 text-right">40%</span>
+      </div>
+
+      <div class="max-w-md mx-auto flex items-center gap-2.5">
+        <button id="pdfPasteCancelBtn" type="button" class="touch-btn py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700">
+          取消
+        </button>
+        <button id="pdfPasteApplyBtn" type="button" class="touch-btn flex-1 py-2.5 px-4 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-900 text-sm font-bold shadow-sm">
+          套用到此頁
         </button>
       </div>
     </div>
