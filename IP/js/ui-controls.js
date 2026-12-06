@@ -1535,7 +1535,13 @@ brightnessSlider.addEventListener('input', () => {
       if (!el) return;
       el.classList.toggle('hidden', !visible);
       if (visible) {
-        el.style.display = (el.id === 'configImportExportBar') ? 'flex' : 'block';
+        if (el.id === 'configImportExportBar') {
+          el.style.display = 'flex';
+        } else if (el.classList && el.classList.contains('inline-flex')) {
+          el.style.display = 'inline-flex';
+        } else {
+          el.style.display = 'inline-block';
+        }
       } else {
         el.style.display = 'none';
       }
@@ -1600,6 +1606,7 @@ brightnessSlider.addEventListener('input', () => {
       }
       if (cameraBtn) {
         cameraBtn.classList.toggle('hidden', isMerge);
+        cameraBtn.style.display = isMerge ? 'none' : 'inline-flex';
       }
 
       // 2. 匯出 JPG + 建立 PDF → 僅顯示「合併 PDF」
@@ -1613,6 +1620,7 @@ brightnessSlider.addEventListener('input', () => {
       }
       if (mobileExportJpgBtn) {
         mobileExportJpgBtn.classList.toggle('hidden', isMerge);
+        mobileExportJpgBtn.style.display = isMerge ? 'none' : 'flex';
       }
       if (mobileConvertText) {
         mobileConvertText.textContent = isMerge ? '合併 PDF' : '建立 PDF';
