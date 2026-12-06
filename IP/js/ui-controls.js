@@ -1527,7 +1527,7 @@ brightnessSlider.addEventListener('input', () => {
     function setElVisible(el, visible) {
       if (!el) return;
       el.classList.toggle('hidden', !visible);
-      el.style.display = visible ? '' : 'none';
+      el.style.display = visible ? 'block' : 'none';
     }
 
     function syncHiddenToolsVisibility() {
@@ -1625,7 +1625,7 @@ brightnessSlider.addEventListener('input', () => {
         ? 'touch-btn px-2.5 py-1 rounded-xl border border-emerald-600 bg-emerald-600 text-xs font-semibold text-white transition-all shrink-0'
         : 'touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 transition-all shrink-0';
       if (watermarkInputWrap) {
-        watermarkInputWrap.classList.toggle('hidden', !(hiddenToolsUnlocked && watermarkEnabled));
+        setElVisible(watermarkInputWrap, hiddenToolsUnlocked && watermarkEnabled && !directPdfMergeMode);
       }
     }
 
@@ -1636,7 +1636,7 @@ brightnessSlider.addEventListener('input', () => {
         ? 'touch-btn px-2.5 py-1 rounded-xl border border-emerald-600 bg-emerald-600 text-xs font-semibold text-white transition-all shrink-0'
         : 'touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 transition-all shrink-0';
       if (noteInputWrap) {
-        noteInputWrap.classList.toggle('hidden', !(hiddenToolsUnlocked && noteEnabled));
+        setElVisible(noteInputWrap, hiddenToolsUnlocked && noteEnabled && !directPdfMergeMode);
       }
     }
 
