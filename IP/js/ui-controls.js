@@ -34,7 +34,7 @@
     }
 
     function escapeRegexStr(s) {
-      return String(s).replace(/[.*+?^${}()|[\]\]/g, '\$&');
+      return String(s).replace(/[-/\\^$*+?.()[\]|{}]/g, '\\$&');
     }
 
     function getAllSubjectCodes() {
@@ -2121,5 +2121,4 @@ brightnessSlider.addEventListener('input', () => {
         }
       });
     }
-
 
