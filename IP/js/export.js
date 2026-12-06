@@ -351,6 +351,41 @@
     }
 
 
+    function dataUrlToCleanPngOrJpgBytes(dataUrl) {
+      return new Promise((resolve, reject) => {
+        const isPng = /^data:image\/png/i.test(dataUrl);
+        const isJpg = /^data:image\/jpe?g/i.test(dataUrl);
+        if (isPng || isJpg) {
+          try {
+            const b64 = dataUrl.split(',')[1] || '';
+            const bin = atob(b64);
+            const bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            resolve({ bytes, isPng });
+            return;
+          } catch (_) {}
+        }
+        const img = new Image();
+        img.onload = () => {
+          const c = document.createElement('canvas');
+          c.width = img.naturalWidth || 100;
+          c.height = img.naturalHeight || 100;
+          const ctx = c.getContext('2d');
+          ctx.drawImage(img, 0, 0);
+          const pngUrl = c.toDataURL('image/png');
+          c.width = 0;
+          c.height = 0;
+          const b64 = pngUrl.split(',')[1] || '';
+          const bin = atob(b64);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          resolve({ bytes, isPng: true });
+        };
+        img.onerror = reject;
+        img.src = dataUrl;
+      });
+    }
+
     async function buildDirectMergedPdfBlob() {
       if (typeof PDFLib === 'undefined' || !PDFLib.PDFDocument) {
         throw new Error('PDF 合併元件尚未載入，請重新整理頁面後再試。');
@@ -364,14 +399,72 @@
         const srcDoc = await PDFLib.PDFDocument.load(item.arrayBuffer, { ignoreEncryption: true });
         const copiedPages = await mergedPdf.copyPages(srcDoc, srcDoc.getPageIndices());
         const rots = Array.isArray(item.pageRotations) ? item.pageRotations : [];
-        copiedPages.forEach((p, pageIdx) => {
+        const ovs = Array.isArray(item.pageOverlays) ? item.pageOverlays : [];
+
+        for (let pageIdx = 0; pageIdx < copiedPages.length; pageIdx++) {
+          const p = copiedPages[pageIdx];
           const extraDeg = ((rots[pageIdx] || 0) % 360 + 360) % 360;
+          const origAngle = (p.getRotation && typeof p.getRotation().angle === 'number') ? p.getRotation().angle : 0;
+          const finalAngle = ((origAngle + extraDeg) % 360 + 360) % 360;
           if (extraDeg !== 0 && typeof PDFLib.degrees === 'function') {
-            const curAngle = (p.getRotation && typeof p.getRotation().angle === 'number') ? p.getRotation().angle : 0;
-            p.setRotation(PDFLib.degrees((curAngle + extraDeg) % 360));
+            p.setRotation(PDFLib.degrees(finalAngle));
           }
+
+          const pageOverlayList = Array.isArray(ovs[pageIdx]) ? ovs[pageIdx] : [];
+          if (pageOverlayList.length > 0) {
+            const rawW = p.getWidth();
+            const rawH = p.getHeight();
+            const swapped = finalAngle === 90 || finalAngle === 270;
+            const visW = swapped ? rawH : rawW;
+            const visH = swapped ? rawW : rawH;
+
+            for (const ov of pageOverlayList) {
+              if (!ov || !ov.dataUrl) continue;
+              const { bytes, isPng } = await dataUrlToCleanPngOrJpgBytes(ov.dataUrl);
+              const embedded = isPng ? await mergedPdf.embedPng(bytes) : await mergedPdf.embedJpg(bytes);
+              const imgAspect = embedded.height / Math.max(1, embedded.width);
+              const drawW = visW * ((Number(ov.wPct) || 40) / 100);
+              const drawH = drawW * imgAspect;
+              const visX = visW * ((Number(ov.xPct) || 0) / 100);
+              const visYTop = visH * ((Number(ov.yPct) || 0) / 100);
+
+              if (finalAngle === 0) {
+                p.drawImage(embedded, {
+                  x: visX,
+                  y: visH - visYTop - drawH,
+                  width: drawW,
+                  height: drawH
+                });
+              } else if (finalAngle === 90) {
+                p.drawImage(embedded, {
+                  x: visYTop + drawH,
+                  y: visH - visX - drawW,
+                  width: drawW,
+                  height: drawH,
+                  rotate: PDFLib.degrees(90)
+                });
+              } else if (finalAngle === 180) {
+                p.drawImage(embedded, {
+                  x: visW - visX,
+                  y: visYTop + drawH,
+                  width: drawW,
+                  height: drawH,
+                  rotate: PDFLib.degrees(180)
+                });
+              } else if (finalAngle === 270) {
+                p.drawImage(embedded, {
+                  x: visH - visYTop - drawH,
+                  y: visX,
+                  width: drawW,
+                  height: drawH,
+                  rotate: PDFLib.degrees(270)
+                });
+              }
+            }
+          }
+
           mergedPdf.addPage(p);
-        });
+        }
         totalMergedPages += copiedPages.length;
       }
 

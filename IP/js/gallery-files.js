@@ -657,6 +657,7 @@
             size: file.size || arrayBuffer.byteLength || 0,
             pageCount: pCount,
             pageRotations: new Array(Math.max(0, pCount)).fill(0),
+            pageOverlays: new Array(Math.max(0, pCount)).fill(null).map(() => []),
             pageThumbs: pCount > 0 && info && info.thumbDataUrl ? [info.thumbDataUrl] : [],
             arrayBuffer,
             thumbDataUrl: (info && info.thumbDataUrl) || null
@@ -770,7 +771,9 @@
         card.className = 'page-card group bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm hover:border-indigo-300 dark:hover:border-indigo-700 transition-all animate-fade-in flex flex-col';
 
         const rots = Array.isArray(pdfItem.pageRotations) ? pdfItem.pageRotations : [];
+        const ovs = Array.isArray(pdfItem.pageOverlays) ? pdfItem.pageOverlays : [];
         const rotatedCount = rots.filter((r) => ((r || 0) % 360) !== 0).length;
+        const pastedPageCount = ovs.filter((arr) => Array.isArray(arr) && arr.length > 0).length;
         const firstRot = (rots[0] || 0) % 360;
 
         const previewHtml = pdfItem.thumbDataUrl
@@ -791,6 +794,7 @@
               </span>
               ${pdfItem.pageCount ? `<span class="bg-indigo-600/90 text-white text-[10px] font-semibold px-1.5 py-0.5 rounded-md">${pdfItem.pageCount} 頁</span>` : ''}
               ${rotatedCount > 0 ? `<span class="bg-amber-500/95 text-slate-950 text-[10px] font-bold px-1.5 py-0.5 rounded-md">已旋轉 ${rotatedCount} 頁</span>` : ''}
+              ${pastedPageCount > 0 ? `<span class="bg-cyan-400/95 text-slate-950 text-[10px] font-bold px-1.5 py-0.5 rounded-md">已貼圖 ${pastedPageCount} 頁</span>` : ''}
             </div>
             <button
               type="button"
@@ -1041,6 +1045,16 @@
       renderGrid();
     }
 
+    function renderOverlayBadgesHtml(overlays) {
+      if (!Array.isArray(overlays) || overlays.length === 0) return '';
+      return overlays.map((ov) => {
+        const left = Math.max(0, Math.min(95, Number(ov.xPct) || 0));
+        const top = Math.max(0, Math.min(95, Number(ov.yPct) || 0));
+        const width = Math.max(5, Math.min(100, Number(ov.wPct) || 35));
+        return `<img src="${ov.dataUrl}" alt="" style="position:absolute;left:${left}%;top:${top}%;width:${width}%;height:auto;pointer-events:none;user-select:none;" />`;
+      }).join('');
+    }
+
     function renderPdfPagesGrid(pdfItem) {
       const gridEl = document.getElementById('pdfPagesGrid');
       const countEl = document.getElementById('pdfPagesModalCount');
@@ -1055,6 +1069,13 @@
         }
         pdfItem.pageRotations = nextRots;
       }
+      if (!Array.isArray(pdfItem.pageOverlays) || pdfItem.pageOverlays.length < total) {
+        const nextOvs = new Array(total).fill(null).map(() => []);
+        if (Array.isArray(pdfItem.pageOverlays)) {
+          pdfItem.pageOverlays.forEach((v, idx) => { if (idx < total && Array.isArray(v)) nextOvs[idx] = v; });
+        }
+        pdfItem.pageOverlays = nextOvs;
+      }
       if (!Array.isArray(pdfItem.pageThumbs)) pdfItem.pageThumbs = [];
 
       if (titleEl) titleEl.textContent = pdfItem.name || '';
@@ -1064,28 +1085,45 @@
       for (let i = 0; i < total; i++) {
         const rot = (pdfItem.pageRotations[i] || 0) % 360;
         const thumb = pdfItem.pageThumbs[i] || null;
+        const overlays = Array.isArray(pdfItem.pageOverlays[i]) ? pdfItem.pageOverlays[i] : [];
         const cell = document.createElement('div');
         cell.className = 'bg-slate-900 border border-slate-800 rounded-xl overflow-hidden flex flex-col';
         cell.innerHTML = `
           <div class="relative aspect-[3/4] bg-slate-950 flex items-center justify-center overflow-hidden p-2">
             ${thumb
-              ? `<img src="${thumb}" alt="第 ${i + 1} 頁" class="max-w-full max-h-full object-contain rounded transition-transform duration-200 select-none pointer-events-none" style="transform: rotate(${rot}deg);" />`
+              ? `<div class="relative inline-flex items-center justify-center max-w-full max-h-full transition-transform duration-200" style="transform: rotate(${rot}deg);">
+                   <img src="${thumb}" alt="第 ${i + 1} 頁" class="block max-w-full max-h-full object-contain rounded select-none pointer-events-none" />
+                   ${renderOverlayBadgesHtml(overlays)}
+                 </div>`
               : `<span class="text-xs text-slate-500">載入第 ${i + 1} 頁…</span>`
             }
             <span class="absolute top-1.5 left-1.5 bg-slate-900/85 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-md">
               第 ${i + 1} 頁
             </span>
-            ${rot !== 0 ? `<span class="absolute top-1.5 right-1.5 bg-amber-500 text-slate-950 text-[10px] font-bold px-1.5 py-0.5 rounded-md">${rot}°</span>` : ''}
+            <div class="absolute top-1.5 right-1.5 flex items-center gap-1">
+              ${overlays.length > 0 ? `<span class="bg-cyan-400 text-slate-950 text-[10px] font-bold px-1.5 py-0.5 rounded-md">貼圖 ${overlays.length}</span>` : ''}
+              ${rot !== 0 ? `<span class="bg-amber-500 text-slate-950 text-[10px] font-bold px-1.5 py-0.5 rounded-md">${rot}°</span>` : ''}
+            </div>
           </div>
-          <div class="p-2 border-t border-slate-800 flex items-center justify-between gap-1.5">
-            <span class="text-[11px] font-medium text-slate-400 tabular-nums">${rot}°</span>
+          <div class="p-2 border-t border-slate-800 flex items-center justify-between gap-1">
+            <button
+              type="button"
+              data-pdf-page-paste="${i}"
+              class="touch-btn flex-1 px-2 py-1 rounded-lg bg-slate-800 hover:bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors"
+              title="新增並貼上圖片至此頁"
+            >
+              <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+              </svg>
+              <span>貼圖</span>
+            </button>
             <button
               type="button"
               data-pdf-page-rotate="${i}"
-              class="touch-btn px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-indigo-600 text-slate-200 hover:text-white text-xs font-semibold inline-flex items-center gap-1 transition-colors"
+              class="touch-btn flex-1 px-2 py-1 rounded-lg bg-slate-800 hover:bg-indigo-600 text-slate-200 hover:text-white text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors"
               title="順時針旋轉 90°"
             >
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
               </svg>
               <span>旋轉</span>
@@ -1155,6 +1193,293 @@
       }
     }
 
+    // =========================================================================
+    // 合併 PDF 單頁貼上圖片編輯器（選擇圖片 / 剪貼簿貼上 / 拖曳定位 / 調整大小）
+    // =========================================================================
+    let pasteEditorPdfId = null;
+    let pasteEditorPageIdx = -1;
+    let pasteEditorDraftOverlays = []; // [{ id, dataUrl, xPct, yPct, wPct }]
+    let pasteEditorSelectedId = null;
+    let pasteDragState = null;
+
+    const pdfPagePasteModal = document.getElementById('pdfPagePasteModal');
+    const pdfPastePageInfo = document.getElementById('pdfPastePageInfo');
+    const pdfPasteBgImg = document.getElementById('pdfPasteBgImg');
+    const pdfPasteOverlayLayer = document.getElementById('pdfPasteOverlayLayer');
+    const pdfPasteImgInput = document.getElementById('pdfPasteImgInput');
+    const pdfPastePickImgBtn = document.getElementById('pdfPastePickImgBtn');
+    const pdfPasteClipboardBtn = document.getElementById('pdfPasteClipboardBtn');
+    const pdfPasteRemoveSelectedBtn = document.getElementById('pdfPasteRemoveSelectedBtn');
+    const pdfPasteSizeRow = document.getElementById('pdfPasteSizeRow');
+    const pdfPasteScaleSlider = document.getElementById('pdfPasteScaleSlider');
+    const pdfPasteScaleVal = document.getElementById('pdfPasteScaleVal');
+    const closePdfPasteModalBtn = document.getElementById('closePdfPasteModalBtn');
+    const pdfPasteCancelBtn = document.getElementById('pdfPasteCancelBtn');
+    const pdfPasteApplyBtn = document.getElementById('pdfPasteApplyBtn');
+
+    function syncPasteSelectionControls() {
+      const sel = pasteEditorDraftOverlays.find((o) => o.id === pasteEditorSelectedId) || null;
+      if (pdfPasteRemoveSelectedBtn) {
+        pdfPasteRemoveSelectedBtn.classList.toggle('hidden', !sel);
+      }
+      if (pdfPasteSizeRow) {
+        pdfPasteSizeRow.classList.toggle('hidden', !sel);
+      }
+      if (sel && pdfPasteScaleSlider && pdfPasteScaleVal) {
+        const w = Math.round(sel.wPct || 40);
+        pdfPasteScaleSlider.value = String(w);
+        pdfPasteScaleVal.textContent = `${w}%`;
+      }
+    }
+
+    function renderPdfPasteOverlays() {
+      if (!pdfPasteOverlayLayer) return;
+      pdfPasteOverlayLayer.innerHTML = '';
+      pasteEditorDraftOverlays.forEach((ov) => {
+        const isSel = ov.id === pasteEditorSelectedId;
+        const wrap = document.createElement('div');
+        wrap.dataset.ovId = ov.id;
+        wrap.style.cssText = `position:absolute;left:${ov.xPct}%;top:${ov.yPct}%;width:${ov.wPct}%;touch-action:none;cursor:move;`;
+        wrap.className = isSel
+          ? 'ring-2 ring-cyan-400 shadow-lg rounded-xs'
+          : 'ring-1 ring-white/50 rounded-xs';
+        wrap.innerHTML = `<img src="${ov.dataUrl}" alt="" class="block w-full h-auto pointer-events-none select-none" draggable="false" />`;
+        pdfPasteOverlayLayer.appendChild(wrap);
+      });
+      syncPasteSelectionControls();
+    }
+
+    function addOverlayDataUrlToDraft(dataUrl) {
+      if (!dataUrl) return;
+      const newOv = {
+        id: 'ov_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7),
+        dataUrl,
+        xPct: 25,
+        yPct: 25,
+        wPct: 40
+      };
+      pasteEditorDraftOverlays.push(newOv);
+      pasteEditorSelectedId = newOv.id;
+      renderPdfPasteOverlays();
+    }
+
+    function closePdfPasteModal() {
+      pasteEditorPdfId = null;
+      pasteEditorPageIdx = -1;
+      pasteEditorDraftOverlays = [];
+      pasteEditorSelectedId = null;
+      pasteDragState = null;
+      closeModalByLayer('pdfPagePaste', false);
+    }
+
+    async function openPdfPagePasteModal(pdfId, pageIdx) {
+      const pdfItem = directPdfFiles.find((f) => f.id === pdfId);
+      if (!pdfItem || !pdfPagePasteModal) return;
+
+      pasteEditorPdfId = pdfId;
+      pasteEditorPageIdx = pageIdx;
+      const existing = (Array.isArray(pdfItem.pageOverlays) && Array.isArray(pdfItem.pageOverlays[pageIdx]))
+        ? pdfItem.pageOverlays[pageIdx]
+        : [];
+      pasteEditorDraftOverlays = existing.map((o) => Object.assign({}, o));
+      pasteEditorSelectedId = pasteEditorDraftOverlays.length > 0
+        ? pasteEditorDraftOverlays[pasteEditorDraftOverlays.length - 1].id
+        : null;
+
+      if (pdfPastePageInfo) {
+        pdfPastePageInfo.textContent = `（第 ${pageIdx + 1} / ${pdfItem.pageCount || '?'} 頁）`;
+      }
+
+      pdfPagePasteModal.classList.remove('hidden');
+      pushHistoryLayer('pdfPagePaste');
+
+      // Render high-res single page background with current page rotation applied
+      const rot = ((Array.isArray(pdfItem.pageRotations) ? pdfItem.pageRotations[pageIdx] : 0) || 0) % 360;
+      let bgUrl = (Array.isArray(pdfItem.pageThumbs) && pdfItem.pageThumbs[pageIdx]) || '';
+      if (typeof pdfjsLib !== 'undefined') {
+        try {
+          pdfjsLib.GlobalWorkerOptions.workerSrc =
+            'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+          const copyBuf = pdfItem.arrayBuffer.slice(0);
+          const pdfDoc = await pdfjsLib.getDocument({ data: copyBuf }).promise;
+          const page = await pdfDoc.getPage(pageIdx + 1);
+          const baseVp = page.getViewport({ scale: 1 });
+          const scale = Math.min(2.0, 1200 / Math.max(baseVp.width, baseVp.height));
+          const vp = page.getViewport({ scale, rotation: (page.rotate + rot) % 360 });
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(60, Math.floor(vp.width));
+          canvas.height = Math.max(60, Math.floor(vp.height));
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          await page.render({ canvasContext: ctx, viewport: vp }).promise;
+          bgUrl = canvas.toDataURL('image/jpeg', 0.85);
+          canvas.width = 0;
+          canvas.height = 0;
+        } catch (err) {
+          console.warn('產生貼圖背景預覽失敗:', err);
+        }
+      }
+      if (pdfPasteBgImg) {
+        pdfPasteBgImg.src = bgUrl;
+      }
+      renderPdfPasteOverlays();
+    }
+
+    if (pdfPasteOverlayLayer) {
+      pdfPasteOverlayLayer.addEventListener('pointerdown', (e) => {
+        const box = e.target.closest('[data-ov-id]');
+        if (!box) return;
+        e.preventDefault();
+        const ovId = box.getAttribute('data-ov-id');
+        pasteEditorSelectedId = ovId;
+        renderPdfPasteOverlays();
+        const ov = pasteEditorDraftOverlays.find((o) => o.id === ovId);
+        if (!ov) return;
+        const rect = pdfPasteOverlayLayer.getBoundingClientRect();
+        pasteDragState = {
+          ovId,
+          startX: e.clientX,
+          startY: e.clientY,
+          origXPct: ov.xPct,
+          origYPct: ov.yPct,
+          stageW: Math.max(1, rect.width),
+          stageH: Math.max(1, rect.height)
+        };
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        if (!pasteDragState) return;
+        const ov = pasteEditorDraftOverlays.find((o) => o.id === pasteDragState.ovId);
+        if (!ov) return;
+        const dxPct = ((e.clientX - pasteDragState.startX) / pasteDragState.stageW) * 100;
+        const dyPct = ((e.clientY - pasteDragState.startY) / pasteDragState.stageH) * 100;
+        ov.xPct = Math.max(0, Math.min(100 - ov.wPct, pasteDragState.origXPct + dxPct));
+        ov.yPct = Math.max(0, Math.min(95, pasteDragState.origYPct + dyPct));
+        const el = pdfPasteOverlayLayer.querySelector(`[data-ov-id="${ov.id}"]`);
+        if (el) {
+          el.style.left = `${ov.xPct}%`;
+          el.style.top = `${ov.yPct}%`;
+        }
+      });
+
+      window.addEventListener('pointerup', () => {
+        pasteDragState = null;
+      });
+    }
+
+    if (pdfPasteScaleSlider) {
+      pdfPasteScaleSlider.addEventListener('input', () => {
+        const ov = pasteEditorDraftOverlays.find((o) => o.id === pasteEditorSelectedId);
+        if (!ov) return;
+        const w = Math.max(10, Math.min(100, Number(pdfPasteScaleSlider.value) || 40));
+        ov.wPct = w;
+        if (ov.xPct + ov.wPct > 100) ov.xPct = Math.max(0, 100 - ov.wPct);
+        if (pdfPasteScaleVal) pdfPasteScaleVal.textContent = `${w}%`;
+        const el = pdfPasteOverlayLayer && pdfPasteOverlayLayer.querySelector(`[data-ov-id="${ov.id}"]`);
+        if (el) {
+          el.style.width = `${ov.wPct}%`;
+          el.style.left = `${ov.xPct}%`;
+        }
+      });
+    }
+
+    if (pdfPasteRemoveSelectedBtn) {
+      pdfPasteRemoveSelectedBtn.addEventListener('click', () => {
+        if (!pasteEditorSelectedId) return;
+        pasteEditorDraftOverlays = pasteEditorDraftOverlays.filter((o) => o.id !== pasteEditorSelectedId);
+        pasteEditorSelectedId = pasteEditorDraftOverlays.length > 0
+          ? pasteEditorDraftOverlays[pasteEditorDraftOverlays.length - 1].id
+          : null;
+        renderPdfPasteOverlays();
+      });
+    }
+
+    if (pdfPastePickImgBtn && pdfPasteImgInput) {
+      pdfPastePickImgBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        pdfPasteImgInput.value = '';
+        pdfPasteImgInput.click();
+      });
+
+      pdfPasteImgInput.addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        try {
+          const dataUrl = await readFileAsDataURL(file);
+          addOverlayDataUrlToDraft(dataUrl);
+        } catch (err) {
+          showStatus('讀取圖片失敗，請重試。', 'error');
+        } finally {
+          try { pdfPasteImgInput.value = ''; } catch (_) {}
+        }
+      });
+    }
+
+    if (pdfPasteClipboardBtn) {
+      pdfPasteClipboardBtn.addEventListener('click', async () => {
+        if (navigator.clipboard && typeof navigator.clipboard.read === 'function') {
+          try {
+            const clipItems = await navigator.clipboard.read();
+            for (const clipItem of clipItems) {
+              const imgType = clipItem.types.find((t) => t.startsWith('image/'));
+              if (imgType) {
+                const blob = await clipItem.getType(imgType);
+                const dataUrl = await readFileAsDataURL(blob);
+                addOverlayDataUrlToDraft(dataUrl);
+                showStatus('已從剪貼簿貼上圖片！', 'success');
+                return;
+              }
+            }
+            showStatus('剪貼簿中沒有圖片，請先複製圖片或按「選擇圖片」。', 'info');
+            return;
+          } catch (err) {
+            console.warn('讀取剪貼簿失敗:', err);
+          }
+        }
+        showStatus('請按 Ctrl+V / 長按貼上圖片，或點擊「選擇圖片」。', 'info');
+      });
+    }
+
+    window.addEventListener('paste', async (e) => {
+      if (!pdfPagePasteModal || pdfPagePasteModal.classList.contains('hidden')) return;
+      const items = e.clipboardData && e.clipboardData.items;
+      if (!items) return;
+      for (const it of items) {
+        if (it.type && it.type.startsWith('image/')) {
+          const file = it.getAsFile();
+          if (file) {
+            e.preventDefault();
+            const dataUrl = await readFileAsDataURL(file);
+            addOverlayDataUrlToDraft(dataUrl);
+            showStatus('已貼上圖片！', 'success');
+            return;
+          }
+        }
+      }
+    });
+
+    if (closePdfPasteModalBtn) closePdfPasteModalBtn.addEventListener('click', closePdfPasteModal);
+    if (pdfPasteCancelBtn) pdfPasteCancelBtn.addEventListener('click', closePdfPasteModal);
+    if (pdfPasteApplyBtn) {
+      pdfPasteApplyBtn.addEventListener('click', () => {
+        const pdfItem = directPdfFiles.find((f) => f.id === pasteEditorPdfId);
+        if (pdfItem && pasteEditorPageIdx >= 0) {
+          if (!Array.isArray(pdfItem.pageOverlays)) {
+            pdfItem.pageOverlays = new Array(pdfItem.pageCount || 0).fill(null).map(() => []);
+          }
+          pdfItem.pageOverlays[pasteEditorPageIdx] = pasteEditorDraftOverlays.map((o) => Object.assign({}, o));
+          invalidatePdfCache();
+          if (activePdfPagesId === pdfItem.id) {
+            renderPdfPagesGrid(pdfItem);
+          }
+          showStatus(`已將 ${pasteEditorDraftOverlays.length} 張貼圖套用至第 ${pasteEditorPageIdx + 1} 頁。`, 'success');
+        }
+        closePdfPasteModal();
+      });
+    }
+
     const pdfPagesGridEl = document.getElementById('pdfPagesGrid');
     const closePdfPagesModalBtn = document.getElementById('closePdfPagesModalBtn');
     const pdfPagesDoneBtn = document.getElementById('pdfPagesDoneBtn');
@@ -1162,6 +1487,14 @@
 
     if (pdfPagesGridEl) {
       pdfPagesGridEl.addEventListener('click', (e) => {
+        const pasteBtn = e.target.closest('[data-pdf-page-paste]');
+        if (pasteBtn && activePdfPagesId) {
+          const pageIdx = Number(pasteBtn.getAttribute('data-pdf-page-paste'));
+          if (Number.isFinite(pageIdx) && pageIdx >= 0) {
+            openPdfPagePasteModal(activePdfPagesId, pageIdx);
+          }
+          return;
+        }
         const rotBtn = e.target.closest('[data-pdf-page-rotate]');
         if (!rotBtn || !activePdfPagesId) return;
         const pageIdx = Number(rotBtn.getAttribute('data-pdf-page-rotate'));

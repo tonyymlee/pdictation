@@ -341,7 +341,9 @@
 
     function isAnyModalOpen() {
       const pdfPagesModalEl = document.getElementById('pdfPagesModal');
+      const pdfPasteModalEl = document.getElementById('pdfPagePasteModal');
       return !liveCameraModal.classList.contains('hidden') ||
+        (pdfPasteModalEl && !pdfPasteModalEl.classList.contains('hidden')) ||
         !cropModal.classList.contains('hidden') ||
         (drawModal && !drawModal.classList.contains('hidden')) ||
         (pdfPagesModalEl && !pdfPagesModalEl.classList.contains('hidden')) ||
@@ -387,6 +389,10 @@
       if (layer === 'camera') hideLiveCameraUIOnly();
       else if (layer === 'crop') hideCropUIOnly();
       else if (layer === 'draw') hideDrawUIOnly();
+      else if (layer === 'pdfPagePaste') {
+        const m = document.getElementById('pdfPagePasteModal');
+        if (m) m.classList.add('hidden');
+      }
       else if (layer === 'pdfPages') {
         const m = document.getElementById('pdfPagesModal');
         if (m) m.classList.add('hidden');
@@ -430,6 +436,12 @@
       }
       if ((shareModal && !shareModal.classList.contains('hidden'))) {
         hideShareUIOnly();
+        armBackTrap();
+        return;
+      }
+      const pdfPasteModalEl = document.getElementById('pdfPagePasteModal');
+      if (pdfPasteModalEl && !pdfPasteModalEl.classList.contains('hidden')) {
+        pdfPasteModalEl.classList.add('hidden');
         armBackTrap();
         return;
       }
