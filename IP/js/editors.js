@@ -792,26 +792,6 @@
       });
     }
 
-    if (cropPasteWidthSlider) {
-      cropPasteWidthSlider.addEventListener('input', () => {
-        const sel = cropDraftOverlays.find((o) => o.id === cropSelectedOverlayId);
-        if (!sel) return;
-        sel.wPct = Math.max(8, Math.min(100, Number(cropPasteWidthSlider.value) || 35));
-        if (cropPasteWidthVal) cropPasteWidthVal.textContent = `${Math.round(sel.wPct)}%`;
-        drawCropEditor();
-      });
-    }
-
-    if (cropPasteAngleSlider) {
-      cropPasteAngleSlider.addEventListener('input', () => {
-        const sel = cropDraftOverlays.find((o) => o.id === cropSelectedOverlayId);
-        if (!sel) return;
-        sel.rotDeg = Math.max(-180, Math.min(180, Number(cropPasteAngleSlider.value) || 0));
-        if (cropPasteAngleVal) cropPasteAngleVal.textContent = `${Math.round(sel.rotDeg)}°`;
-        drawCropEditor();
-      });
-    }
-
     function burnCropDraftOverlaysIntoDataUrl(baseDataUrl) {
       return new Promise(async (resolve) => {
         if (!Array.isArray(cropDraftOverlays) || cropDraftOverlays.length === 0) {
@@ -828,13 +808,23 @@
           const ctx = c.getContext('2d');
           ctx.drawImage(baseImg, 0, 0, w, h);
 
+          const cropBox = rectToUse || { left: 0, top: 0, right: 1, bottom: 1 };
+          const boxW = Math.max(0.01, cropBox.right - cropBox.left);
+          const boxH = Math.max(0.01, cropBox.bottom - cropBox.top);
+
           for (const ov of cropDraftOverlays) {
             if (!ov || !ov.img) continue;
-            const ow = w * ((Number(ov.wPct) || 35) / 100);
+            // Full-image normalized coords -> cropped-image normalized coords
+            const fullW = (Number(ov.wPct) || 35) / 100;
+            const fullX = (Number(ov.xPct) || 25) / 100;
+            const fullY = (Number(ov.yPct) || 25) / 100;
             const aspect = (ov.img.naturalHeight || 1) / Math.max(1, ov.img.naturalWidth || 1);
-            const oh = ow * aspect;
-            const ox = w * ((Number(ov.xPct) || 25) / 100);
-            const oy = h * ((Number(ov.yPct) || 25) / 100);
+            const fullH = (fullW * baseImg.naturalWidth * aspect) / Math.max(1, baseImg.naturalHeight);
+
+            const ow = (fullW / boxW) * w;
+            const oh = (fullH / boxH) * h;
+            const ox = ((fullX - cropBox.left) / boxW) * w;
+            const oy = ((fullY - cropBox.top) / boxH) * h;
             const cx = ox + ow / 2;
             const cy = oy + oh / 2;
             const deg = Number(ov.rotDeg) || 0;
