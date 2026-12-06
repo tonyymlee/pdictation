@@ -9,7 +9,7 @@
   <meta http-equiv="Expires" content="0" />
   <script>
     (function () {
-      var APP_VERSION = '2026.12.05.94'; // 每次更新修改此版本號
+      var APP_VERSION = '2026.12.05.95'; // 每次更新修改此版本號
       var STORAGE_KEY = 'pdfmerge_app_version';
       var saved = null;
       try { saved = localStorage.getItem(STORAGE_KEY); } catch (_) {}
@@ -576,7 +576,7 @@
     <!-- 底部控制列：貼圖 + 2 個切換鈕 + 套用 -->
     <div class="px-4 py-3 bg-slate-900 border-t border-slate-800 space-y-2 shrink-0" style="padding-bottom: max(0.875rem, env(safe-area-inset-bottom));">
       <input id="cropPasteImgInput" type="file" accept="image/*" class="sr-only-file" tabindex="-1" aria-hidden="true" />
-      <div id="cropPasteToolbar" class="hidden max-w-xl mx-auto p-2 rounded-xl bg-slate-950/90 border border-slate-800 space-y-2">
+      <div id="cropPasteToolbar" class="hidden max-w-xl mx-auto p-2 rounded-xl bg-slate-950/90 border border-slate-800">
         <div class="flex flex-wrap items-center justify-center gap-1.5">
           <button id="cropPastePickBtn" type="button" class="touch-btn px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">
             選擇圖片
@@ -587,18 +587,6 @@
           <button id="cropPasteDelBtn" type="button" class="hidden touch-btn px-2.5 py-1 rounded-lg bg-rose-950/70 hover:bg-rose-900 text-rose-300 border border-rose-700/60 text-xs font-semibold">
             刪除貼圖
           </button>
-        </div>
-        <div id="cropPasteControls" class="hidden space-y-1.5">
-          <div class="flex items-center gap-2">
-            <span class="text-[11px] text-slate-400 shrink-0 w-12">寬度</span>
-            <input id="cropPasteWidthSlider" type="range" min="8" max="100" step="1" value="35" class="flex-1 accent-cyan-400 cursor-pointer h-1.5 bg-slate-700 rounded-lg" />
-            <span id="cropPasteWidthVal" class="text-[11px] font-bold text-cyan-300 tabular-nums w-10 text-right">35%</span>
-          </div>
-          <div class="flex items-center gap-2">
-            <span class="text-[11px] text-slate-400 shrink-0 w-12">角度</span>
-            <input id="cropPasteAngleSlider" type="range" min="-180" max="180" step="1" value="0" class="flex-1 accent-amber-400 cursor-pointer h-1.5 bg-slate-700 rounded-lg" />
-            <span id="cropPasteAngleVal" class="text-[11px] font-bold text-amber-300 tabular-nums w-10 text-right">0°</span>
-          </div>
         </div>
       </div>
 
