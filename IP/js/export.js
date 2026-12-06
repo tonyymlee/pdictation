@@ -427,39 +427,44 @@
               const drawH = drawW * imgAspect;
               const visX = visW * ((Number(ov.xPct) || 0) / 100);
               const visYTop = visH * ((Number(ov.yPct) || 0) / 100);
+              const cssRotDeg = Number(ov.rotDeg) || 0;
 
-              if (finalAngle === 0) {
-                p.drawImage(embedded, {
-                  x: visX,
-                  y: visH - visYTop - drawH,
-                  width: drawW,
-                  height: drawH
-                });
-              } else if (finalAngle === 90) {
-                p.drawImage(embedded, {
-                  x: visYTop + drawH,
-                  y: visH - visX - drawW,
-                  width: drawW,
-                  height: drawH,
-                  rotate: PDFLib.degrees(90)
-                });
+              // Visual center in top-left screen coordinates: (visCx, visCyTop)
+              const visCx = visX + drawW / 2;
+              const visCyTop = visYTop + drawH / 2;
+
+              // Convert visual center + clockwise CSS rotation `cssRotDeg` into raw unrotated PDF page coordinates + CCW PDF angle
+              let rawCx = visCx;
+              let rawCy = visH - visCyTop;
+              let pdfCcwDeg = -cssRotDeg;
+
+              if (finalAngle === 90) {
+                rawCx = visCyTop;
+                rawCy = visH - visCx;
+                pdfCcwDeg = 90 - cssRotDeg;
               } else if (finalAngle === 180) {
-                p.drawImage(embedded, {
-                  x: visW - visX,
-                  y: visYTop + drawH,
-                  width: drawW,
-                  height: drawH,
-                  rotate: PDFLib.degrees(180)
-                });
+                rawCx = visW - visCx;
+                rawCy = visCyTop;
+                pdfCcwDeg = 180 - cssRotDeg;
               } else if (finalAngle === 270) {
-                p.drawImage(embedded, {
-                  x: visH - visYTop - drawH,
-                  y: visX,
-                  width: drawW,
-                  height: drawH,
-                  rotate: PDFLib.degrees(270)
-                });
+                rawCx = visH - visCyTop;
+                rawCy = visCx;
+                pdfCcwDeg = 270 - cssRotDeg;
               }
+
+              const theta = (pdfCcwDeg * Math.PI) / 180;
+              const cosT = Math.cos(theta);
+              const sinT = Math.sin(theta);
+              const originX = rawCx - (drawW / 2) * cosT + (drawH / 2) * sinT;
+              const originY = rawCy - (drawW / 2) * sinT - (drawH / 2) * cosT;
+
+              p.drawImage(embedded, {
+                x: originX,
+                y: originY,
+                width: drawW,
+                height: drawH,
+                rotate: PDFLib.degrees(pdfCcwDeg)
+              });
             }
           }
 

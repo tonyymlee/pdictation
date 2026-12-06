@@ -1045,13 +1045,22 @@
       renderGrid();
     }
 
+    function normalizeAngleDeg(deg) {
+      let d = Number(deg) || 0;
+      while (d > 180) d -= 360;
+      while (d <= -180) d += 360;
+      return Math.round(d);
+    }
+
     function renderOverlayBadgesHtml(overlays) {
       if (!Array.isArray(overlays) || overlays.length === 0) return '';
       return overlays.map((ov) => {
         const left = Math.max(0, Math.min(95, Number(ov.xPct) || 0));
         const top = Math.max(0, Math.min(95, Number(ov.yPct) || 0));
         const width = Math.max(5, Math.min(100, Number(ov.wPct) || 35));
-        return `<img src="${ov.dataUrl}" alt="" style="position:absolute;left:${left}%;top:${top}%;width:${width}%;height:auto;pointer-events:none;user-select:none;" />`;
+        const rotDeg = Number(ov.rotDeg) || 0;
+        const transformStyle = rotDeg !== 0 ? `transform:rotate(${rotDeg}deg);transform-origin:center center;` : '';
+        return `<img src="${ov.dataUrl}" alt="" style="position:absolute;left:${left}%;top:${top}%;width:${width}%;height:auto;pointer-events:none;user-select:none;${transformStyle}" />`;
       }).join('');
     }
 
@@ -1194,11 +1203,11 @@
     }
 
     // =========================================================================
-    // 合併 PDF 單頁貼上圖片編輯器（選擇圖片 / 剪貼簿貼上 / 拖曳定位 / 調整大小）
+    // 合併 PDF 單頁貼上圖片編輯器（選擇圖片 / 剪貼簿貼上 / 拖曳定位 / 自由縮放與任意角度旋轉）
     // =========================================================================
     let pasteEditorPdfId = null;
     let pasteEditorPageIdx = -1;
-    let pasteEditorDraftOverlays = []; // [{ id, dataUrl, xPct, yPct, wPct }]
+    let pasteEditorDraftOverlays = []; // [{ id, dataUrl, xPct, yPct, wPct, rotDeg }]
     let pasteEditorSelectedId = null;
     let pasteDragState = null;
 
@@ -1213,6 +1222,10 @@
     const pdfPasteSizeRow = document.getElementById('pdfPasteSizeRow');
     const pdfPasteScaleSlider = document.getElementById('pdfPasteScaleSlider');
     const pdfPasteScaleVal = document.getElementById('pdfPasteScaleVal');
+    const pdfPasteRotateRow = document.getElementById('pdfPasteRotateRow');
+    const pdfPasteRotateSlider = document.getElementById('pdfPasteRotateSlider');
+    const pdfPasteRotateVal = document.getElementById('pdfPasteRotateVal');
+    const pdfPasteRotateResetBtn = document.getElementById('pdfPasteRotateResetBtn');
     const closePdfPasteModalBtn = document.getElementById('closePdfPasteModalBtn');
     const pdfPasteCancelBtn = document.getElementById('pdfPasteCancelBtn');
     const pdfPasteApplyBtn = document.getElementById('pdfPasteApplyBtn');
@@ -1220,6 +1233,605 @@
     function syncPasteSelectionControls() {
       const sel = pasteEditorDraftOverlays.find((o) => o.id === pasteEditorSelectedId) || null;
       if (pdfPasteRemoveSelectedBtn) {
+        pdfPasteRemoveSelectedBtn.classList.toggle('hidden', !sel);
+      }
+      if (pdfPasteSizeRow) {
+        pdfPasteSizeRow.classList.toggle('hidden', !sel);
+      }
+      if (pdfPasteRotateRow) {
+        pdfPasteRotateRow.classList.toggle('hidden', !sel);
+      }
+      if (sel && pdfPasteScaleSlider && pdfPasteScaleVal) {
+        const w = Math.round(sel.wPct || 40);
+        pdfPasteScaleSlider.value = String(w);
+        pdfPasteScaleVal.textContent = `${w}%`;
+      }
+      if (sel && pdfPasteRotateSlider && pdfPasteRotateVal) {
+        const deg = normalizeAngleDeg(sel.rotDeg || 0);
+        pdfPasteRotateSlider.value = String(deg);
+        pdfPasteRotateVal.textContent = `${deg}°`;
+      }
+    }
+
+    function renderPdfPasteOverlays() {
+      if (!pdfPasteOverlayLayer) return;
+      pdfPasteOverlayLayer.innerHTML = '';
+      pasteEditorDraftOverlays.forEach((ov) => {
+        const isSel = ov.id === pasteEditorSelectedId;
+        const rotDeg = normalizeAngleDeg(ov.rotDeg || 0);
+        const wrap = document.createElement('div');
+        wrap.dataset.ovId = ov.id;
+        wrap.style.cssText = `position:absolute;left:${ov.xPct}%;top:${ov.yPct}%;width:${ov.wPct}%;transform:rotate(${rotDeg}deg);transform-origin:center center;touch-action:none;cursor:move;`;
+        wrap.className = isSel
+          ? 'ring-2 ring-cyan-400 shadow-lg rounded-xs'
+          : 'ring-1 ring-white/50 rounded-xs';
+
+        const handlesHtml = isSel
+          ? `<div data-ov-rotate="${ov.id}" title="拖曳自由旋轉任意角度" style="position:absolute;left:50%;top:-26px;transform:translateX(-50%);width:24px;height:24px;border-radius:999px;background:#f59e0b;border:2px solid #ffffff;cursor:grab;touch-action:none;z-index:8;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,0.45);">
+               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#0f172a" stroke-width="2.6"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+             </div>
+             <div style="position:absolute;left:50%;top:-6px;width:2px;height:6px;background:#f59e0b;transform:translateX(-50%);pointer-events:none;"></div>
+             <div data-ov-resize="${ov.id}" title="拖曳調整大小" style="position:absolute;right:-11px;bottom:-11px;width:24px;height:24px;border-radius:999px;background:#06b6d4;border:2px solid #ffffff;cursor:nwse-resize;touch-action:none;z-index:8;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,0.45);">
+               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#0f172a" stroke-width="2.6"><path d="M21 15v6h-6M21 21L14 14M3 9V3h6M3 3l7 7"/></svg>
+             </div>`
+          : '';
+
+        wrap.innerHTML = `<img src="${ov.dataUrl}" alt="" class="block w-full h-auto pointer-events-none select-none" draggable="false" />${handlesHtml}`;
+        pdfPasteOverlayLayer.appendChild(wrap);
+      });
+      syncPasteSelectionControls();
+    }
+
+    function addOverlayDataUrlToDraft(dataUrl) {
+      if (!dataUrl) return;
+      const newOv = {
+        id: 'ov_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7),
+        dataUrl,
+        xPct: 25,
+        yPct: 25,
+        wPct: 40,
+        rotDeg: 0
+      };
+      pasteEditorDraftOverlays.push(newOv);
+      pasteEditorSelectedId = newOv.id;
+      renderPdfPasteOverlays();
+    }
+
+    function closePdfPasteModal() {
+      pasteEditorPdfId = null;
+      pasteEditorPageIdx = -1;
+      pasteEditorDraftOverlays = [];
+      pasteEditorSelectedId = null;
+      pasteDragState = null;
+      closeModalByLayer('pdfPagePaste', false);
+    }
+
+    async function openPdfPagePasteModal(pdfId, pageIdx) {
+      const pdfItem = directPdfFiles.find((f) => f.id === pdfId);
+      if (!pdfItem || !pdfPagePasteModal) return;
+
+      pasteEditorPdfId = pdfId;
+      pasteEditorPageIdx = pageIdx;
+      const existing = (Array.isArray(pdfItem.pageOverlays) && Array.isArray(pdfItem.pageOverlays[pageIdx]))
+        ? pdfItem.pageOverlays[pageIdx]
+        : [];
+      pasteEditorDraftOverlays = existing.map((o) => Object.assign({ rotDeg: 0 }, o));
+      pasteEditorSelectedId = pasteEditorDraftOverlays.length > 0
+        ? pasteEditorDraftOverlays[pasteEditorDraftOverlays.length - 1].id
+        : null;
+
+      if (pdfPastePageInfo) {
+        pdfPastePageInfo.textContent = `（第 ${pageIdx + 1} / ${pdfItem.pageCount || '?'} 頁）`;
+      }
+
+      pdfPagePasteModal.classList.remove('hidden');
+      pushHistoryLayer('pdfPagePaste');
+
+      const rot = ((Array.isArray(pdfItem.pageRotations) ? pdfItem.pageRotations[pageIdx] : 0) || 0) % 360;
+      let bgUrl = (Array.isArray(pdfItem.pageThumbs) && pdfItem.pageThumbs[pageIdx]) || '';
+      if (typeof pdfjsLib !== 'undefined') {
+        try {
+          pdfjsLib.GlobalWorkerOptions.workerSrc =
+            'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+          const copyBuf = pdfItem.arrayBuffer.slice(0);
+          const pdfDoc = await pdfjsLib.getDocument({ data: copyBuf }).promise;
+          const page = await pdfDoc.getPage(pageIdx + 1);
+          const baseVp = page.getViewport({ scale: 1 });
+          const scale = Math.min(2.0, 1200 / Math.max(baseVp.width, baseVp.height));
+          const vp = page.getViewport({ scale, rotation: (page.rotate + rot) % 360 });
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(60, Math.floor(vp.width));
+          canvas.height = Math.max(60, Math.floor(vp.height));
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          await page.render({ canvasContext: ctx, viewport: vp }).promise;
+          bgUrl = canvas.toDataURL('image/jpeg', 0.85);
+          canvas.width = 0;
+          canvas.height = 0;
+        } catch (err) {
+          console.warn('產生貼圖背景預覽失敗:', err);
+        }
+      }
+      if (pdfPasteBgImg) {
+        pdfPasteBgImg.src = bgUrl;
+      }
+      renderPdfPasteOverlays();
+    }
+
+    let pastePinchState = null;
+    const pasteActivePointers = new Map();
+
+    if (pdfPasteOverlayLayer) {
+      pdfPasteOverlayLayer.addEventListener('pointerdown', (e) => {
+        const rotateHandle = e.target.closest('[data-ov-rotate]');
+        if (rotateHandle) {
+          e.preventDefault();
+          e.stopPropagation();
+          const ovId = rotateHandle.getAttribute('data-ov-rotate');
+          pasteEditorSelectedId = ovId;
+          renderPdfPasteOverlays();
+          const ov = pasteEditorDraftOverlays.find((o) => o.id === ovId);
+          const boxEl = pdfPasteOverlayLayer.querySelector(`[data-ov-id="${ovId}"]`);
+          if (!ov || !boxEl) return;
+          const boxRect = boxEl.getBoundingClientRect();
+          const cx = boxRect.left + boxRect.width / 2;
+          const cy = boxRect.top + boxRect.height / 2;
+          const startPointerAngle = Math.atan2(e.clientY - cy, e.clientX - cx) * (180 / Math.PI);
+          pasteDragState = {
+            mode: 'rotate',
+            ovId,
+            centerX: cx,
+            centerY: cy,
+            startPointerAngle,
+            origRotDeg: normalizeAngleDeg(ov.rotDeg || 0)
+          };
+          return;
+        }
+
+        const resizeHandle = e.target.closest('[data-ov-resize]');
+        if (resizeHandle) {
+          e.preventDefault();
+          e.stopPropagation();
+          const ovId = resizeHandle.getAttribute('data-ov-resize');
+          pasteEditorSelectedId = ovId;
+          renderPdfPasteOverlays();
+          const ov = pasteEditorDraftOverlays.find((o) => o.id === ovId);
+          if (!ov) return;
+          const rect = pdfPasteOverlayLayer.getBoundingClientRect();
+          pasteDragState = {
+            mode: 'resize',
+            ovId,
+            startX: e.clientX,
+            startY: e.clientY,
+            origXPct: ov.xPct,
+            origYPct: ov.yPct,
+            origWPct: ov.wPct || 40,
+            stageW: Math.max(1, rect.width),
+            stageH: Math.max(1, rect.height)
+          };
+          return;
+        }
+
+        const box = e.target.closest('[data-ov-id]');
+        if (!box) return;
+        e.preventDefault();
+        const ovId = box.getAttribute('data-ov-id');
+        pasteEditorSelectedId = ovId;
+        renderPdfPasteOverlays();
+        const ov = pasteEditorDraftOverlays.find((o) => o.id === ovId);
+        if (!ov) return;
+        const rect = pdfPasteOverlayLayer.getBoundingClientRect();
+
+        pasteActivePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, ovId });
+        if (pasteActivePointers.size === 2) {
+          const pts = Array.from(pasteActivePointers.values());
+          const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          const angle = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x) * (180 / Math.PI);
+          pastePinchState = {
+            ovId,
+            startDist: Math.max(10, dist),
+            startAngle: angle,
+            origWPct: ov.wPct || 40,
+            origXPct: ov.xPct,
+            origRotDeg: normalizeAngleDeg(ov.rotDeg || 0)
+          };
+          pasteDragState = null;
+          return;
+        }
+
+        pasteDragState = {
+          mode: 'move',
+          ovId,
+          startX: e.clientX,
+          startY: e.clientY,
+          origXPct: ov.xPct,
+          origYPct: ov.yPct,
+          origWPct: ov.wPct || 40,
+          stageW: Math.max(1, rect.width),
+          stageH: Math.max(1, rect.height)
+        };
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        if (pasteActivePointers.has(e.pointerId)) {
+          const prev = pasteActivePointers.get(e.pointerId);
+          pasteActivePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, ovId: prev.ovId });
+        }
+
+        if (pastePinchState && pasteActivePointers.size >= 2) {
+          const ov = pasteEditorDraftOverlays.find((o) => o.id === pastePinchState.ovId);
+          if (!ov) return;
+          const pts = Array.from(pasteActivePointers.values());
+          const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          const angle = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x) * (180 / Math.PI);
+          const scale = dist / pastePinchState.startDist;
+          const nextW = Math.max(8, Math.min(100, pastePinchState.origWPct * scale));
+          const nextRot = normalizeAngleDeg(pastePinchState.origRotDeg + (angle - pastePinchState.startAngle));
+          ov.wPct = nextW;
+          ov.rotDeg = nextRot;
+          if (ov.xPct + ov.wPct > 100) ov.xPct = Math.max(0, 100 - ov.wPct);
+          const el = pdfPasteOverlayLayer.querySelector(`[data-ov-id="${ov.id}"]`);
+          if (el) {
+            el.style.width = `${ov.wPct}%`;
+            el.style.left = `${ov.xPct}%`;
+            el.style.transform = `rotate(${ov.rotDeg}deg)`;
+          }
+          syncPasteSelectionControls();
+          return;
+        }
+
+        if (!pasteDragState) return;
+        const ov = pasteEditorDraftOverlays.find((o) => o.id === pasteDragState.ovId);
+        if (!ov) return;
+
+        if (pasteDragState.mode === 'rotate') {
+          const curAngle = Math.atan2(e.clientY - pasteDragState.centerY, e.clientX - pasteDragState.centerX) * (180 / Math.PI);
+          const nextRot = normalizeAngleDeg(pasteDragState.origRotDeg + (curAngle - pasteDragState.startPointerAngle));
+          ov.rotDeg = nextRot;
+          const el = pdfPasteOverlayLayer.querySelector(`[data-ov-id="${ov.id}"]`);
+          if (el) {
+            el.style.transform = `rotate(${ov.rotDeg}deg)`;
+          }
+          syncPasteSelectionControls();
+          return;
+        }
+
+        if (pasteDragState.mode === 'resize') {
+          const dxPct = ((e.clientX - pasteDragState.startX) / pasteDragState.stageW) * 100;
+          const nextW = Math.max(8, Math.min(100 - ov.xPct, pasteDragState.origWPct + dxPct));
+          ov.wPct = nextW;
+          const el = pdfPasteOverlayLayer.querySelector(`[data-ov-id="${ov.id}"]`);
+          if (el) {
+            el.style.width = `${ov.wPct}%`;
+          }
+          syncPasteSelectionControls();
+          return;
+        }
+
+        const dxPct = ((e.clientX - pasteDragState.startX) / pasteDragState.stageW) * 100;
+        const dyPct = ((e.clientY - pasteDragState.startY) / pasteDragState.stageH) * 100;
+        ov.xPct = Math.max(0, Math.min(100 - ov.wPct, pasteDragState.origXPct + dxPct));
+        ov.yPct = Math.max(0, Math.min(95, pasteDragState.origYPct + dyPct));
+        const el = pdfPasteOverlayLayer.querySelector(`[data-ov-id="${ov.id}"]`);
+        if (el) {
+          el.style.left = `${ov.xPct}%`;
+          el.style.top = `${ov.yPct}%`;
+        }
+      });
+
+      const endPastePointer = (e) => {
+        pasteActivePointers.delete(e.pointerId);
+        if (pasteActivePointers.size < 2) {
+          pastePinchState = null;
+        }
+        pasteDragState = null;
+      };
+      window.addEventListener('pointerup', endPastePointer);
+      window.addEventListener('pointercancel', endPastePointer);
+    }
+
+    if (pdfPasteScaleSlider) {
+      pdfPasteScaleSlider.addEventListener('input', () => {
+        const ov = pasteEditorDraftOverlays.find((o) => o.id === pasteEditorSelectedId);
+        if (!ov) return;
+        const w = Math.max(8, Math.min(100, Number(pdfPasteScaleSlider.value) || 40));
+        ov.wPct = w;
+        if (ov.xPct + ov.wPct > 100) ov.xPct = Math.max(0, 100 - ov.wPct);
+        if (pdfPasteScaleVal) pdfPasteScaleVal.textContent = `${w}%`;
+        const el = pdfPasteOverlayLayer && pdfPasteOverlayLayer.querySelector(`[data-ov-id="${ov.id}"]`);
+        if (el) {
+          el.style.width = `${ov.wPct}%`;
+          el.style.left = `${ov.xPct}%`;
+        }
+      });
+    }
+
+    if (pdfPasteRotateSlider) {
+      pdfPasteRotateSlider.addEventListener('input', () => {
+        const ov = pasteEditorDraftOverlays.find((o) => o.id === pasteEditorSelectedId);
+        if (!ov) return;
+        const deg = normalizeAngleDeg(pdfPasteRotateSlider.value);
+        ov.rotDeg = deg;
+        if (pdfPasteRotateVal) pdfPasteRotateVal.textContent = `${deg}°`;
+        const el = pdfPasteOverlayLayer && pdfPasteOverlayLayer.querySelector(`[data-ov-id="${ov.id}"]`);
+        if (el) {
+          el.style.transform = `rotate(${deg}deg)`;
+        }
+      });
+    }
+
+    if (pdfPasteRotateResetBtn) {
+      pdfPasteRotateResetBtn.addEventListener('click', () => {
+        const ov = pasteEditorDraftOverlays.find((o) => o.id === pasteEditorSelectedId);
+        if (!ov) return;
+        ov.rotDeg = 0;
+        syncPasteSelectionControls();
+        const el = pdfPasteOverlayLayer && pdfPasteOverlayLayer.querySelector(`[data-ov-id="${ov.id}"]`);
+        if (el) {
+          el.style.transform = 'rotate(0deg)';
+        }
+      });
+    }
+
+    if (pdfPasteRemoveSelectedBtn) {
+        pdfPasteRemoveSelectedBtn.classList.toggle('hidden', !sel);
+      }
+      if (pdfPasteSizeRow) {
+        pdfPasteSizeRow.classList.toggle('hidden', !sel);
+      }
+      if (sel && pdfPasteScaleSlider && pdfPasteScaleVal) {
+        const w = Math.round(sel.wPct || 40);
+        pdfPasteScaleSlider.value = String(w);
+        pdfPasteScaleVal.textContent = `${w}%`;
+      }
+    }
+
+    function renderPdfPasteOverlays() {
+      if (!pdfPasteOverlayLayer) return;
+      pdfPasteOverlayLayer.innerHTML = '';
+      pasteEditorDraftOverlays.forEach((ov) => {
+        const isSel = ov.id === pasteEditorSelectedId;
+        const wrap = document.createElement('div');
+        wrap.dataset.ovId = ov.id;
+        wrap.style.cssText = `position:absolute;left:${ov.xPct}%;top:${ov.yPct}%;width:${ov.wPct}%;touch-action:none;cursor:move;`;
+        wrap.className = isSel
+          ? 'ring-2 ring-cyan-400 shadow-lg rounded-xs'
+          : 'ring-1 ring-white/50 rounded-xs';
+
+        const handleHtml = isSel
+          ? `<div data-ov-resize="${ov.id}" title="拖曳調整大小" style="position:absolute;right:-11px;bottom:-11px;width:24px;height:24px;border-radius:999px;background:#06b6d4;border:2px solid #ffffff;cursor:nwse-resize;touch-action:none;z-index:8;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,0.45);">
+               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#0f172a" stroke-width="2.6"><path d="M21 15v6h-6M21 21L14 14M3 9V3h6M3 3l7 7"/></svg>
+             </div>`
+          : '';
+
+        wrap.innerHTML = `<img src="${ov.dataUrl}" alt="" class="block w-full h-auto pointer-events-none select-none" draggable="false" />${handleHtml}`;
+        pdfPasteOverlayLayer.appendChild(wrap);
+      });
+      syncPasteSelectionControls();
+    }
+
+    function addOverlayDataUrlToDraft(dataUrl) {
+      if (!dataUrl) return;
+      const newOv = {
+        id: 'ov_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7),
+        dataUrl,
+        xPct: 25,
+        yPct: 25,
+        wPct: 40
+      };
+      pasteEditorDraftOverlays.push(newOv);
+      pasteEditorSelectedId = newOv.id;
+      renderPdfPasteOverlays();
+    }
+
+    function closePdfPasteModal() {
+      pasteEditorPdfId = null;
+      pasteEditorPageIdx = -1;
+      pasteEditorDraftOverlays = [];
+      pasteEditorSelectedId = null;
+      pasteDragState = null;
+      closeModalByLayer('pdfPagePaste', false);
+    }
+
+    async function openPdfPagePasteModal(pdfId, pageIdx) {
+      const pdfItem = directPdfFiles.find((f) => f.id === pdfId);
+      if (!pdfItem || !pdfPagePasteModal) return;
+
+      pasteEditorPdfId = pdfId;
+      pasteEditorPageIdx = pageIdx;
+      const existing = (Array.isArray(pdfItem.pageOverlays) && Array.isArray(pdfItem.pageOverlays[pageIdx]))
+        ? pdfItem.pageOverlays[pageIdx]
+        : [];
+      pasteEditorDraftOverlays = existing.map((o) => Object.assign({}, o));
+      pasteEditorSelectedId = pasteEditorDraftOverlays.length > 0
+        ? pasteEditorDraftOverlays[pasteEditorDraftOverlays.length - 1].id
+        : null;
+
+      if (pdfPastePageInfo) {
+        pdfPastePageInfo.textContent = `（第 ${pageIdx + 1} / ${pdfItem.pageCount || '?'} 頁）`;
+      }
+
+      pdfPagePasteModal.classList.remove('hidden');
+      pushHistoryLayer('pdfPagePaste');
+
+      const rot = ((Array.isArray(pdfItem.pageRotations) ? pdfItem.pageRotations[pageIdx] : 0) || 0) % 360;
+      let bgUrl = (Array.isArray(pdfItem.pageThumbs) && pdfItem.pageThumbs[pageIdx]) || '';
+      if (typeof pdfjsLib !== 'undefined') {
+        try {
+          pdfjsLib.GlobalWorkerOptions.workerSrc =
+            'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+          const copyBuf = pdfItem.arrayBuffer.slice(0);
+          const pdfDoc = await pdfjsLib.getDocument({ data: copyBuf }).promise;
+          const page = await pdfDoc.getPage(pageIdx + 1);
+          const baseVp = page.getViewport({ scale: 1 });
+          const scale = Math.min(2.0, 1200 / Math.max(baseVp.width, baseVp.height));
+          const vp = page.getViewport({ scale, rotation: (page.rotate + rot) % 360 });
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(60, Math.floor(vp.width));
+          canvas.height = Math.max(60, Math.floor(vp.height));
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          await page.render({ canvasContext: ctx, viewport: vp }).promise;
+          bgUrl = canvas.toDataURL('image/jpeg', 0.85);
+          canvas.width = 0;
+          canvas.height = 0;
+        } catch (err) {
+          console.warn('產生貼圖背景預覽失敗:', err);
+        }
+      }
+      if (pdfPasteBgImg) {
+        pdfPasteBgImg.src = bgUrl;
+      }
+      renderPdfPasteOverlays();
+    }
+
+    let pastePinchState = null;
+    const pasteActivePointers = new Map();
+
+    if (pdfPasteOverlayLayer) {
+      pdfPasteOverlayLayer.addEventListener('pointerdown', (e) => {
+        const resizeHandle = e.target.closest('[data-ov-resize]');
+        if (resizeHandle) {
+          e.preventDefault();
+          e.stopPropagation();
+          const ovId = resizeHandle.getAttribute('data-ov-resize');
+          pasteEditorSelectedId = ovId;
+          renderPdfPasteOverlays();
+          const ov = pasteEditorDraftOverlays.find((o) => o.id === ovId);
+          if (!ov) return;
+          const rect = pdfPasteOverlayLayer.getBoundingClientRect();
+          pasteDragState = {
+            mode: 'resize',
+            ovId,
+            startX: e.clientX,
+            startY: e.clientY,
+            origXPct: ov.xPct,
+            origYPct: ov.yPct,
+            origWPct: ov.wPct || 40,
+            stageW: Math.max(1, rect.width),
+            stageH: Math.max(1, rect.height)
+          };
+          return;
+        }
+
+        const box = e.target.closest('[data-ov-id]');
+        if (!box) return;
+        e.preventDefault();
+        const ovId = box.getAttribute('data-ov-id');
+        pasteEditorSelectedId = ovId;
+        renderPdfPasteOverlays();
+        const ov = pasteEditorDraftOverlays.find((o) => o.id === ovId);
+        if (!ov) return;
+        const rect = pdfPasteOverlayLayer.getBoundingClientRect();
+
+        pasteActivePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, ovId });
+        if (pasteActivePointers.size === 2) {
+          const pts = Array.from(pasteActivePointers.values());
+          const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          pastePinchState = {
+            ovId,
+            startDist: Math.max(10, dist),
+            origWPct: ov.wPct || 40,
+            origXPct: ov.xPct
+          };
+          pasteDragState = null;
+          return;
+        }
+
+        pasteDragState = {
+          mode: 'move',
+          ovId,
+          startX: e.clientX,
+          startY: e.clientY,
+          origXPct: ov.xPct,
+          origYPct: ov.yPct,
+          origWPct: ov.wPct || 40,
+          stageW: Math.max(1, rect.width),
+          stageH: Math.max(1, rect.height)
+        };
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        if (pasteActivePointers.has(e.pointerId)) {
+          const prev = pasteActivePointers.get(e.pointerId);
+          pasteActivePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, ovId: prev.ovId });
+        }
+
+        if (pastePinchState && pasteActivePointers.size >= 2) {
+          const ov = pasteEditorDraftOverlays.find((o) => o.id === pastePinchState.ovId);
+          if (!ov) return;
+          const pts = Array.from(pasteActivePointers.values());
+          const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          const scale = dist / pastePinchState.startDist;
+          const nextW = Math.max(8, Math.min(100, pastePinchState.origWPct * scale));
+          ov.wPct = nextW;
+          if (ov.xPct + ov.wPct > 100) ov.xPct = Math.max(0, 100 - ov.wPct);
+          const el = pdfPasteOverlayLayer.querySelector(`[data-ov-id="${ov.id}"]`);
+          if (el) {
+            el.style.width = `${ov.wPct}%`;
+            el.style.left = `${ov.xPct}%`;
+          }
+          syncPasteSelectionControls();
+          return;
+        }
+
+        if (!pasteDragState) return;
+        const ov = pasteEditorDraftOverlays.find((o) => o.id === pasteDragState.ovId);
+        if (!ov) return;
+
+        if (pasteDragState.mode === 'resize') {
+          const dxPct = ((e.clientX - pasteDragState.startX) / pasteDragState.stageW) * 100;
+          const nextW = Math.max(8, Math.min(100 - ov.xPct, pasteDragState.origWPct + dxPct));
+          ov.wPct = nextW;
+          const el = pdfPasteOverlayLayer.querySelector(`[data-ov-id="${ov.id}"]`);
+          if (el) {
+            el.style.width = `${ov.wPct}%`;
+          }
+          syncPasteSelectionControls();
+          return;
+        }
+
+        const dxPct = ((e.clientX - pasteDragState.startX) / pasteDragState.stageW) * 100;
+        const dyPct = ((e.clientY - pasteDragState.startY) / pasteDragState.stageH) * 100;
+        ov.xPct = Math.max(0, Math.min(100 - ov.wPct, pasteDragState.origXPct + dxPct));
+        ov.yPct = Math.max(0, Math.min(95, pasteDragState.origYPct + dyPct));
+        const el = pdfPasteOverlayLayer.querySelector(`[data-ov-id="${ov.id}"]`);
+        if (el) {
+          el.style.left = `${ov.xPct}%`;
+          el.style.top = `${ov.yPct}%`;
+        }
+      });
+
+      const endPastePointer = (e) => {
+        pasteActivePointers.delete(e.pointerId);
+        if (pasteActivePointers.size < 2) {
+          pastePinchState = null;
+        }
+        pasteDragState = null;
+      };
+      window.addEventListener('pointerup', endPastePointer);
+      window.addEventListener('pointercancel', endPastePointer);
+    }
+
+    if (pdfPasteScaleSlider) {
+      pdfPasteScaleSlider.addEventListener('input', () => {
+        const ov = pasteEditorDraftOverlays.find((o) => o.id === pasteEditorSelectedId);
+        if (!ov) return;
+        const w = Math.max(8, Math.min(100, Number(pdfPasteScaleSlider.value) || 40));
+        ov.wPct = w;
+        if (ov.xPct + ov.wPct > 100) ov.xPct = Math.max(0, 100 - ov.wPct);
+        if (pdfPasteScaleVal) pdfPasteScaleVal.textContent = `${w}%`;
+        const el = pdfPasteOverlayLayer && pdfPasteOverlayLayer.querySelector(`[data-ov-id="${ov.id}"]`);
+        if (el) {
+          el.style.width = `${ov.wPct}%`;
+          el.style.left = `${ov.xPct}%`;
+        }
+      });
+    }
+
+    if (pdfPasteRemoveSelectedBtn) {
       pdfPasteRemoveSelectedBtn.addEventListener('click', () => {
         if (!pasteEditorSelectedId) return;
         pasteEditorDraftOverlays = pasteEditorDraftOverlays.filter((o) => o.id !== pasteEditorSelectedId);
