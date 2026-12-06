@@ -363,7 +363,15 @@
         showStatus(`正在合併第 ${i + 1} / ${directPdfFiles.length} 個 PDF（${item.name}）…`, 'info');
         const srcDoc = await PDFLib.PDFDocument.load(item.arrayBuffer, { ignoreEncryption: true });
         const copiedPages = await mergedPdf.copyPages(srcDoc, srcDoc.getPageIndices());
-        copiedPages.forEach((p) => mergedPdf.addPage(p));
+        const rots = Array.isArray(item.pageRotations) ? item.pageRotations : [];
+        copiedPages.forEach((p, pageIdx) => {
+          const extraDeg = ((rots[pageIdx] || 0) % 360 + 360) % 360;
+          if (extraDeg !== 0 && typeof PDFLib.degrees === 'function') {
+            const curAngle = (p.getRotation && typeof p.getRotation().angle === 'number') ? p.getRotation().angle : 0;
+            p.setRotation(PDFLib.degrees((curAngle + extraDeg) % 360));
+          }
+          mergedPdf.addPage(p);
+        });
         totalMergedPages += copiedPages.length;
       }
 
