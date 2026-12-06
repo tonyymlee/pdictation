@@ -1127,42 +1127,132 @@
       return total;
     }
 
-    function swapPdfSubpageOrder(curPos, delta) {
+    function movePdfSubpageToPos(fromPos, toPos) {
       if (!activePdfPagesId) return;
       const pdfItem = directPdfFiles.find((f) => f.id === activePdfPagesId);
       if (!pdfItem) return;
       ensurePdfItemPageArrays(pdfItem);
-      const pos = Number(curPos);
-      const step = Number(delta);
-      if (!Number.isInteger(pos) || !Number.isInteger(step)) return;
-      const targetPos = pos + step;
-      if (targetPos < 0 || targetPos >= pdfItem.pageOrder.length) return;
-      const tmp = pdfItem.pageOrder[pos];
-      pdfItem.pageOrder[pos] = pdfItem.pageOrder[targetPos];
-      pdfItem.pageOrder[targetPos] = tmp;
+      const a = Number(fromPos);
+      const b = Number(toPos);
+      if (!Number.isInteger(a) || !Number.isInteger(b)) return;
+      if (a === b || a < 0 || a >= pdfItem.pageOrder.length || b < 0 || b >= pdfItem.pageOrder.length) return;
+      const [moved] = pdfItem.pageOrder.splice(a, 1);
+      pdfItem.pageOrder.splice(b, 0, moved);
       invalidatePdfCache();
       renderPdfPagesGrid(pdfItem);
     }
 
+    function swapPdfSubpageOrder(curPos, delta) {
+      const pos = Number(curPos);
+      const step = Number(delta);
+      if (!Number.isInteger(pos) || !Number.isInteger(step)) return;
+      movePdfSubpageToPos(pos, pos + step);
+    }
+
+    let subpagePointerDrag = null;
+
+    function attachSubpageDragHandle(dragBtn, cardEl, getCurPos) {
+      if (!dragBtn || !cardEl) return;
+      dragBtn.addEventListener('pointerdown', (e) => {
+        if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+        e.preventDefault();
+        e.stopPropagation();
+        const startPos = getCurPos();
+        const rect = cardEl.getBoundingClientRect();
+        const ghost = document.createElement('div');
+        ghost.style.cssText = [
+          'position:fixed',
+          `left:${rect.left}px`,
+          `top:${rect.top}px`,
+          `width:${rect.width}px`,
+          `height:${rect.height}px`,
+          'z-index:90',
+          'pointer-events:none',
+          'opacity:0.85',
+          'transform:scale(1.03)',
+          'box-shadow:0 12px 28px rgba(0,0,0,0.55)',
+          'border-radius:12px',
+          'overflow:hidden'
+        ].join(';');
+        ghost.innerHTML = cardEl.innerHTML;
+        document.body.appendChild(ghost);
+        cardEl.style.opacity = '0.35';
+
+        subpagePointerDrag = {
+          startPos,
+          ghost,
+          cardEl,
+          offsetX: e.clientX - rect.left,
+          offsetY: e.clientY - rect.top,
+          hoverPos: startPos
+        };
+      });
+    }
+
+    if (!window.__pdfSubpageDragBound) {
+      window.__pdfSubpageDragBound = true;
+      window.addEventListener('pointermove', (e) => {
+        if (!subpagePointerDrag) return;
+        e.preventDefault();
+        const { ghost, offsetX, offsetY } = subpagePointerDrag;
+        ghost.style.left = `${e.clientX - offsetX}px`;
+        ghost.style.top = `${e.clientY - offsetY}px`;
+
+        const gridEl = document.getElementById('pdfPagesGrid');
+        if (!gridEl) return;
+        const cards = Array.from(gridEl.querySelectorAll('.pdf-subpage-card'));
+        let targetPos = subpagePointerDrag.startPos;
+        for (let i = 0; i < cards.length; i++) {
+          const r = cards[i].getBoundingClientRect();
+          if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
+            targetPos = i;
+            break;
+          }
+        }
+        subpagePointerDrag.hoverPos = targetPos;
+        cards.forEach((c, idx) => {
+          c.classList.toggle('ring-2', idx === targetPos && idx !== subpagePointerDrag.startPos);
+          c.classList.toggle('ring-cyan-400', idx === targetPos && idx !== subpagePointerDrag.startPos);
+        });
+      }, { passive: false });
+
+      const finishSubpageDrag = () => {
+        if (!subpagePointerDrag) return;
+        const { startPos, hoverPos, ghost, cardEl } = subpagePointerDrag;
+        subpagePointerDrag = null;
+        try { ghost.remove(); } catch (_) {}
+        if (cardEl) cardEl.style.opacity = '';
+        const gridEl = document.getElementById('pdfPagesGrid');
+        if (gridEl) {
+          gridEl.querySelectorAll('.pdf-subpage-card').forEach((c) => {
+            c.classList.remove('ring-2', 'ring-cyan-400');
+          });
+        }
+        if (hoverPos !== undefined && hoverPos !== startPos) {
+          movePdfSubpageToPos(startPos, hoverPos);
+        }
+      };
+
+      window.addEventListener('pointerup', finishSubpageDrag);
+      window.addEventListener('pointercancel', finishSubpageDrag);
+    }
+
     function initPdfPagesSortable(pdfItem) {
       const gridEl = document.getElementById('pdfPagesGrid');
-      const modalEl = document.getElementById('pdfPagesModal');
       if (!gridEl || typeof Sortable === 'undefined') return;
       if (pdfPagesSortable) {
         try { pdfPagesSortable.destroy(); } catch (_) {}
         pdfPagesSortable = null;
       }
       pdfPagesSortable = new Sortable(gridEl, {
-        animation: 150,
+        animation: 160,
         draggable: '.pdf-subpage-card',
         handle: '.pdf-subpage-drag',
         forceFallback: true,
-        fallbackOnBody: false,
-        appendTo: modalEl || document.body,
-        fallbackTolerance: 3,
-        delay: 0,
-        delayOnTouchOnly: false,
-        touchStartThreshold: 2,
+        fallbackOnBody: true,
+        fallbackTolerance: 4,
+        delay: 100,
+        delayOnTouchOnly: true,
         onEnd: function (evt) {
           if (!activePdfPagesId) return;
           const item = directPdfFiles.find((f) => f.id === activePdfPagesId);
@@ -1276,9 +1366,12 @@
             </div>
           </div>
         `;
+        const curPosCapture = pos;
+        const dragBtn = cell.querySelector('.pdf-subpage-drag');
+        attachSubpageDragHandle(dragBtn, cell, () => curPosCapture);
+
         const upBtn = cell.querySelector('.pdf-move-up-btn');
         const downBtn = cell.querySelector('.pdf-move-down-btn');
-        const curPosCapture = pos;
         if (upBtn && curPosCapture > 0) {
           upBtn.addEventListener('click', (ev) => {
             ev.preventDefault();
