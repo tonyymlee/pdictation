@@ -1671,9 +1671,15 @@ brightnessSlider.addEventListener('input', () => {
             logoTapTimer = null;
           }
           hiddenToolsUnlocked = !hiddenToolsUnlocked;
-          syncHiddenToolsVisibility();
+          // 切回隱藏模式時，若先前開著「合併」，自動退出合併模式並還原全部工具與按鈕
+          if (!hiddenToolsUnlocked && directPdfMergeMode) {
+            directPdfMergeMode = false;
+            syncMergeModeUI();
+          } else {
+            syncHiddenToolsVisibility();
+          }
           if (typeof showStatus === 'function') {
-            showStatus(hiddenToolsUnlocked ? '已顯示隱藏功能（水／註解／合併）' : '已隱藏功能', 'info');
+            showStatus(hiddenToolsUnlocked ? '已顯示隱藏功能（水／註解／合併）' : '已隱藏功能並還原工具列', 'info');
           }
         }
       });
