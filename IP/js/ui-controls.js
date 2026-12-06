@@ -1527,7 +1527,11 @@ brightnessSlider.addEventListener('input', () => {
     function setElVisible(el, visible) {
       if (!el) return;
       el.classList.toggle('hidden', !visible);
-      el.style.display = visible ? 'block' : 'none';
+      if (visible) {
+        el.style.display = (el.id === 'configImportExportBar') ? 'flex' : 'block';
+      } else {
+        el.style.display = 'none';
+      }
     }
 
     function syncHiddenToolsVisibility() {
@@ -2103,7 +2107,7 @@ brightnessSlider.addEventListener('input', () => {
             if (err && err.name === 'AbortError') return;
           }
         }
-        configCsvInput.setAttribute('accept', 'text/csv,text/comma-separated-values,application/csv');
+        configCsvInput.setAttribute('accept', '.csv');
         configCsvInput.value = '';
         configCsvInput.click();
       });
