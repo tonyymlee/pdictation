@@ -9,7 +9,7 @@
   <meta http-equiv="Expires" content="0" />
   <script>
     (function () {
-      var APP_VERSION = '2026.12.05.96'; // 每次更新修改此版本號
+      var APP_VERSION = '2026.12.05.97'; // 每次更新修改此版本號
       var STORAGE_KEY = 'pdfmerge_app_version';
       var saved = null;
       try { saved = localStorage.getItem(STORAGE_KEY); } catch (_) {}
@@ -801,19 +801,6 @@
         <button id="pdfPasteRemoveSelectedBtn" type="button" class="hidden touch-btn px-3 py-1.5 rounded-xl bg-rose-950/70 hover:bg-rose-900 text-rose-300 border border-rose-700/60 text-xs font-semibold transition-colors">
           刪除選取圖片
         </button>
-      </div>
-
-      <div id="pdfPasteSizeRow" class="hidden max-w-xl mx-auto flex items-center gap-2">
-        <span class="text-[11px] text-slate-400 shrink-0 w-12">圖片寬度</span>
-        <input id="pdfPasteScaleSlider" type="range" min="8" max="100" step="1" value="40" class="flex-1 accent-cyan-400 cursor-pointer h-1.5 bg-slate-700 rounded-lg" />
-        <span id="pdfPasteScaleVal" class="text-[11px] font-bold text-cyan-300 tabular-nums w-11 text-right">40%</span>
-      </div>
-
-      <div id="pdfPasteRotateRow" class="hidden max-w-xl mx-auto flex items-center gap-2">
-        <span class="text-[11px] text-slate-400 shrink-0 w-12">旋轉角度</span>
-        <input id="pdfPasteRotateSlider" type="range" min="-180" max="180" step="1" value="0" class="flex-1 accent-amber-400 cursor-pointer h-1.5 bg-slate-700 rounded-lg" />
-        <span id="pdfPasteRotateVal" class="text-[11px] font-bold text-amber-300 tabular-nums w-11 text-right">0°</span>
-        <button id="pdfPasteRotateResetBtn" type="button" class="touch-btn px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-semibold shrink-0">0°</button>
       </div>
 
       <div class="max-w-md mx-auto flex items-center gap-2.5">
