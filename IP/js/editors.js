@@ -792,60 +792,47 @@
       });
     }
 
-    function burnCropDraftOverlaysIntoDataUrl(baseDataUrl, rectToUse, fullOrigImg) {
-      return new Promise(async (resolve) => {
-        if (!Array.isArray(cropDraftOverlays) || cropDraftOverlays.length === 0) {
-          resolve(baseDataUrl);
-          return;
+    async function compositeCropDraftOverlaysOntoImage(baseImg) {
+      if (!baseImg || !Array.isArray(cropDraftOverlays) || cropDraftOverlays.length === 0) {
+        return { imgEl: baseImg, dataUrl: baseImg ? baseImg.src : '' };
+      }
+      const w = baseImg.naturalWidth;
+      const h = baseImg.naturalHeight;
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(baseImg, 0, 0, w, h);
+
+      for (const ov of cropDraftOverlays) {
+        if (!ov) continue;
+        let ovImg = ov.img;
+        if ((!ovImg || !ovImg.complete || !ovImg.naturalWidth) && ov.dataUrl) {
+          ovImg = await loadImageElement(ov.dataUrl);
         }
-        try {
-          const baseImg = await loadImageElement(baseDataUrl);
-          const w = baseImg.naturalWidth;
-          const h = baseImg.naturalHeight;
-          const fullSrcW = (fullOrigImg && fullOrigImg.naturalWidth) || w;
-          const fullSrcH = (fullOrigImg && fullOrigImg.naturalHeight) || h;
-          const c = document.createElement('canvas');
-          c.width = w;
-          c.height = h;
-          const ctx = c.getContext('2d');
-          ctx.drawImage(baseImg, 0, 0, w, h);
+        if (!ovImg || !ovImg.naturalWidth) continue;
 
-          const cropBox = rectToUse || { left: 0, top: 0, right: 1, bottom: 1 };
-          const boxW = Math.max(0.01, cropBox.right - cropBox.left);
-          const boxH = Math.max(0.01, cropBox.bottom - cropBox.top);
+        const ow = w * ((Number(ov.wPct) || 35) / 100);
+        const aspect = (ovImg.naturalHeight || 1) / Math.max(1, ovImg.naturalWidth || 1);
+        const oh = ow * aspect;
+        const ox = w * ((Number(ov.xPct) || 25) / 100);
+        const oy = h * ((Number(ov.yPct) || 25) / 100);
+        const cx = ox + ow / 2;
+        const cy = oy + oh / 2;
+        const deg = Number(ov.rotDeg) || 0;
 
-          for (const ov of cropDraftOverlays) {
-            if (!ov || !ov.img) continue;
-            // Full-image normalized coords -> cropped-image normalized coords
-            const fullW = (Number(ov.wPct) || 35) / 100;
-            const fullX = (Number(ov.xPct) || 25) / 100;
-            const fullY = (Number(ov.yPct) || 25) / 100;
-            const aspect = (ov.img.naturalHeight || 1) / Math.max(1, ov.img.naturalWidth || 1);
-            const fullH = (fullW * fullSrcW * aspect) / Math.max(1, fullSrcH);
+        ctx.save();
+        ctx.translate(cx, cy);
+        if (deg !== 0) ctx.rotate((deg * Math.PI) / 180);
+        ctx.drawImage(ovImg, -ow / 2, -oh / 2, ow, oh);
+        ctx.restore();
+      }
 
-            const ow = (fullW / boxW) * w;
-            const oh = (fullH / boxH) * h;
-            const ox = ((fullX - cropBox.left) / boxW) * w;
-            const oy = ((fullY - cropBox.top) / boxH) * h;
-            const cx = ox + ow / 2;
-            const cy = oy + oh / 2;
-            const deg = Number(ov.rotDeg) || 0;
-            ctx.save();
-            ctx.translate(cx, cy);
-            if (deg !== 0) ctx.rotate((deg * Math.PI) / 180);
-            ctx.drawImage(ov.img, -ow / 2, -oh / 2, ow, oh);
-            ctx.restore();
-          }
-
-          const out = c.toDataURL('image/jpeg', 0.92);
-          c.width = 0;
-          c.height = 0;
-          resolve(out);
-        } catch (err) {
-          console.error('合成貼圖失敗:', err);
-          resolve(baseDataUrl);
-        }
-      });
+      const dataUrl = c.toDataURL('image/jpeg', 0.94);
+      c.width = 0;
+      c.height = 0;
+      const imgEl = await loadImageElement(dataUrl);
+      return { imgEl, dataUrl };
     }
 
     if (cropApplyBtn) cropApplyBtn.addEventListener('click', async () => {
@@ -864,20 +851,28 @@
       const quadToUse = isFullFrame ? null : cloneQuad(activeCropQuad);
       const rectToUse = isFullFrame ? null : quadToBoundingRect(activeCropQuad);
 
+      const hasPastedOverlays = Array.isArray(cropDraftOverlays) && cropDraftOverlays.length > 0;
+      const composited = hasPastedOverlays
+        ? await compositeCropDraftOverlaysOntoImage(activeCropImg)
+        : { imgEl: activeCropImg, dataUrl: activeCropImg.src };
+
+      const overlayEl = images[idx].drawOverlayDataUrl
+        ? await loadImageWithRotation(images[idx].drawOverlayDataUrl, 0)
+        : null;
+
       const processed = processImageWithRectAndFilter(
-        activeCropImg,
+        composited.imgEl,
         rectToUse,
         activeCropFilter,
         globalBrightness + (images[idx].brightnessOffset || 0),
         globalSharpness,
         getTextBrightnessOffset(),
-        null,
+        overlayEl,
         isWarped ? quadToUse : null
       );
 
       if (processed) {
-        const finalUrl = await burnCropDraftOverlaysIntoDataUrl(processed.dataUrl, rectToUse, activeCropImg);
-        images[idx].dataUrl = finalUrl;
+        images[idx].dataUrl = processed.dataUrl;
         images[idx].width = processed.width;
         images[idx].height = processed.height;
         images[idx].scanFilter = activeCropFilter;
@@ -886,8 +881,8 @@
         images[idx].rotation = 0;
         images[idx].cropRect = rectToUse;
         images[idx].cropQuad = isWarped ? quadToUse : null;
-        if (activeCropImg.src) {
-          images[idx].originalDataUrl = activeCropImg.src;
+        if (composited.dataUrl) {
+          images[idx].originalDataUrl = composited.dataUrl;
         }
       }
 
@@ -896,7 +891,12 @@
       invalidatePdfCache();
       renderGrid();
       closeCropModal(false);
-      showStatus(isWarped ? '已完成透視校正拉正與裁切。' : '已更新矩形裁切與掃描效果。', 'success');
+      showStatus(
+        hasPastedOverlays
+          ? '已貼上圖片並更新裁切效果。'
+          : (isWarped ? '已完成透視校正拉正與裁切。' : '已更新矩形裁切與掃描效果。'),
+        'success'
+      );
     });
 
     // =========================================================================
