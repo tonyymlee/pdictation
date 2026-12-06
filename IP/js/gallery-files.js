@@ -1096,12 +1096,24 @@
       }
     }
 
+    const pdfPagesAllCycleAngles = [0, 90, 270];
+    let pdfPagesAllCycleIdx = 0;
+
+    function syncPdfPagesAllBtnLabel() {
+      const btn = document.getElementById('pdfPagesResetAllBtn');
+      if (!btn) return;
+      const deg = pdfPagesAllCycleAngles[pdfPagesAllCycleIdx] ?? 0;
+      btn.textContent = `全部 ${deg}°`;
+    }
+
     async function openPdfPagesModal(pdfId) {
       const pdfItem = directPdfFiles.find((f) => f.id === pdfId);
       const modalEl = document.getElementById('pdfPagesModal');
       if (!pdfItem || !modalEl) return;
 
       activePdfPagesId = pdfId;
+      pdfPagesAllCycleIdx = 0;
+      syncPdfPagesAllBtnLabel();
       const myToken = ++activePdfPagesToken;
       modalEl.classList.remove('hidden');
       pushHistoryLayer('pdfPages');
@@ -1170,7 +1182,10 @@
         if (!activePdfPagesId) return;
         const pdfItem = directPdfFiles.find((f) => f.id === activePdfPagesId);
         if (!pdfItem) return;
-        pdfItem.pageRotations = new Array(pdfItem.pageCount || 0).fill(0);
+        pdfPagesAllCycleIdx = (pdfPagesAllCycleIdx + 1) % pdfPagesAllCycleAngles.length;
+        const targetDeg = pdfPagesAllCycleAngles[pdfPagesAllCycleIdx];
+        pdfItem.pageRotations = new Array(pdfItem.pageCount || 0).fill(targetDeg);
+        syncPdfPagesAllBtnLabel();
         invalidatePdfCache();
         renderPdfPagesGrid(pdfItem);
       });
