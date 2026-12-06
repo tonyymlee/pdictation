@@ -9,7 +9,7 @@
   <meta http-equiv="Expires" content="0" />
   <script>
     (function () {
-      var APP_VERSION = '2026.12.05.80'; // 每次更新修改此版本號
+      var APP_VERSION = '2026.12.05.81'; // 每次更新修改此版本號
       var STORAGE_KEY = 'pdfmerge_app_version';
       var saved = null;
       try { saved = localStorage.getItem(STORAGE_KEY); } catch (_) {}
@@ -709,7 +709,37 @@
     </div>
   </div>
 
-  <!-- 離開網站確認視窗（手機返回鍵於主畫面時顯示） -->
+    <!-- 合併 PDF 單頁旋轉檢視視窗 -->
+  <div id="pdfPagesModal" class="hidden fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-sm flex flex-col">
+    <div class="px-3.5 sm:px-4 py-3 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
+      <div class="min-w-0">
+        <h3 class="text-sm sm:text-base font-bold text-white truncate">檢視與旋轉單頁 <span id="pdfPagesModalCount" class="font-semibold text-cyan-300"></span></h3>
+        <p id="pdfPagesModalTitle" class="text-[11px] text-slate-400 truncate mt-0.5"></p>
+      </div>
+      <button id="closePdfPagesModalBtn" type="button" class="touch-btn w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center shrink-0" aria-label="關閉">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+
+    <div id="pdfPagesScroll" class="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 sm:p-5">
+      <div id="pdfPagesGrid" class="max-w-5xl mx-auto grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4"></div>
+    </div>
+
+    <div class="px-4 py-3 bg-slate-900 border-t border-slate-800 shrink-0" style="padding-bottom: max(0.875rem, env(safe-area-inset-bottom));">
+      <div class="max-w-md mx-auto flex items-center gap-2.5">
+        <button id="pdfPagesResetAllBtn" type="button" class="touch-btn py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700">
+          全部重設 0°
+        </button>
+        <button id="pdfPagesDoneBtn" type="button" class="touch-btn flex-1 py-2.5 px-4 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-900 text-sm font-bold shadow-sm">
+          完成
+        </button>
+      </div>
+    </div>
+  </div>
+
+<!-- 離開網站確認視窗（手機返回鍵於主畫面時顯示） -->
   <div id="exitConfirmModal" class="hidden fixed inset-0 z-[60] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white dark:bg-slate-900 w-full max-w-sm rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden animate-fade-in">
       <div class="px-5 pt-5 pb-2">
