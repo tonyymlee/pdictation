@@ -582,9 +582,11 @@
       }, 5000);
     }
 
-    showFilenameShortcuts('科');
+    const bootSubj = (typeof DEFAULT_APP_CONFIG !== 'undefined' && DEFAULT_APP_CONFIG.defaultSubject) || '科';
+    const bootItem = (typeof DEFAULT_APP_CONFIG !== 'undefined' && DEFAULT_APP_CONFIG.defaultItem) || '科工';
+    showFilenameShortcuts(bootSubj);
     if (typeof highlightActiveMainShortcut === 'function') {
-      highlightActiveMainShortcut('科', '科工');
+      highlightActiveMainShortcut(bootSubj, bootItem);
     }
     renderGrid();
   

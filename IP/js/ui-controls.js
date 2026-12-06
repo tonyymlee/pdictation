@@ -9,22 +9,59 @@
     const filenameSubShortcuts = document.getElementById('filenameSubShortcuts');
     let detectedFilenameLang = '科'; // 'C' | 'E' | 'M' | '人' | '科' | null
 
-    // 顯示標籤 ↔ 內部代碼
-    const filenameLangCycle = [
-      { code: 'C', label: '中' },
-      { code: 'E', label: '英' },
-      { code: 'M', label: '數' },
-      { code: '人', label: '人' },
-      { code: '科', label: '科' }
-    ];
+    // 顯示標籤 ↔ 內部代碼（可由 CSV `subjects` 動態增改，例如 C:中|E:英|M:數|人:人|科:科|音:音）
+    const filenameDynamicShortcuts = document.getElementById('filenameDynamicShortcuts');
+    let filenameLangCycle = Array.isArray(DEFAULT_APP_CONFIG.subjects) && DEFAULT_APP_CONFIG.subjects.length > 0
+      ? DEFAULT_APP_CONFIG.subjects.map((s) => ({ code: s.code, label: s.label || s.code }))
+      : [
+          { code: 'C', label: '中' },
+          { code: 'E', label: '英' },
+          { code: 'M', label: '數' },
+          { code: '人', label: '人' },
+          { code: '科', label: '科' }
+        ];
 
-    const filenameShortcutWraps = {
+    const builtInShortcutWraps = {
       C: filenameZhShortcuts,
       E: filenameEnShortcuts,
       M: filenameMShortcuts,
       '人': filenameRenShortcuts,
       '科': filenameKeShortcuts
     };
+
+    function getShortcutWrapForCode(code) {
+      return builtInShortcutWraps[code] || filenameDynamicShortcuts;
+    }
+
+    function escapeRegexStr(s) {
+      return String(s).replace(/[.*+?^${}()|[\]\]/g, '\$&');
+    }
+
+    function getAllSubjectCodes() {
+      const set = new Set(['C', 'E', 'M', '人', '科']);
+      filenameLangCycle.forEach((s) => { if (s && s.code) set.add(s.code); });
+      if (DEFAULT_APP_CONFIG.defaultSubject) set.add(DEFAULT_APP_CONFIG.defaultSubject);
+      return Array.from(set);
+    }
+
+    function normalizeMatchedLang(rawLang) {
+      const codes = getAllSubjectCodes();
+      const exact = codes.find((c) => c === rawLang);
+      if (exact) return exact;
+      const upper = codes.find((c) => c.toUpperCase() === String(rawLang || '').toUpperCase());
+      return upper || rawLang;
+    }
+
+    function buildSubjectCharClass() {
+      const chars = new Set();
+      getAllSubjectCodes().forEach((c) => {
+        if (!c) return;
+        chars.add(escapeRegexStr(c));
+        chars.add(escapeRegexStr(c.toLowerCase()));
+        chars.add(escapeRegexStr(c.toUpperCase()));
+      });
+      return Array.from(chars).join('');
+    }
 
     // 作業類型 → sub / sub-sub / sub-sub-sub 選項設定
     // 1. dict, 中默, 寫工, 温工, 閱工, 小練筆, 補工, 科工：sub 為 1..9
@@ -65,21 +102,42 @@
     const NUM_1_9 = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
     const NUM_1_10 = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
 
-    const SUB_1_9_LABELS = new Set(['dict', '中默', '寫工', '温工', '實工', '閱工', '小練筆', '補工', '普工', '科工']);
-    const SUB_1_10_LABELS = new Set(['思訓', '小老工', '課工']);
+    const SUB_1_9_LABELS = new Set(DEFAULT_APP_CONFIG.sub_1_9 || ['dict', '中默', '寫工', '温工', '實工', '閱工', '小練筆', '補工', '普工', '科工']);
+    const SUB_1_10_LABELS = new Set(DEFAULT_APP_CONFIG.sub_1_10 || ['思訓', '小老工', '課工']);
+
+    function renderButtonsIntoWrap(wrap, code) {
+      if (!wrap) return;
+      const list = DEFAULT_APP_CONFIG[`menu_${code}`] || DEFAULT_APP_CONFIG[`menu_${code.toUpperCase()}`] || [];
+      wrap.innerHTML = list
+        .map((label) => `<button type="button" data-fn-code="${code}" data-fn-label="${label}" class="fn-shortcut-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200">${label}</button>`)
+        .join('');
+    }
+
+    function rebuildFilenameShortcutButtons() {
+      Object.entries(builtInShortcutWraps).forEach(([code, wrap]) => {
+        renderButtonsIntoWrap(wrap, code);
+      });
+      if (detectedFilenameLang && !builtInShortcutWraps[detectedFilenameLang] && filenameDynamicShortcuts) {
+        renderButtonsIntoWrap(filenameDynamicShortcuts, detectedFilenameLang);
+      }
+    }
+    rebuildFilenameShortcutButtons();
 
     // Exam 狀態
     let examState = {
-      lang: null,       // 'C' | 'E' | 'M' | '人' | '科'
-      skill1: '',       // 'reading' | 'writing' | 'listening' | ''
-      num1: '1',        // '1' | '2' | '3' | ''
-      sub2: ''          // 'reading' | 'writing' | 'listening' | '1' | '2' | ''
+      lang: null,
+      skill1: '',
+      num1: '1',
+      sub2: ''
     };
 
     function hideFilenameShortcuts() {
-      Object.values(filenameShortcutWraps).forEach((el) => {
+      Object.values(builtInShortcutWraps).forEach((el) => {
         if (el) el.classList.add('hidden');
       });
+      if (filenameDynamicShortcuts) {
+        filenameDynamicShortcuts.classList.add('hidden');
+      }
       if (filenameSubShortcuts) {
         filenameSubShortcuts.classList.add('hidden');
         filenameSubShortcuts.innerHTML = '';
@@ -89,7 +147,7 @@
     function syncLangCycleBtn(lang) {
       if (!filenameLangCycleBtn) return;
       const item = filenameLangCycle.find((x) => x.code === lang);
-      filenameLangCycleBtn.textContent = item ? item.label : '科';
+      filenameLangCycleBtn.textContent = item ? item.label : (lang || DEFAULT_APP_CONFIG.defaultSubject || '科');
     }
 
     /** 從檔名解析英文作業類型（gb / rstb / proof / wb / cloze / dict / reader） */
@@ -106,11 +164,11 @@
     /** 解析一般編號類作業（dict, 中默, 寫工, 温工, 閱工, 小練筆, 補工, 科工 -> 1..9；思訓, 小老工, 課工 -> 1..10） */
     function detectNumberedHwFromFilename(val) {
       const v = stripAllEndTags(val || '').trim();
-      const m = v.match(/^([A-Za-z]{1,2}\d{1,2})([cCeEmM人科])_(.+)$/);
+      const cls = buildSubjectCharClass();
+      const m = v.match(new RegExp(`^([A-Za-z]{1,2}\d{1,2})([${cls}])_(.+)$`));
       if (!m) return null;
       const prefix = m[1];
-      const rawLang = m[2];
-      const lang = (rawLang === '人' || rawLang === '科') ? rawLang : rawLang.toUpperCase();
+      const lang = normalizeMatchedLang(m[2]);
       const rest = m[3];
 
       for (const label of SUB_1_9_LABELS) {
@@ -135,10 +193,10 @@
     /** 檢查目前輸入是否為某科的 exam 模式 */
     function detectExamContextFromFilename(val) {
       const v = stripAllEndTags(val || '').trim();
-      const m = v.match(/^([A-Za-z]{1,2}\d{1,2})([cCeEmM人科])_exam(.*)$/i);
+      const cls = buildSubjectCharClass();
+      const m = v.match(new RegExp(`^([A-Za-z]{1,2}\d{1,2})([${cls}])_exam(.*)$`, 'i'));
       if (!m) return null;
-      const rawLang = m[2];
-      const normLang = (rawLang === '人' || rawLang === '科') ? rawLang : rawLang.toUpperCase();
+      const normLang = normalizeMatchedLang(m[2]);
       return { prefix: m[1], lang: normLang, tail: m[3] || '' };
     }
 
@@ -187,7 +245,7 @@
         return { lang, skill1: '', num1: '', sub2: '' };
       }
 
-      if (lang === '人' || lang === '科') {
+      if (lang !== 'C' && lang !== 'E' && lang !== 'M') {
         const m = t.match(/^([123])$/);
         if (m) {
           return { lang, skill1: '', num1: m[1], sub2: '' };
@@ -212,7 +270,7 @@
         if (state.num1) return `${base}${state.num1}`;
         return base;
       }
-      if (state.lang === '人' || state.lang === '科') {
+      if (state.lang !== 'C' && state.lang !== 'E' && state.lang !== 'M') {
         if (state.num1) return `${base}${state.num1}`;
         return base;
       }
@@ -253,7 +311,7 @@
         rows.push(
           `<div class="flex flex-wrap items-center gap-1.5 justify-center">${subBtns}${sepHtml}${subSubBtns}</div>`
         );
-      } else if (state.lang === '人' || state.lang === '科') {
+      } else {
         rows.push(
           `<div class="flex flex-wrap items-center gap-1.5 justify-center">${
             ['1', '2', '3']
@@ -397,7 +455,124 @@
       filenameSubShortcuts.classList.remove('hidden');
     }
 
+
+    function parseTwoLevelSpec(specStr, mode) {
+      const raw = String(specStr || '').trim();
+      let parts = null;
+      if (mode === 'stacked') {
+        parts = raw.includes('/') ? raw.split(/\s*\/\s*/) : raw.split(/\s+-\s+/);
+      } else {
+        parts = raw.split(/\s+-\s+/);
+      }
+      if (!parts || parts.length < 2) return null;
+      const left = parts[0].split(/[|;、]/).map((s) => s.trim()).filter(Boolean);
+      const right = parts[1].split(/[|;、]/).map((s) => s.trim()).filter(Boolean);
+      if (!left.length || !right.length) return null;
+      return { left, right, stacked: mode === 'stacked' };
+    }
+
+    function findCustomTwoLevelSpec(lang, label, lab) {
+      const stackedMap = DEFAULT_APP_CONFIG.sub_stacked || {};
+      const inlineMap = DEFAULT_APP_CONFIG.sub_inline || {};
+      const keys = [`${lang}_${label}`, `${lang}_${lab}`, label, lab];
+      for (const k of keys) {
+        if (stackedMap[k]) {
+          const p = parseTwoLevelSpec(stackedMap[k], 'stacked');
+          if (p) return p;
+        }
+      }
+      for (const k of keys) {
+        if (inlineMap[k]) {
+          const p = parseTwoLevelSpec(inlineMap[k], 'inline');
+          if (p) return p;
+        }
+      }
+      return null;
+    }
+
+    function detectCustomTwoLevelHwFromFilename(val) {
+      const v = stripAllEndTags(val || '').trim();
+      const cls = buildSubjectCharClass();
+      const m = v.match(new RegExp(`^([A-Za-z]{1,2}\d{1,2})([${cls}])_(.+)$`));
+      if (!m) return null;
+      const prefix = m[1];
+      const lang = normalizeMatchedLang(m[2]);
+      const rest = m[3];
+
+      const sources = [
+        { map: DEFAULT_APP_CONFIG.sub_stacked || {}, mode: 'stacked' },
+        { map: DEFAULT_APP_CONFIG.sub_inline || {}, mode: 'inline' }
+      ];
+
+      for (const src of sources) {
+        for (const [mapKey, specStr] of Object.entries(src.map)) {
+          const parsed = parseTwoLevelSpec(specStr, src.mode);
+          if (!parsed) continue;
+          let targetLang = null;
+          let label = mapKey;
+          const km = mapKey.match(new RegExp(`^([${buildSubjectCharClass()}])_(.+)$`));
+          if (km) {
+            targetLang = km[1];
+            label = km[2];
+          }
+          if (targetLang && targetLang !== lang) continue;
+
+          const re = new RegExp(`^${label}(?:_?([^_]+))?(?:_([^_]+))?$`, 'i');
+          const mm = rest.match(re);
+          if (mm) {
+            const activeLeft = (mm[1] && parsed.left.includes(mm[1])) ? mm[1] : parsed.left[0];
+            const activeRight = (mm[2] && parsed.right.includes(mm[2])) ? mm[2] : parsed.right[0];
+            return {
+              prefix, lang, label,
+              left: parsed.left, right: parsed.right,
+              activeLeft, activeRight,
+              stacked: parsed.stacked
+            };
+          }
+        }
+      }
+      return null;
+    }
+
+    function renderCustomTwoLevelShortcuts(info) {
+      if (!filenameSubShortcuts || !info) return;
+      const leftBtns = info.left.map((item) => {
+        const active = info.activeLeft === item;
+        const cls = active
+          ? 'fn-cinline-left touch-btn px-2 py-1 rounded-lg border border-indigo-500 bg-indigo-600 text-[11px] font-semibold text-white'
+          : 'fn-cinline-left touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200';
+        return `<button type="button" data-cinline-left="${item}" class="${cls}">${item}</button>`;
+      }).join('');
+      const rightBtns = info.right.map((item) => {
+        const active = info.activeRight === item;
+        const cls = active
+          ? 'fn-cinline-right touch-btn px-2 py-1 rounded-lg border border-indigo-500 bg-indigo-600 text-[11px] font-semibold text-white'
+          : 'fn-cinline-right touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200';
+        return `<button type="button" data-cinline-right="${item}" class="${cls}">${item}</button>`;
+      }).join('');
+
+      if (info.stacked) {
+        filenameSubShortcuts.innerHTML = [
+          `<div class="flex flex-wrap items-center gap-1.5 justify-center">${leftBtns}</div>`,
+          `<div class="flex flex-wrap items-center gap-1.5 justify-center">${rightBtns}</div>`
+        ].join('');
+      } else {
+        const sepHtml = `<span class="inline-flex items-center px-1 text-xs font-bold text-slate-400 dark:text-slate-500 select-none">-</span>`;
+        filenameSubShortcuts.innerHTML = `<div class="flex flex-wrap items-center gap-1.5 justify-center">${leftBtns}${sepHtml}${rightBtns}</div>`;
+      }
+      filenameSubShortcuts.classList.remove('hidden');
+    }
+
     function syncSubShortcutsFromInput() {
+      if (!filenameSubShortcuts) return;
+      const val = (pdfFilenameInput.value || '').trim();
+
+      // 0. 優先檢查自訂 CSV 兩層項目 (sub_inline 同一行 / sub_stacked 分兩行)
+      const customTwo = detectCustomTwoLevelHwFromFilename(val);
+      if (customTwo) {
+        renderCustomTwoLevelShortcuts(customTwo);
+        return;
+      }
       if (!filenameSubShortcuts) return;
       const val = (pdfFilenameInput.value || '').trim();
 
@@ -482,7 +657,7 @@
     }
 
     function highlightActiveMainShortcut(lang, label) {
-      const wrap = filenameShortcutWraps[lang];
+      const wrap = getShortcutWrapForCode(lang);
       if (!wrap) return;
       wrap.querySelectorAll('.fn-shortcut-btn').forEach((btn) => {
         const active = (btn.getAttribute('data-fn-label') || '').toLowerCase() === (label || '').toLowerCase();
@@ -493,17 +668,27 @@
     }
 
     function getLeftmostShortcutLabel(lang) {
-      const wrap = filenameShortcutWraps[lang];
-      if (!wrap) return null;
-      const firstBtn = wrap.querySelector('.fn-shortcut-btn[data-fn-label]');
-      return firstBtn ? firstBtn.getAttribute('data-fn-label') : null;
+      const wrap = getShortcutWrapForCode(lang);
+      if (wrap) {
+        const firstBtn = wrap.querySelector('.fn-shortcut-btn[data-fn-label]');
+        if (firstBtn) return firstBtn.getAttribute('data-fn-label');
+      }
+      const list = DEFAULT_APP_CONFIG[`menu_${lang}`] || [];
+      return list.length > 0 ? list[0] : null;
     }
 
     function showFilenameShortcuts(lang) {
       detectedFilenameLang = lang;
       hideFilenameShortcuts();
-      const wrap = filenameShortcutWraps[lang];
-      if (wrap) wrap.classList.remove('hidden');
+      const wrap = getShortcutWrapForCode(lang);
+      if (wrap) {
+        if (wrap === filenameDynamicShortcuts) {
+          renderButtonsIntoWrap(wrap, lang);
+        }
+        if ((DEFAULT_APP_CONFIG[`menu_${lang}`] || []).length > 0 || builtInShortcutWraps[lang]) {
+          wrap.classList.remove('hidden');
+        }
+      }
       syncLangCycleBtn(lang);
       syncSubShortcutsFromInput();
     }
@@ -515,9 +700,10 @@
       return m ? m[1] : gradePrefix;
     }
 
-    /** 科目代碼寫入檔名時一律小寫（C/E/M → c/e/m），人／科維持原樣 */
+    /** 英文科目代碼寫入檔名時轉小寫（C/E/M/A..Z → c/e/m/a..z），中文字維持原樣 */
     function filenameLangCode(lang) {
-      if (lang === 'C' || lang === 'E' || lang === 'M') return lang.toLowerCase();
+      if (!lang) return '';
+      if (/^[A-Za-z]+$/.test(lang)) return lang.toLowerCase();
       return lang;
     }
 
@@ -533,6 +719,25 @@
       const code = filenameLangCode(lang);
       const lab = filenameLabelForCode(label);
       const endTag = getActiveEndTag();
+
+      const customSpec = findCustomTwoLevelSpec(lang, label, lab);
+      if (customSpec) {
+        const joiner = customSpec.stacked ? '_' : '';
+        const base = `${prefix}${code}_${lab}${joiner}${customSpec.left[0]}_${customSpec.right[0]}`;
+        pdfFilenameInput.value = endTag ? `${base}_${endTag}` : base;
+        filenameManuallyEdited = true;
+        showFilenameShortcuts(lang);
+        highlightActiveMainShortcut(lang, label);
+        renderCustomTwoLevelShortcuts({
+          prefix, lang, label,
+          left: customSpec.left, right: customSpec.right,
+          activeLeft: customSpec.left[0], activeRight: customSpec.right[0],
+          stacked: customSpec.stacked
+        });
+        syncEndTagButtons();
+        invalidatePdfCache();
+        return;
+      }
 
       if (lab === 'exam') {
         if (lang === 'C') {
@@ -619,8 +824,8 @@
       }
     }
 
-    // 統一委派：各組快捷列
-    Object.entries(filenameShortcutWraps).forEach(([lang, wrap]) => {
+    // 統一委派：內建及動態新增科目快捷列
+    Object.entries(builtInShortcutWraps).forEach(([lang, wrap]) => {
       if (!wrap) return;
       wrap.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-fn-label]');
@@ -630,10 +835,59 @@
         applyFilenameShortcut(lang, btn.getAttribute('data-fn-label'));
       });
     });
+    if (filenameDynamicShortcuts) {
+      filenameDynamicShortcuts.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-fn-label]');
+        if (!btn) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const code = btn.getAttribute('data-fn-code') || detectedFilenameLang;
+        applyFilenameShortcut(code, btn.getAttribute('data-fn-label'));
+      });
+    }
 
     // 細分快捷列點擊（一般編號按鈕 + 英文作業版本後綴 + sub-sub 選項 + 各科 exam 細分按鈕）
     if (filenameSubShortcuts) {
       filenameSubShortcuts.addEventListener('click', (e) => {
+        const cLeftBtn = e.target.closest('[data-cinline-left]');
+        if (cLeftBtn) {
+          e.preventDefault();
+          e.stopPropagation();
+          const info = detectCustomTwoLevelHwFromFilename(pdfFilenameInput.value);
+          if (!info) return;
+          const newLeft = cLeftBtn.getAttribute('data-cinline-left');
+          const code = filenameLangCode(info.lang);
+          const lab = filenameLabelForCode(info.label);
+          const endTag = getActiveEndTag();
+          const joiner = info.stacked ? '_' : '';
+          const base = `${info.prefix}${code}_${lab}${joiner}${newLeft}_${info.activeRight}`;
+          pdfFilenameInput.value = endTag ? `${base}_${endTag}` : base;
+          filenameManuallyEdited = true;
+          renderCustomTwoLevelShortcuts({ ...info, activeLeft: newLeft });
+          syncEndTagButtons();
+          invalidatePdfCache();
+          return;
+        }
+
+        const cRightBtn = e.target.closest('[data-cinline-right]');
+        if (cRightBtn) {
+          e.preventDefault();
+          e.stopPropagation();
+          const info = detectCustomTwoLevelHwFromFilename(pdfFilenameInput.value);
+          if (!info) return;
+          const newRight = cRightBtn.getAttribute('data-cinline-right');
+          const code = filenameLangCode(info.lang);
+          const lab = filenameLabelForCode(info.label);
+          const endTag = getActiveEndTag();
+          const joiner = info.stacked ? '_' : '';
+          const base = `${info.prefix}${code}_${lab}${joiner}${info.activeLeft}_${newRight}`;
+          pdfFilenameInput.value = endTag ? `${base}_${endTag}` : base;
+          filenameManuallyEdited = true;
+          renderCustomTwoLevelShortcuts({ ...info, activeRight: newRight });
+          syncEndTagButtons();
+          invalidatePdfCache();
+          return;
+        }
         const numBtn = e.target.closest('[data-num-val]');
         if (numBtn) {
           e.preventDefault();
@@ -960,24 +1214,15 @@
 
     function syncFilenameShortcutsFromInput() {
       const val = (pdfFilenameInput.value || '').trim();
-      // 第 3 個字元（索引 2）：P4C… / P4E… / P4M… / P4人… / P4科…
       if (val.length < 3) {
         hideFilenameShortcuts();
-        syncLangCycleBtn('科');
+        syncLangCycleBtn(DEFAULT_APP_CONFIG.defaultSubject || '科');
         return;
       }
       const ch = val.charAt(2);
-      const upper = ch.toUpperCase();
-      if (upper === 'C') {
-        showFilenameShortcuts('C');
-      } else if (upper === 'E') {
-        showFilenameShortcuts('E');
-      } else if (upper === 'M') {
-        showFilenameShortcuts('M');
-      } else if (ch === '人') {
-        showFilenameShortcuts('人');
-      } else if (ch === '科') {
-        showFilenameShortcuts('科');
+      const matched = normalizeMatchedLang(ch);
+      if (getAllSubjectCodes().includes(matched)) {
+        showFilenameShortcuts(matched);
       } else {
         hideFilenameShortcuts();
       }
@@ -1476,9 +1721,405 @@ brightnessSlider.addEventListener('input', () => {
       });
     }
 
+    if (brightnessSlider) brightnessSlider.value = globalBrightness;
+    if (sharpnessSlider) sharpnessSlider.value = globalSharpness;
+    if (pageSizeSelect && DEFAULT_APP_CONFIG.defaultPaperSize) {
+      pageSizeSelect.value = DEFAULT_APP_CONFIG.defaultPaperSize;
+    }
+    if (watermarkTextInput) watermarkTextInput.value = watermarkText;
+    if (noteTextInput) noteTextInput.value = noteText;
+    detectedFilenameLang = DEFAULT_APP_CONFIG.defaultSubject || '科';
+
+    syncPageNumberUI();
+    syncAutoCropUI();
+    syncPerspectiveUI();
+    syncFarFocusUI();
+    syncFilterButtonUI();
+    syncTextBrightBtn();
+    syncAdjustLabels();
+    syncCycleButtonsUI();
     syncWatermarkToggleUI();
     syncNoteToggleUI();
     syncMergeModeUI();
     syncHiddenToolsVisibility();
+
+    // =========================================================================
+    // 連續按標題「件」3 次顯示／隱藏底部匯入（CSV）／匯出伺服器更新檔（ZIP）連結
+    // =========================================================================
+    const secretConfigCharTrigger = document.getElementById('secretConfigCharTrigger');
+    const configImportExportBar = document.getElementById('configImportExportBar');
+    const configCsvInput = document.getElementById('configCsvInput');
+    const importConfigCsvLink = document.getElementById('importConfigCsvLink');
+    const exportConfigCsvLink = document.getElementById('exportConfigCsvLink');
+    const exportServerFilesLink = document.getElementById('exportServerFilesLink');
+
+    let charTapCount = 0;
+    let charTapTimer = null;
+    let configBarVisible = false;
+
+    if (secretConfigCharTrigger) {
+      secretConfigCharTrigger.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        charTapCount += 1;
+        if (charTapTimer) clearTimeout(charTapTimer);
+        charTapTimer = setTimeout(() => {
+          charTapCount = 0;
+        }, 900);
+
+        if (charTapCount >= 3) {
+          charTapCount = 0;
+          if (charTapTimer) {
+            clearTimeout(charTapTimer);
+            charTapTimer = null;
+          }
+          configBarVisible = !configBarVisible;
+          setElVisible(configImportExportBar, configBarVisible);
+          if (configBarVisible && configImportExportBar) {
+            configImportExportBar.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+        }
+      });
+    }
+
+    function parseCsvLine(line) {
+      const out = [];
+      let cur = '';
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQuotes && line[i + 1] === '"') {
+            cur += '"';
+            i++;
+          } else {
+            inQuotes = !inQuotes;
+          }
+        } else if (ch === ',' && !inQuotes) {
+          out.push(cur.trim());
+          cur = '';
+        } else {
+          cur += ch;
+        }
+      }
+      out.push(cur.trim());
+      return out;
+    }
+
+    function parseBoolVal(v, fallback) {
+      const s = String(v || '').trim().toLowerCase();
+      if (['true', '1', 'yes', 'on', '開'].includes(s)) return true;
+      if (['false', '0', 'no', 'off', '關'].includes(s)) return false;
+      return fallback;
+    }
+
+    function applyImportedCsvText(csvText) {
+      const lines = (csvText || '').replace(/^﻿/, '').split(/
+?
+/).filter((l) => l.trim() && !l.trim().startsWith('#'));
+      if (lines.length === 0) {
+        throw new Error('CSV 檔案內容為空');
+      }
+
+      const nextCfg = JSON.parse(JSON.stringify(DEFAULT_APP_CONFIG));
+
+      for (let i = 0; i < lines.length; i++) {
+        const cols = parseCsvLine(lines[i]);
+        if (cols.length < 2) continue;
+        const c0 = cols[0].trim();
+        const c1 = cols[1].trim();
+        const c2 = (cols[2] || '').trim();
+        if (i === 0 && ['key', 'setting', '項目', '欄位'].includes(c0.toLowerCase())) continue;
+
+        const key = c0;
+        const val = c1;
+
+        if (key === 'subjects') {
+          const parsedSubjs = val.split(/[|;、]/)
+            .map((entry) => entry.trim())
+            .filter(Boolean)
+            .map((entry) => {
+              const pair = entry.split(':');
+              const code = (pair[0] || '').trim();
+              const label = (pair[1] || pair[0] || '').trim();
+              return code ? { code, label } : null;
+            })
+            .filter(Boolean);
+          if (parsedSubjs.length > 0) nextCfg.subjects = parsedSubjs;
+        }
+        else if (key === 'defaultSubject' && val) nextCfg.defaultSubject = val;
+        else if (key === 'defaultItem') nextCfg.defaultItem = val;
+        else if (key === 'defaultNum') nextCfg.defaultNum = val;
+        else if (key === 'defaultEndTag') nextCfg.defaultEndTag = val;
+        else if (key === 'autoCropEnabled') nextCfg.autoCropEnabled = parseBoolVal(val, nextCfg.autoCropEnabled);
+        else if (key === 'perspectiveCorrectEnabled') nextCfg.perspectiveCorrectEnabled = parseBoolVal(val, nextCfg.perspectiveCorrectEnabled);
+        else if (key === 'farFocusEnabled') nextCfg.farFocusEnabled = parseBoolVal(val, nextCfg.farFocusEnabled);
+        else if (key === 'globalScanFilter' && ['color_bw', 'color', 'none', 'bw'].includes(val)) nextCfg.globalScanFilter = val;
+        else if (key === 'textBrightMode' && ['text12', 'full', 'text28'].includes(val)) nextCfg.textBrightMode = val;
+        else if (key === 'globalBrightness' && Number.isFinite(Number(val))) nextCfg.globalBrightness = Math.max(-60, Math.min(60, Number(val)));
+        else if (key === 'globalSharpness' && Number.isFinite(Number(val))) nextCfg.globalSharpness = Math.max(0, Math.min(100, Number(val)));
+        else if (key === 'selectedOrientation' && ['portrait', 'landscape'].includes(val)) nextCfg.selectedOrientation = val;
+        else if (key === 'selectedMargin' && [0, 10, 20].includes(Number(val))) nextCfg.selectedMargin = Number(val);
+        else if (key === 'selectedImageFit' && ['cover', 'contain'].includes(val)) nextCfg.selectedImageFit = val;
+        else if (key === 'selectedQuality' && [0.83, 0.65, 0.45, 0.98].includes(Number(val))) nextCfg.selectedQuality = Number(val);
+        else if (key === 'defaultPaperSize' && ['a4', 'f4', 'fit'].includes(val.toLowerCase())) nextCfg.defaultPaperSize = val.toLowerCase();
+        else if (key === 'showPageNumbers') nextCfg.showPageNumbers = parseBoolVal(val, nextCfg.showPageNumbers);
+        else if (key === 'watermarkEnabled') nextCfg.watermarkEnabled = parseBoolVal(val, nextCfg.watermarkEnabled);
+        else if (key === 'watermarkText') nextCfg.watermarkText = val;
+        else if (key === 'noteEnabled') nextCfg.noteEnabled = parseBoolVal(val, nextCfg.noteEnabled);
+        else if (key === 'noteText') nextCfg.noteText = val;
+        else if (key.startsWith('sub_inline_')) {
+          const inlineKey = key.slice('sub_inline_'.length).trim();
+          if (inlineKey && val.includes('-')) {
+            if (!nextCfg.sub_inline) nextCfg.sub_inline = {};
+            nextCfg.sub_inline[inlineKey] = val;
+          }
+        }
+        else if (key.startsWith('sub_stacked_')) {
+          const stackedKey = key.slice('sub_stacked_'.length).trim();
+          if (stackedKey && (val.includes('/') || val.includes('-'))) {
+            if (!nextCfg.sub_stacked) nextCfg.sub_stacked = {};
+            nextCfg.sub_stacked[stackedKey] = val;
+          }
+        }
+        else if (key.startsWith('menu_') || ['sub_1_9', 'sub_1_10'].includes(key)) {
+          const items = (c2 ? cols.slice(1) : val.split(/[|;、]/))
+            .map((s) => s.trim())
+            .filter(Boolean);
+          if (items.length > 0) nextCfg[key] = items;
+        }
+      }
+
+      Object.assign(DEFAULT_APP_CONFIG, nextCfg);
+      try {
+        localStorage.setItem(CUSTOM_CONFIG_STORAGE_KEY, JSON.stringify(DEFAULT_APP_CONFIG));
+      } catch (_) {}
+
+      // 立即套用到目前畫面狀態
+      autoCropEnabled = Boolean(DEFAULT_APP_CONFIG.autoCropEnabled);
+      perspectiveCorrectEnabled = Boolean(DEFAULT_APP_CONFIG.perspectiveCorrectEnabled);
+      farFocusEnabled = Boolean(DEFAULT_APP_CONFIG.farFocusEnabled);
+      globalScanFilter = DEFAULT_APP_CONFIG.globalScanFilter;
+      textBrightMode = DEFAULT_APP_CONFIG.textBrightMode;
+      globalBrightness = DEFAULT_APP_CONFIG.globalBrightness;
+      globalSharpness = DEFAULT_APP_CONFIG.globalSharpness;
+      selectedOrientation = DEFAULT_APP_CONFIG.selectedOrientation;
+      selectedMargin = DEFAULT_APP_CONFIG.selectedMargin;
+      selectedImageFit = DEFAULT_APP_CONFIG.selectedImageFit;
+      selectedQuality = DEFAULT_APP_CONFIG.selectedQuality;
+      showPageNumbers = Boolean(DEFAULT_APP_CONFIG.showPageNumbers);
+      watermarkEnabled = Boolean(DEFAULT_APP_CONFIG.watermarkEnabled);
+      watermarkText = DEFAULT_APP_CONFIG.watermarkText;
+      noteEnabled = Boolean(DEFAULT_APP_CONFIG.noteEnabled);
+      noteText = DEFAULT_APP_CONFIG.noteText;
+
+      if (brightnessSlider) brightnessSlider.value = globalBrightness;
+      if (sharpnessSlider) sharpnessSlider.value = globalSharpness;
+      if (pageSizeSelect) pageSizeSelect.value = DEFAULT_APP_CONFIG.defaultPaperSize;
+      if (watermarkTextInput) watermarkTextInput.value = watermarkText;
+      if (noteTextInput) noteTextInput.value = noteText;
+
+      SUB_1_9_LABELS.clear();
+      (DEFAULT_APP_CONFIG.sub_1_9 || []).forEach((x) => SUB_1_9_LABELS.add(x));
+      SUB_1_10_LABELS.clear();
+      (DEFAULT_APP_CONFIG.sub_1_10 || []).forEach((x) => SUB_1_10_LABELS.add(x));
+      if (Array.isArray(DEFAULT_APP_CONFIG.subjects) && DEFAULT_APP_CONFIG.subjects.length > 0) {
+        filenameLangCycle = DEFAULT_APP_CONFIG.subjects.map((s) => ({ code: s.code, label: s.label || s.code }));
+      }
+      rebuildFilenameShortcutButtons();
+
+      const subj = DEFAULT_APP_CONFIG.defaultSubject || '科';
+      const item = DEFAULT_APP_CONFIG.defaultItem || '科工';
+      const num = DEFAULT_APP_CONFIG.defaultNum || '1';
+      const tag = DEFAULT_APP_CONFIG.defaultEndTag || '';
+      const code = filenameLangCode(subj);
+      const lab = filenameLabelForCode(item);
+      pdfFilenameInput.value = `${gradePrefix}${code}_${lab}${num}${tag ? '_' + tag : ''}`;
+
+      syncPageNumberUI();
+      syncAutoCropUI();
+      syncPerspectiveUI();
+      syncFarFocusUI();
+      syncFilterButtonUI();
+      syncTextBrightBtn();
+      syncAdjustLabels();
+      syncCycleButtonsUI();
+      syncWatermarkToggleUI();
+      syncNoteToggleUI();
+      syncEndTagButtons();
+      showFilenameShortcuts(subj);
+      highlightActiveMainShortcut(subj, item);
+      invalidatePdfCache();
+      renderGrid();
+    }
+
+    function buildCurrentConfigCsv() {
+      const esc = (v) => {
+        const s = String(v ?? '');
+        return /[,"
+]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+      };
+      const rows = [
+        ['key', 'value', 'description'],
+        ['subjects', (filenameLangCycle || []).map((s) => `${s.code}:${s.label}`).join('|'), '科目循環選單 (格式: 代碼:顯示字|代碼:顯示字，例如 C:中|E:英|M:數|人:人|科:科|音:音)'],
+        ['defaultSubject', DEFAULT_APP_CONFIG.defaultSubject, '預設科目代碼 (需存在於 subjects 中，例如 科)'],
+        ['defaultItem', DEFAULT_APP_CONFIG.defaultItem, '預設作業項目 (如 科工 / 中默 / dict)'],
+        ['defaultNum', DEFAULT_APP_CONFIG.defaultNum, '預設編號 (如 1)'],
+        ['defaultEndTag', DEFAULT_APP_CONFIG.defaultEndTag, '預設結尾標籤 (Fill / Ans / 留空)'],
+        ['autoCropEnabled', autoCropEnabled, '裁切 (true / false)'],
+        ['perspectiveCorrectEnabled', perspectiveCorrectEnabled, '校正 (true / false)'],
+        ['farFocusEnabled', farFocusEnabled, '遠焦 (true / false)'],
+        ['globalScanFilter', globalScanFilter, '濾鏡 (color_bw / color / none / bw)'],
+        ['textBrightMode', textBrightMode, '文字亮度模式 (text12 / full / text28)'],
+        ['globalBrightness', globalBrightness, '亮度 (-60 ~ 60)'],
+        ['globalSharpness', globalSharpness, '銳利度 (0 ~ 100)'],
+        ['selectedOrientation', selectedOrientation, '方向 (portrait / landscape)'],
+        ['selectedMargin', selectedMargin, '邊距 (0 / 10 / 20)'],
+        ['selectedImageFit', selectedImageFit, '縮放 (cover / contain)'],
+        ['selectedQuality', selectedQuality, '畫質 (0.83 / 0.65 / 0.45 / 0.98)'],
+        ['defaultPaperSize', pageSizeSelect ? pageSizeSelect.value : 'a4', '紙張 (a4 / f4 / fit)'],
+        ['showPageNumbers', showPageNumbers, '頁碼 (true / false)'],
+        ['watermarkEnabled', watermarkEnabled, '水預設開關 (true / false)'],
+        ['watermarkText', watermarkText, '預設水印文字'],
+        ['noteEnabled', noteEnabled, '註解預設開關 (true / false)'],
+        ['noteText', noteText, '預設註解文字'],
+        ...filenameLangCycle.map((s) => [`menu_${s.code}`, (DEFAULT_APP_CONFIG[`menu_${s.code}`] || []).join('|'), `${s.label} (${s.code}) 快捷選單 (以 | 分隔)`]),
+        ['sub_1_9', (DEFAULT_APP_CONFIG.sub_1_9 || []).join('|'), '顯示 1..9 編號的項目 (以 | 分隔)'],
+        ['sub_1_10', (DEFAULT_APP_CONFIG.sub_1_10 || []).join('|'), '顯示 1..10 編號的項目 (以 | 分隔)'],
+        ...Object.entries(DEFAULT_APP_CONFIG.sub_inline || {}).map(([k, v]) => [`sub_inline_${k}`, v, '同一行 sub - sub-sub 選單 (格式: 1|2|3 - A|B|C)']),
+        ...Object.entries(DEFAULT_APP_CONFIG.sub_stacked || {}).map(([k, v]) => [`sub_stacked_${k}`, v, '分兩行 sub / sub-sub 選單 (格式: v1u|v2u|v3u / 1|2|3|4|5|6|7|8|9|10)'])
+      ];
+      return '﻿' + rows.map((r) => r.map(esc).join(',')).join('
+');
+    }
+
+    async function exportUpdatedServerFilesZip() {
+      if (typeof JSZip === 'undefined') {
+        showStatus('ZIP 元件未載入，無法打包更新檔案。', 'error');
+        return;
+      }
+      showStatus('正在產生可上傳至伺服器的更新檔案 (ZIP)…', 'info');
+
+      const ver = window.__APP_VER__ || '2026.12.05.57';
+      const nextVer = ver + '_custom';
+
+      const [idxResp, stateResp, uiResp] = await Promise.all([
+        fetch(`index.html?v=${encodeURIComponent(ver)}`, { cache: 'no-store' }),
+        fetch(`js/state.js?v=${encodeURIComponent(ver)}`, { cache: 'no-store' }),
+        fetch(`js/ui-controls.js?v=${encodeURIComponent(ver)}`, { cache: 'no-store' })
+      ]);
+
+      let idxText = await idxResp.text();
+      let stateText = await stateResp.text();
+      let uiText = await uiResp.text();
+
+      // 1) 更新 index.html 版本號以清除舊快取
+      idxText = idxText.replace(/var APP_VERSION = '[^']+';/, `var APP_VERSION = '${nextVer}';`);
+
+      // 2) 將目前設定寫死回 js/state.js 的 DEFAULT_APP_CONFIG
+      const exportedConfigObj = {
+        defaultSubject: DEFAULT_APP_CONFIG.defaultSubject,
+        defaultItem: DEFAULT_APP_CONFIG.defaultItem,
+        defaultNum: DEFAULT_APP_CONFIG.defaultNum,
+        defaultEndTag: DEFAULT_APP_CONFIG.defaultEndTag,
+        autoCropEnabled,
+        perspectiveCorrectEnabled,
+        farFocusEnabled,
+        globalScanFilter,
+        textBrightMode,
+        globalBrightness,
+        globalSharpness,
+        selectedOrientation,
+        selectedMargin,
+        selectedImageFit,
+        selectedQuality,
+        defaultPaperSize: pageSizeSelect ? pageSizeSelect.value : 'a4',
+        showPageNumbers,
+        watermarkEnabled,
+        watermarkText,
+        noteEnabled,
+        noteText,
+        subjects: filenameLangCycle,
+        ...Object.fromEntries(filenameLangCycle.map((s) => [`menu_${s.code}`, DEFAULT_APP_CONFIG[`menu_${s.code}`] || []])),
+        sub_1_9: DEFAULT_APP_CONFIG.sub_1_9,
+        sub_1_10: DEFAULT_APP_CONFIG.sub_1_10,
+        sub_inline: DEFAULT_APP_CONFIG.sub_inline || {},
+        sub_stacked: DEFAULT_APP_CONFIG.sub_stacked || {}
+      };
+
+      const cfgJsonPretty = JSON.stringify(exportedConfigObj, null, 6).replace(/
+\}$/, '
+    }');
+      stateText = stateText.replace(
+        /const DEFAULT_APP_CONFIG = Object\.assign\(\{[\s\S]*?\}, savedCustomConfig \|\| \{\}\);/,
+        `const DEFAULT_APP_CONFIG = Object.assign(${cfgJsonPretty}, savedCustomConfig || {});`
+      );
+
+      // 3) 同步更新 js/ui-controls.js 預設啟動科目高亮
+      uiText = uiText.replace(
+        /showFilenameShortcuts\('科'\);\s*if \(typeof highlightActiveMainShortcut === 'function'\) \{\s*highlightActiveMainShortcut\('科', '科工'\);\s*\}/,
+        `showFilenameShortcuts(${JSON.stringify(exportedConfigObj.defaultSubject)});
+    if (typeof highlightActiveMainShortcut === 'function') {
+      highlightActiveMainShortcut(${JSON.stringify(exportedConfigObj.defaultSubject)}, ${JSON.stringify(exportedConfigObj.defaultItem)});
+    }`
+      );
+
+      const zip = new JSZip();
+      zip.file('index.html', idxText);
+      zip.file('js/state.js', stateText);
+      zip.file('js/ui-controls.js', uiText);
+      zip.file('pdfmerge-config.csv', buildCurrentConfigCsv());
+
+      const zipBlob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
+      downloadBlobAsFile(zipBlob, 'pdf-merge-server-update.zip');
+      showStatus('已匯出伺服器更新包（含 index.html、js/state.js、js/ui-controls.js 與設定 CSV）。', 'success');
+    }
+
+    if (importConfigCsvLink && configCsvInput) {
+      importConfigCsvLink.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        configCsvInput.value = '';
+        configCsvInput.click();
+      });
+
+      configCsvInput.addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        try {
+          const text = await file.text();
+          applyImportedCsvText(text);
+          showStatus(`已匯入「${file.name}」並更新預設數值與檔名選單！`, 'success');
+        } catch (err) {
+          console.error('匯入 CSV 失敗:', err);
+          showStatus(`匯入失敗：${(err && err.message) || 'CSV 格式錯誤'}`, 'error');
+        } finally {
+          try { configCsvInput.value = ''; } catch (_) {}
+        }
+      });
+    }
+
+    if (exportConfigCsvLink) {
+      exportConfigCsvLink.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const csvBlob = new Blob([buildCurrentConfigCsv()], { type: 'text/csv;charset=utf-8;' });
+        downloadBlobAsFile(csvBlob, 'pdfmerge-config.csv');
+        showStatus('已匯出目前設定為 pdfmerge-config.csv。', 'success');
+      });
+    }
+
+    if (exportServerFilesLink) {
+      exportServerFilesLink.addEventListener('click', async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        try {
+          await exportUpdatedServerFilesZip();
+        } catch (err) {
+          console.error('匯出更新檔案失敗:', err);
+          showStatus('匯出更新檔案失敗，請確認以網站伺服器開啟頁面後重試。', 'error');
+        }
+      });
+    }
 
 

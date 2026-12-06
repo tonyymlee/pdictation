@@ -24,32 +24,81 @@
     }
 
     const gradePrefix = getAcademicGradePrefix();
-    const defaultFilePrefix = `${gradePrefix}科_`;
+
+    // 可透過「件」連按 3 次匯入 CSV 覆寫的預設設定（會同步儲存至 localStorage，並可匯出已寫死預設值的更新檔案上傳伺服器）
+    const CUSTOM_CONFIG_STORAGE_KEY = 'pdfmerge_custom_config_v1';
+    let savedCustomConfig = null;
+    try {
+      const rawCfg = localStorage.getItem(CUSTOM_CONFIG_STORAGE_KEY);
+      if (rawCfg) savedCustomConfig = JSON.parse(rawCfg);
+    } catch (_) {}
+
+    const DEFAULT_APP_CONFIG = Object.assign({
+      subjects: [
+        { code: 'C', label: '中' },
+        { code: 'E', label: '英' },
+        { code: 'M', label: '數' },
+        { code: '人', label: '人' },
+        { code: '科', label: '科' }
+      ],
+      defaultSubject: '科',
+      defaultItem: '科工',
+      defaultNum: '1',
+      defaultEndTag: 'Fill',
+      autoCropEnabled: true,
+      perspectiveCorrectEnabled: false,
+      farFocusEnabled: true,
+      globalScanFilter: 'color_bw',
+      textBrightMode: 'text12',
+      globalBrightness: 12,
+      globalSharpness: 43,
+      selectedOrientation: 'portrait',
+      selectedMargin: 0,
+      selectedImageFit: 'cover',
+      selectedQuality: 0.83,
+      defaultPaperSize: 'a4',
+      showPageNumbers: true,
+      watermarkEnabled: false,
+      watermarkText: '不可傳閱',
+      noteEnabled: false,
+      noteText: '李栢希',
+      menu_C: ['中默', '寫工', '温工', '實工', '小練筆', '閱工', '補工', '普工', 'exam'],
+      menu_E: ['dict', 'gb', 'proof', 'rstb', 'wb', 'cloze', 'reader', 'exam'],
+      menu_M: ['思訓', '小老工', '課工', 'exam'],
+      menu_人: ['温工', 'exam'],
+      menu_科: ['科工', 'exam'],
+      sub_1_9: ['dict', '中默', '寫工', '温工', '實工', '閱工', '小練筆', '補工', '普工', '科工'],
+      sub_1_10: ['思訓', '小老工', '課工'],
+      sub_inline: {},
+      sub_stacked: {}
+    }, savedCustomConfig || {});
+
+    const defaultFilePrefix = `${gradePrefix}${DEFAULT_APP_CONFIG.defaultSubject}_`;
 
     // 應用程式狀態
     let images = [];
-    let autoCropEnabled = true;
-    let perspectiveCorrectEnabled = false; // 透視拉正（斜拍轉正面，預設關）
-    let farFocusEnabled = true;           // 連拍自動遠焦（預設開）
-    let globalScanFilter = 'color_bw';      // 預設彩黑 ('color_bw' | 'color' | 'none' | 'bw')
-    let globalBrightness = 12;            // -60 ~ +60（預設 +12%）
-    let textBrightMode = 'text12';        // 'text12'=文(-12%) | 'full'=全(0%) | 'text28'=深(-28%)
+    let autoCropEnabled = Boolean(DEFAULT_APP_CONFIG.autoCropEnabled);
+    let perspectiveCorrectEnabled = Boolean(DEFAULT_APP_CONFIG.perspectiveCorrectEnabled); // 透視拉正（斜拍轉正面，預設關）
+    let farFocusEnabled = Boolean(DEFAULT_APP_CONFIG.farFocusEnabled);           // 連拍自動遠焦（預設開）
+    let globalScanFilter = DEFAULT_APP_CONFIG.globalScanFilter || 'color_bw';      // 預設彩黑 ('color_bw' | 'color' | 'none' | 'bw')
+    let globalBrightness = Number.isFinite(Number(DEFAULT_APP_CONFIG.globalBrightness)) ? Number(DEFAULT_APP_CONFIG.globalBrightness) : 12;            // -60 ~ +60（預設 +12%）
+    let textBrightMode = DEFAULT_APP_CONFIG.textBrightMode || 'text12';        // 'text12'=文(-12%) | 'full'=全(0%) | 'text28'=深(-28%)
     function getTextBrightnessOffset() {
       if (textBrightMode === 'text12') return -12;
       if (textBrightMode === 'text28') return -28;
       return 0;
     }
-    let globalSharpness = 43;             // 0 ~ 100（預設 43%）
-    let selectedOrientation = 'portrait'; // 'portrait' | 'landscape'
-    let selectedMargin = 0;               // 預設無邊距 (0 | 10 | 20)
-    let selectedImageFit = 'cover';       // 預設填滿 ('cover' | 'contain')
-    let selectedQuality = 0.83;           // 0.83 | 0.65 | 0.45 | 0.98
-    let showPageNumbers = true;           // 固定顯示於右下角 Page 1/3
+    let globalSharpness = Number.isFinite(Number(DEFAULT_APP_CONFIG.globalSharpness)) ? Number(DEFAULT_APP_CONFIG.globalSharpness) : 43;             // 0 ~ 100（預設 43%）
+    let selectedOrientation = DEFAULT_APP_CONFIG.selectedOrientation || 'portrait'; // 'portrait' | 'landscape'
+    let selectedMargin = Number.isFinite(Number(DEFAULT_APP_CONFIG.selectedMargin)) ? Number(DEFAULT_APP_CONFIG.selectedMargin) : 0;               // 預設無邊距 (0 | 10 | 20)
+    let selectedImageFit = DEFAULT_APP_CONFIG.selectedImageFit || 'cover';       // 預設填滿 ('cover' | 'contain')
+    let selectedQuality = Number.isFinite(Number(DEFAULT_APP_CONFIG.selectedQuality)) ? Number(DEFAULT_APP_CONFIG.selectedQuality) : 0.83;           // 0.83 | 0.65 | 0.45 | 0.98
+    let showPageNumbers = Boolean(DEFAULT_APP_CONFIG.showPageNumbers);           // 固定顯示於右下角 Page 1/3
     let hiddenToolsUnlocked = false;      // 連續按左上角 logo 3 次解鎖顯示「水」與「註解」
-    let watermarkEnabled = false;         // 「水」預設關閉
-    let watermarkText = '不可傳閱';       // 「水」預設水印字樣
-    let noteEnabled = false;              // 「註解」預設關閉
-    let noteText = '李栢希';              // 「註解」預設字樣
+    let watermarkEnabled = Boolean(DEFAULT_APP_CONFIG.watermarkEnabled);         // 「水」預設關閉
+    let watermarkText = DEFAULT_APP_CONFIG.watermarkText || '不可傳閱';       // 「水」預設水印字樣
+    let noteEnabled = Boolean(DEFAULT_APP_CONFIG.noteEnabled);              // 「註解」預設關閉
+    let noteText = DEFAULT_APP_CONFIG.noteText || '李栢希';              // 「註解」預設字樣
     let directPdfMergeMode = false;       // 「合併」直接合併 PDF 模式（預設關閉）
     let directPdfFiles = [];              // 直接合併 PDF 模式的檔案清單 [{ id, name, size, pageCount, arrayBuffer, thumbDataUrl }]
     let isConverting = false;
@@ -126,8 +175,9 @@
 
     const pdfFilenameInput = document.getElementById('pdfFilename');
 
-    pdfFilenameInput.value = `${defaultFilePrefix}科工1_Fill`;
-    pdfFilenameInput.placeholder = `${defaultFilePrefix}科工1_Fill`;
+    const initFullFilename = `${defaultFilePrefix}${DEFAULT_APP_CONFIG.defaultItem}${DEFAULT_APP_CONFIG.defaultNum}${DEFAULT_APP_CONFIG.defaultEndTag ? '_' + DEFAULT_APP_CONFIG.defaultEndTag : ''}`;
+    pdfFilenameInput.value = initFullFilename;
+    pdfFilenameInput.placeholder = initFullFilename;
 
     const convertBtn = document.getElementById('convertBtn');
     const convertBtnText = document.getElementById('convertBtnText');
