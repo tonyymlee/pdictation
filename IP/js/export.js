@@ -434,26 +434,26 @@
               const visYTop = visH * ((Number(ov.yPct) || 0) / 100);
               const cssRotDeg = Number(ov.rotDeg) || 0;
 
-              // Visual center in top-left screen coordinates: (visCx, visCyTop)
+              // Visual center in top-left screen coordinates: (visCx, visCyTop) inside (visW x visH)
               const visCx = visX + drawW / 2;
               const visCyTop = visYTop + drawH / 2;
 
-              // Convert visual center + clockwise CSS rotation `cssRotDeg` into raw unrotated PDF page coordinates + CCW PDF angle
-              let rawCx = visCx;
-              let rawCy = visH - visCyTop;
+              // Map visual center + clockwise CSS rotation `cssRotDeg` into raw unrotated PDF page coords (rawW x rawH) + CCW PDF angle
+              let rawCx = (visCx / Math.max(1, visW)) * rawW;
+              let rawCy = rawH - (visCyTop / Math.max(1, visH)) * rawH;
               let pdfCcwDeg = -cssRotDeg;
 
               if (finalAngle === 90) {
-                rawCx = visCyTop;
-                rawCy = visH - visCx;
+                rawCx = (visCyTop / Math.max(1, visH)) * rawW;
+                rawCy = rawH - (visCx / Math.max(1, visW)) * rawH;
                 pdfCcwDeg = 90 - cssRotDeg;
               } else if (finalAngle === 180) {
-                rawCx = visW - visCx;
-                rawCy = visCyTop;
+                rawCx = rawW - (visCx / Math.max(1, visW)) * rawW;
+                rawCy = (visCyTop / Math.max(1, visH)) * rawH;
                 pdfCcwDeg = 180 - cssRotDeg;
               } else if (finalAngle === 270) {
-                rawCx = visH - visCyTop;
-                rawCy = visCx;
+                rawCx = rawW - (visCyTop / Math.max(1, visH)) * rawW;
+                rawCy = rawH - (visCx / Math.max(1, visW)) * rawH;
                 pdfCcwDeg = 270 - cssRotDeg;
               }
 
