@@ -9,7 +9,7 @@
   <meta http-equiv="Expires" content="0" />
   <script>
     (function () {
-      var APP_VERSION = '2026.12.05.103'; // 每次更新修改此版本號
+      var APP_VERSION = '2026.12.05.104'; // 每次更新修改此版本號
       var STORAGE_KEY = 'pdfmerge_app_version';
       var saved = null;
       try { saved = localStorage.getItem(STORAGE_KEY); } catch (_) {}
@@ -205,60 +205,60 @@
           <!-- 精簡控制列：Row 1（頁碼 + 裁切 + 黑白 + 方向 + 無邊距 + 填滿 + 高畫質），Row 2（亮度/銳利度/重設），Row 3（輸出檔案名稱） -->
           <div class="no-drop-click mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2 cursor-default">
             <!-- Row 1: 全部切換按鈕 -->
-            <div class="flex flex-wrap items-center justify-center gap-1.5">
+            <div class="grid grid-cols-3 sm:grid-cols-6 lg:grid-cols-11 items-stretch gap-1.5">
               <!-- 頁碼模式循環：頁碼（PDF+JPG）/ P碼（只限PDF）/ 無頁（PDF+JPG皆無），預設頁碼 -->
-              <button id="pageNumberToggle" type="button" title="點擊切換頁碼模式：頁碼（PDF+JPG）/ P碼（只限PDF）/ 無頁（皆無）" class="touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0">
+              <button id="pageNumberToggle" type="button" title="點擊切換頁碼模式：頁碼（PDF+JPG）/ P碼（只限PDF）/ 無頁（皆無）" class="touch-btn px-2 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all  w-full justify-center text-center">
                 頁碼
               </button>
 
               <!-- 裁切（無開關圖示，僅高亮） -->
-              <button id="autoCropToggle" type="button" role="switch" aria-checked="true" title="點擊開關自動矩形裁切" class="touch-btn px-2.5 py-1 rounded-xl border border-emerald-600 bg-emerald-600 text-xs font-semibold text-white transition-all shrink-0">
+              <button id="autoCropToggle" type="button" role="switch" aria-checked="true" title="點擊開關自動矩形裁切" class="touch-btn px-2 py-1 rounded-xl border border-emerald-600 bg-emerald-600 text-xs font-semibold text-white transition-all  w-full justify-center text-center">
                 裁切
               </button>
 
               <!-- 校正（透視拉正：把斜拍文件轉為正面矩形，預設關） -->
-              <button id="perspectiveToggle" type="button" role="switch" aria-checked="false" title="點擊開關自動透視校正（將斜拍照片拉正為正面文件）" class="touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 transition-all shrink-0">
+              <button id="perspectiveToggle" type="button" role="switch" aria-checked="false" title="點擊開關自動透視校正（將斜拍照片拉正為正面文件）" class="touch-btn px-2 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 transition-all  w-full justify-center text-center">
                 校正
               </button>
 
               <!-- 遠焦：連拍時自動對準遠處文字（預設開） -->
-              <button id="farFocusToggle" type="button" role="switch" aria-checked="true" title="點擊開關自動遠焦（連拍時對準遠處文字）" class="touch-btn px-2.5 py-1 rounded-xl border border-emerald-600 bg-emerald-600 text-xs font-semibold text-white transition-all shrink-0">
+              <button id="farFocusToggle" type="button" role="switch" aria-checked="true" title="點擊開關自動遠焦（連拍時對準遠處文字）" class="touch-btn px-2 py-1 rounded-xl border border-emerald-600 bg-emerald-600 text-xs font-semibold text-white transition-all  w-full justify-center text-center">
                 遠焦
               </button>
 
               <!-- 彩黑 / 彩圖 / 原圖 / 黑白（不使用高亮樣式） -->
-              <button id="cycleFilterBtn" type="button" title="點擊切換彩黑 / 彩圖 / 原圖 / 黑白" class="touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0">
+              <button id="cycleFilterBtn" type="button" title="點擊切換彩黑 / 彩圖 / 原圖 / 黑白" class="touch-btn px-2 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all  w-full justify-center text-center">
                 彩黑
               </button>
 
               <!-- 文 / 全 / 深（不使用高亮樣式） -->
-              <button id="cycleTextBrightBtn" type="button" title="文：文字區亮度 -12%；全：整圖同一亮度；深：文字區亮度 -28%" class="touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0">
+              <button id="cycleTextBrightBtn" type="button" title="文：文字區亮度 -12%；全：整圖同一亮度；深：文字區亮度 -28%" class="touch-btn px-2 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all  w-full justify-center text-center">
                 文
               </button>
 
               <!-- 方向切換：直向 / 橫向 -->
-              <button id="cycleOrientationBtn" type="button" title="點擊切換直向或橫向" class="touch-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0">
+              <button id="cycleOrientationBtn" type="button" title="點擊切換直向或橫向" class="touch-btn inline-flex items-center gap-1 px-2 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all  w-full justify-center text-center">
                 <span id="cycleOrientationIcon" class="w-2.5 h-3.5 border-[1.5px] border-current rounded-[2px] inline-block"></span>
                 <span id="cycleOrientationText">直向</span>
               </button>
 
               <!-- 邊距切換：預設無邊距（無邊距 / 窄邊距 / 標準） -->
-              <button id="cycleMarginBtn" type="button" title="點擊切換邊距（無邊距 / 窄邊距 / 標準）" class="touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0">
+              <button id="cycleMarginBtn" type="button" title="點擊切換邊距（無邊距 / 窄邊距 / 標準）" class="touch-btn px-2 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all  w-full justify-center text-center">
                 無邊距
               </button>
 
               <!-- 縮放切換：預設填滿（(填滿) / (不裁切)） -->
-              <button id="cycleFitBtn" type="button" title="點擊切換圖片縮放（填滿 / 不裁切）" class="touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0">
+              <button id="cycleFitBtn" type="button" title="點擊切換圖片縮放（填滿 / 不裁切）" class="touch-btn px-2 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all  w-full justify-center text-center">
                 (填滿)
               </button>
 
               <!-- 畫質切換：高畫質 / 中畫質 / 原畫質 -->
-              <button id="cycleQualityBtn" type="button" title="點擊切換圖片畫質（高畫質 / 中畫質 / 低畫質 / 原畫質）" class="touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0">
+              <button id="cycleQualityBtn" type="button" title="點擊切換圖片畫質（高畫質 / 中畫質 / 低畫質 / 原畫質）" class="touch-btn px-2 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all  w-full justify-center text-center">
                 高畫質
               </button>
 
               <!-- 紙張尺寸：A4 ↔ F4 ↔ Fit -->
-              <button id="cyclePaperBtn" type="button" title="點擊切換紙張尺寸（A4 / F4 / Fit）" class="touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all shrink-0">
+              <button id="cyclePaperBtn" type="button" title="點擊切換紙張尺寸（A4 / F4 / Fit）" class="touch-btn px-2 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all  w-full justify-center text-center">
                 A4
               </button>
 
