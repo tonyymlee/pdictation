@@ -1314,7 +1314,7 @@
         }
       }
       const paperLum = bgCnt > 0 ? (bgSum / bgCnt) : 230;
-      const inkThresh = Math.min(190, Math.max(70, paperLum - 35));
+      const inkThresh = Math.min(200, Math.max(75, paperLum - 28));
 
       let inkCount = 0;
       let roughnessSum = 0;
@@ -1329,10 +1329,9 @@
           if (v < inkThresh) {
             inkCount++;
             rInk++;
-            // 計算相鄰筆畫邊緣不規則度（手寫筆壓與邊緣鋸齒起伏較大）
             const gx = Math.abs(gray[idx + 1] - gray[idx - 1]);
             const gy = Math.abs(gray[idx + w] - gray[idx - w]);
-            if (gx > 25 || gy > 25) {
+            if (gx > 22 || gy > 22) {
               roughnessSum += (gx + gy) * 0.5;
               roughnessCnt++;
             }
@@ -1341,9 +1340,8 @@
         rowCounts[y - by0] = rInk;
       }
 
-      if (inkCount < 12) return 0;
+      if (inkCount < 10) return 0;
 
-      // 印刷電腦字上下基線較平齊、列筆畫分布較集中；手寫字上下起伏與筆畫粗細變化較大
       let meanRow = 0;
       for (let i = 0; i < bh; i++) meanRow += rowCounts[i];
       meanRow /= Math.max(1, bh);
@@ -1357,10 +1355,25 @@
       const rowCv = meanRow > 0 ? (stdRow / meanRow) : 0;
 
       const avgRough = roughnessCnt > 0 ? (roughnessSum / roughnessCnt) : 0;
-      const roughScore = Math.max(0, Math.min(1, (avgRough - 38) / 55));
-      const cvScore = Math.max(0, Math.min(1, (rowCv - 0.55) / 0.85));
+      const roughScore = Math.max(0, Math.min(1, (avgRough - 30) / 55));
+      const cvScore = Math.max(0, Math.min(1, (rowCv - 0.45) / 0.85));
 
       return roughScore * 0.55 + cvScore * 0.45;
+    }
+
+    /** 清理 OCR 雜訊字元（過濾低信心度或純符號亂碼，保留數字/英文字母/繁簡中文字） */
+    function cleanRecognizedHwText(rawText, conf) {
+      if (!rawText) return '';
+      if (conf > 0 && conf < 45) return '';
+      const cleaned = String(rawText)
+        .replace(/[`~@#$%^&*+=<>|\/[\]{}]/g, '')
+        .replace(/^[-_.,:;!?'"()]+|[-_.,:;!?'"()]+$/g, '')
+        .trim();
+      if (!cleaned) return '';
+      // 單一純符號或無意義短雜訊過濾
+      if (/^[^\w一-鿿]+$/.test(cleaned)) return '';
+      if (conf > 0 && conf < 62 && cleaned.length <= 2 && !/^\d+$/.test(cleaned)) return '';
+      return cleaned;
     }
 
     /**
@@ -1389,16 +1402,29 @@
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
       ctx.drawImage(img, 0, 0, w, h);
 
+      // 建立高對比預處理畫布給 OCR 辨識，避免淡色鉛筆字或紙底花紋影響認字
+      const ocrCanvas = document.createElement('canvas');
+      ocrCanvas.width = w;
+      ocrCanvas.height = h;
+      const ocrCtx = ocrCanvas.getContext('2d', { willReadFrequently: true });
+      ocrCtx.filter = 'grayscale(1) contrast(1.45) brightness(1.05)';
+      ocrCtx.drawImage(img, 0, 0, w, h);
+      ocrCtx.filter = 'none';
+
       let ocrResult = null;
       try {
         if (typeof onProgress === 'function') onProgress('正在辨識手寫字跡…');
-        ocrResult = await worker.recognize(canvas, {}, { blocks: true, text: true });
+        ocrResult = await worker.recognize(ocrCanvas, {}, { blocks: true, text: true });
       } catch (err) {
         console.warn('OCR 辨識失敗:', err);
+        ocrCanvas.width = 0;
+        ocrCanvas.height = 0;
         canvas.width = 0;
         canvas.height = 0;
         return { dataUrl, replacedCount: 0 };
       }
+      ocrCanvas.width = 0;
+      ocrCanvas.height = 0;
 
       const words = [];
       const blocks = (ocrResult && ocrResult.data && Array.isArray(ocrResult.data.blocks))
@@ -1411,12 +1437,15 @@
           for (const line of lines) {
             const wList = Array.isArray(line.words) ? line.words : [];
             for (const word of wList) {
-              const txt = (word.text || '').trim();
+              const conf = Number(word.confidence) || 0;
+              const txt = cleanRecognizedHwText(word.text, conf);
               const bbox = word.bbox;
               if (!txt || !bbox) continue;
+              // 排除左側裝訂線圈區域（最左側 5% 以內）
+              if (bbox.x1 < w * 0.05) continue;
               words.push({
                 text: txt,
-                conf: Number(word.confidence) || 0,
+                conf,
                 x0: bbox.x0,
                 y0: bbox.y0,
                 x1: bbox.x1,
@@ -1443,37 +1472,34 @@
       for (const wd of words) {
         const bw = wd.x1 - wd.x0;
         const bh = wd.y1 - wd.y0;
-        if (bw < 8 || bh < 8) continue;
+        if (bw < 10 || bh < 10) continue;
 
         const hwScore = scoreHandwritingBox(gray, w, h, wd.x0, wd.y0, wd.x1, wd.y1);
-        // 偵測到手寫特徵分數達標，且辨識出有效字元時，以電腦字覆寫
-        if (hwScore >= 0.26 && wd.text.length > 0) {
-          const padX = Math.max(1, Math.round(bw * 0.04));
-          const padY = Math.max(1, Math.round(bh * 0.06));
+        if (hwScore >= 0.24 && wd.text.length > 0) {
+          const padX = Math.max(2, Math.round(bw * 0.05));
+          const padY = Math.max(2, Math.round(bh * 0.08));
           const rx = Math.max(0, wd.x0 - padX);
           const ry = Math.max(0, wd.y0 - padY);
           const rw = Math.min(w - rx, bw + padX * 2);
           const rh = Math.min(h - ry, bh + padY * 2);
 
-          // 1. 清除原手寫字跡區域（白底覆蓋）
           ctx.save();
           ctx.fillStyle = '#ffffff';
           ctx.fillRect(rx, ry, rw, rh);
 
-          // 2. 以整齊電腦字體繪製辨識文字
-          let fontSize = Math.max(10, Math.round(rh * 0.78));
+          let fontSize = Math.max(11, Math.round(rh * 0.72));
           const fontFamily = '"Noto Sans TC", "PingFang TC", "Microsoft JhengHei", Arial, sans-serif';
           ctx.font = `600 ${fontSize}px ${fontFamily}`;
           const measured = ctx.measureText(wd.text).width;
-          if (measured > rw * 0.96 && measured > 0) {
-            fontSize = Math.max(9, Math.floor(fontSize * ((rw * 0.96) / measured)));
+          if (measured > rw * 0.94 && measured > 0) {
+            fontSize = Math.max(10, Math.floor(fontSize * ((rw * 0.94) / measured)));
             ctx.font = `600 ${fontSize}px ${fontFamily}`;
           }
 
           ctx.fillStyle = '#0f172a';
           ctx.textAlign = 'left';
           ctx.textBaseline = 'middle';
-          ctx.fillText(wd.text, rx + Math.max(1, rw * 0.02), ry + rh * 0.52);
+          ctx.fillText(wd.text, rx + Math.max(2, rw * 0.03), ry + rh * 0.52);
           ctx.restore();
           replacedCount++;
         }
