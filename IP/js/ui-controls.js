@@ -1568,18 +1568,50 @@ brightnessSlider.addEventListener('input', () => {
     }
 
     if (handwritingReplaceToggle) {
-      handwritingReplaceToggle.addEventListener('click', (e) => {
+      handwritingReplaceToggle.addEventListener('click', async (e) => {
         e.preventDefault();
         e.stopPropagation();
         handwritingReplaceEnabled = !handwritingReplaceEnabled;
         syncHandwritingReplaceUI();
-        if (typeof showStatus === 'function') {
-          showStatus(
-            handwritingReplaceEnabled
-              ? '已開啟「手寫」：選取圖片時會偵測手寫字跡並改以電腦字覆寫。'
-              : '已關閉「手寫」字跡覆寫。',
-            'info'
-          );
+        if (!handwritingReplaceEnabled) {
+          if (typeof showStatus === 'function') {
+            showStatus('已關閉「手寫」字跡覆寫。', 'info');
+          }
+          return;
+        }
+        if (Array.isArray(images) && images.length > 0 && typeof replaceHandwritingWithComputerText === 'function') {
+          let totalReplaced = 0;
+          for (let idx = 0; idx < images.length; idx++) {
+            const item = images[idx];
+            if (!item || !item.dataUrl) continue;
+            try {
+              const res = await replaceHandwritingWithComputerText(
+                item.dataUrl,
+                (msg) => { if (typeof showStatus === 'function') showStatus(`第 ${idx + 1}/${images.length} 頁：${msg}`, 'info'); }
+              );
+              if (res && res.dataUrl && res.replacedCount > 0) {
+                item.dataUrl = res.dataUrl;
+                const upImg = await loadImageElement(res.dataUrl);
+                item.width = upImg.naturalWidth || item.width;
+                item.height = upImg.naturalHeight || item.height;
+                totalReplaced += res.replacedCount;
+              }
+            } catch (err) {
+              console.warn('手寫字跡轉換失敗:', err);
+            }
+          }
+          if (typeof invalidatePdfCache === 'function') invalidatePdfCache();
+          if (typeof renderGrid === 'function') renderGrid();
+          if (typeof showStatus === 'function') {
+            showStatus(
+              totalReplaced > 0
+                ? `已完成手寫字跡辨識並覆寫 ${totalReplaced} 處電腦字。`
+                : '已完成手寫掃描，未偵測到可覆寫的手寫字跡。',
+              totalReplaced > 0 ? 'success' : 'info'
+            );
+          }
+        } else if (typeof showStatus === 'function') {
+          showStatus('已開啟「手寫」：選取圖片時會偵測手寫字跡並改以電腦字覆寫。', 'info');
         }
       });
     }
@@ -2263,4 +2295,3 @@ brightnessSlider.addEventListener('input', () => {
         }
       });
     }
-
