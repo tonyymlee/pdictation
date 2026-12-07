@@ -1447,7 +1447,7 @@
 
         const hwScore = scoreHandwritingBox(gray, w, h, wd.x0, wd.y0, wd.x1, wd.y1);
         // 偵測到手寫特徵分數達標，且辨識出有效字元時，以電腦字覆寫
-        if (hwScore >= 0.36 && wd.text.length > 0) {
+        if (hwScore >= 0.26 && wd.text.length > 0) {
           const padX = Math.max(1, Math.round(bw * 0.04));
           const padY = Math.max(1, Math.round(bh * 0.06));
           const rx = Math.max(0, wd.x0 - padX);
