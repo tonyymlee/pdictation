@@ -661,10 +661,18 @@
           throw new Error('無法取得相機畫面');
         }
 
-        // 在完成幀擷取後觸發快門白閃
-        liveShutterFlash.classList.remove('hidden', 'animate-shutter-flash');
-        void liveShutterFlash.offsetWidth;
-        liveShutterFlash.classList.add('animate-shutter-flash');
+        // 在完成幀擷取後觸發短暫快門白閃，並確保動畫結束後立即隱藏
+        if (liveShutterFlash) {
+          liveShutterFlash.style.opacity = '';
+          liveShutterFlash.classList.remove('hidden', 'animate-shutter-flash');
+          void liveShutterFlash.offsetWidth;
+          liveShutterFlash.classList.add('animate-shutter-flash');
+          setTimeout(() => {
+            liveShutterFlash.classList.add('hidden');
+            liveShutterFlash.classList.remove('animate-shutter-flash');
+            liveShutterFlash.style.opacity = '0';
+          }, 230);
+        }
 
         const wasEmpty = images.length === 0;
         const imgEl = await loadImageElement(originalDataUrl);
