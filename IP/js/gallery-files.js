@@ -244,6 +244,9 @@
               const hwRes = await replaceHandwritingWithComputerText(lastGalImg.dataUrl, (msg) => showStatus(msg, 'info'));
               if (hwRes && hwRes.dataUrl && hwRes.replacedCount > 0) {
                 lastGalImg.dataUrl = hwRes.dataUrl;
+                lastGalImg.originalDataUrl = hwRes.dataUrl;
+                lastGalImg.cropRect = null;
+                lastGalImg.cropQuad = null;
                 const hwImg = await loadImageElement(hwRes.dataUrl);
                 lastGalImg.width = hwImg.naturalWidth || lastGalImg.width;
                 lastGalImg.height = hwImg.naturalHeight || lastGalImg.height;
@@ -560,6 +563,9 @@
           const hwRes = await replaceHandwritingWithComputerText(lastImg.dataUrl, (msg) => showStatus(msg, 'info'));
           if (hwRes && hwRes.dataUrl && hwRes.replacedCount > 0) {
             lastImg.dataUrl = hwRes.dataUrl;
+            lastImg.originalDataUrl = hwRes.dataUrl;
+            lastImg.cropRect = null;
+            lastImg.cropQuad = null;
             const hwImg = await loadImageElement(hwRes.dataUrl);
             lastImg.width = hwImg.naturalWidth || lastImg.width;
             lastImg.height = hwImg.naturalHeight || lastImg.height;
