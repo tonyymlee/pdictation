@@ -1265,30 +1265,48 @@
     // =========================================================================
     // 「手寫」偵測與電腦字覆寫引擎（選取圖片模式）
     // =========================================================================
-    let __hwOcrWorkerPromise = null;
+    let __hwEngWorkerPromise = null;
+    let __hwChiWorkerPromise = null;
 
-    async function getHandwritingOcrWorker() {
+    async function getHandwritingOcrWorker(langMode = 'eng') {
       if (typeof Tesseract === 'undefined' || !Tesseract.createWorker) {
         return null;
       }
-      if (!__hwOcrWorkerPromise) {
-        __hwOcrWorkerPromise = (async () => {
-          try {
-            const worker = await Tesseract.createWorker('chi_tra+eng', 1, {
-              logger: () => {}
-            });
-            return worker;
-          } catch (_) {
+      if (langMode === 'chi') {
+        if (!__hwChiWorkerPromise) {
+          __hwChiWorkerPromise = (async () => {
             try {
-              return await Tesseract.createWorker('eng', 1, { logger: () => {} });
-            } catch (err2) {
-              console.warn('Tesseract OCR 初始化失敗:', err2);
+              const worker = await Tesseract.createWorker('chi_tra+eng', 1, { logger: () => {} });
+              if (worker.setParameters) {
+                await worker.setParameters({ tessedit_pageseg_mode: '11' });
+              }
+              return worker;
+            } catch (err) {
+              console.warn('Tesseract chi_tra+eng 初始化失敗:', err);
               return null;
             }
+          })();
+        }
+        return await __hwChiWorkerPromise;
+      }
+      if (!__hwEngWorkerPromise) {
+        __hwEngWorkerPromise = (async () => {
+          try {
+            const worker = await Tesseract.createWorker('eng', 1, { logger: () => {} });
+            if (worker.setParameters) {
+              await worker.setParameters({
+                tessedit_pageseg_mode: '11',
+                tessedit_char_whitelist: '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz:.-/() '
+              });
+            }
+            return worker;
+          } catch (err) {
+            console.warn('Tesseract eng 初始化失敗:', err);
+            return null;
           }
         })();
       }
-      return await __hwOcrWorkerPromise;
+      return await __hwEngWorkerPromise;
     }
 
     /**
@@ -1303,7 +1321,6 @@
       const bh = by1 - by0;
       if (bw < 6 || bh < 6) return 0;
 
-      // 估計框外周圍紙張亮度
       let bgSum = 0, bgCnt = 0;
       const pad = 4;
       for (let y = Math.max(0, by0 - pad); y < Math.min(h, by1 + pad); y++) {
@@ -1355,24 +1372,32 @@
       const rowCv = meanRow > 0 ? (stdRow / meanRow) : 0;
 
       const avgRough = roughnessCnt > 0 ? (roughnessSum / roughnessCnt) : 0;
-      const roughScore = Math.max(0, Math.min(1, (avgRough - 30) / 55));
-      const cvScore = Math.max(0, Math.min(1, (rowCv - 0.45) / 0.85));
+      const roughScore = Math.max(0, Math.min(1, (avgRough - 28) / 55));
+      const cvScore = Math.max(0, Math.min(1, (rowCv - 0.42) / 0.85));
 
       return roughScore * 0.55 + cvScore * 0.45;
     }
 
-    /** 清理 OCR 雜訊字元（過濾低信心度或純符號亂碼，保留數字/英文字母/繁簡中文字） */
-    function cleanRecognizedHwText(rawText, conf) {
+    /** 嚴格過濾 OCR 雜訊與誤認，僅保留高信心度、字形比例合理的辨識文字 */
+    function cleanRecognizedHwText(rawText, conf, bw, bh) {
       if (!rawText) return '';
-      if (conf > 0 && conf < 45) return '';
+      if (conf < 68) return '';
       const cleaned = String(rawText)
-        .replace(/[`~@#$%^&*+=<>|\/[\]{}]/g, '')
+        .replace(/[`~@#$%^&*+=<>|\/[\]{}《》「」『』【】]/g, '')
         .replace(/^[-_.,:;!?'"()]+|[-_.,:;!?'"()]+$/g, '')
         .trim();
       if (!cleaned) return '';
-      // 單一純符號或無意義短雜訊過濾
-      if (/^[^\w一-鿿]+$/.test(cleaned)) return '';
-      if (conf > 0 && conf < 62 && cleaned.length <= 2 && !/^\d+$/.test(cleaned)) return '';
+      if (!/[0-9A-Za-z一-鿿]/.test(cleaned)) return '';
+      // 單一字元除非是明確高信心度 (>= 84) 的數字或英文字母，否則略過以避免把圓圈/箭頭誤認成 0 / 2 / 7
+      if (cleaned.length === 1) {
+        if (!/^[0-9A-Za-z]$/.test(cleaned) || conf < 84) return '';
+      }
+      // 過濾 2 字元低信心度碎片（例如 `we`, `oy`, `cp`）
+      if (cleaned.length === 2 && !/^\d{2}$/.test(cleaned) && conf < 82) return '';
+      // 單字寬高比檢查：避免把大框線或整行橫線當成文字覆蓋
+      const chars = cleaned.length;
+      const expectedMaxW = bh * Math.max(1.6, chars * 1.35);
+      if (bw > expectedMaxW * 1.45) return '';
       return cleaned;
     }
 
@@ -1381,7 +1406,10 @@
      */
     async function replaceHandwritingWithComputerText(dataUrl, onProgress) {
       if (!dataUrl || typeof dataUrl !== 'string') return { dataUrl, replacedCount: 0 };
-      const worker = await getHandwritingOcrWorker();
+
+      // 依目前檔名科目決定優先使用英文/數字模型或中文模型（預設 eng 避免對英文數字亂猜中文字）
+      const useChineseModel = (typeof detectedFilenameLang !== 'undefined' && ['C', '人', '科'].includes(detectedFilenameLang));
+      const worker = await getHandwritingOcrWorker(useChineseModel ? 'chi' : 'eng');
       if (!worker) {
         return { dataUrl, replacedCount: 0 };
       }
@@ -1402,14 +1430,15 @@
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
       ctx.drawImage(img, 0, 0, w, h);
 
-      // 建立高對比預處理畫布給 OCR 辨識，避免淡色鉛筆字或紙底花紋影響認字
+      // 建立純淨白底黑字 OCR 畫布（自動去除淡色水印與紙底灰階，只留清晰筆畫）
       const ocrCanvas = document.createElement('canvas');
       ocrCanvas.width = w;
       ocrCanvas.height = h;
       const ocrCtx = ocrCanvas.getContext('2d', { willReadFrequently: true });
-      ocrCtx.filter = 'grayscale(1) contrast(1.45) brightness(1.05)';
       ocrCtx.drawImage(img, 0, 0, w, h);
-      ocrCtx.filter = 'none';
+      const ocrImgData = ocrCtx.getImageData(0, 0, w, h);
+      applyPostProcess(ocrImgData, w, h, 'bw', 16, 55, -12);
+      ocrCtx.putImageData(ocrImgData, 0, 0);
 
       let ocrResult = null;
       try {
@@ -1437,12 +1466,16 @@
           for (const line of lines) {
             const wList = Array.isArray(line.words) ? line.words : [];
             for (const word of wList) {
-              const conf = Number(word.confidence) || 0;
-              const txt = cleanRecognizedHwText(word.text, conf);
               const bbox = word.bbox;
-              if (!txt || !bbox) continue;
-              // 排除左側裝訂線圈區域（最左側 5% 以內）
-              if (bbox.x1 < w * 0.05) continue;
+              if (!bbox) continue;
+              const bw = bbox.x1 - bbox.x0;
+              const bh = bbox.y1 - bbox.y0;
+              if (bw < 12 || bh < 12) continue;
+              // 排除最左側裝訂線圈（7%）與最右側水印邊緣（93%）
+              if (bbox.x1 < w * 0.07 || bbox.x0 > w * 0.93) continue;
+              const conf = Number(word.confidence) || 0;
+              const txt = cleanRecognizedHwText(word.text, conf, bw, bh);
+              if (!txt) continue;
               words.push({
                 text: txt,
                 conf,
@@ -1472,12 +1505,10 @@
       for (const wd of words) {
         const bw = wd.x1 - wd.x0;
         const bh = wd.y1 - wd.y0;
-        if (bw < 10 || bh < 10) continue;
-
         const hwScore = scoreHandwritingBox(gray, w, h, wd.x0, wd.y0, wd.x1, wd.y1);
-        if (hwScore >= 0.24 && wd.text.length > 0) {
-          const padX = Math.max(2, Math.round(bw * 0.05));
-          const padY = Math.max(2, Math.round(bh * 0.08));
+        if (hwScore >= 0.22 && wd.text.length > 0) {
+          const padX = Math.max(2, Math.round(bw * 0.04));
+          const padY = Math.max(2, Math.round(bh * 0.06));
           const rx = Math.max(0, wd.x0 - padX);
           const ry = Math.max(0, wd.y0 - padY);
           const rw = Math.min(w - rx, bw + padX * 2);
