@@ -139,17 +139,11 @@
         liveTorchBtn.classList.add('hidden');
       }
 
-      // 4. 開啟相機後 150ms 主動對準更上方遠端區域 (y=0.20)，讓預覽一開始就看清遠處文字（需開啟「遠焦」）
-      if (farFocusEnabled && caps.focusMode && caps.focusMode.includes('single-shot')) {
-        if (liveAutoFocusTimer) clearTimeout(liveAutoFocusTimer);
-        liveAutoFocusTimer = setTimeout(async () => {
-          if (!liveVideoTrack || liveFocusLocked || !farFocusEnabled) return;
-          try {
-            const c = { focusMode: 'single-shot' };
-            if (caps.pointsOfInterest) c.pointsOfInterest = [{ x: 0.5, y: 0.20 }];
-            await liveVideoTrack.applyConstraints({ advanced: [c] });
-          } catch (_) {}
-        }, 150);
+      // 4. 若支援連續對焦，保持穩定連續對焦，避免單次對焦導致部分手機預覽畫面暫時全白
+      if (farFocusEnabled && caps.focusMode && caps.focusMode.includes('continuous')) {
+        try {
+          await liveVideoTrack.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+        } catch (_) {}
       }
 
       if (
@@ -335,16 +329,12 @@
       liveAutoFocusBtn.className = 'px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold shrink-0';
 
       try {
-        if (caps.focusMode && caps.focusMode.includes('single-shot')) {
-          const singleConstraint = { focusMode: 'single-shot' };
-          if (caps.pointsOfInterest) {
-            singleConstraint.pointsOfInterest = [{ x: normX, y: normY }];
-          }
-          await liveVideoTrack.applyConstraints({ advanced: [singleConstraint] });
-          liveFocusLocked = true;
-          liveAutoFocusBtn.className = 'px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 text-[11px] font-bold shrink-0';
-        } else if (caps.focusMode && caps.focusMode.includes('continuous')) {
-          await liveVideoTrack.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+        if (caps.focusMode && caps.focusMode.includes('continuous')) {
+          const c = { focusMode: 'continuous' };
+          if (caps.pointsOfInterest) c.pointsOfInterest = [{ x: normX, y: normY }];
+          await liveVideoTrack.applyConstraints({ advanced: [c] });
+        } else if (caps.focusMode && caps.focusMode.includes('single-shot')) {
+          await liveVideoTrack.applyConstraints({ advanced: [{ focusMode: 'single-shot' }] });
         }
       } catch (err) {
         console.warn('點擊對焦不支援:', err);
@@ -749,6 +739,17 @@
         liveSessionShots++;
         liveLastThumb.src = finalDataUrl;
         updateLiveCameraCounter();
+        try {
+          if (liveShutterFlash) {
+            setTimeout(() => {
+              liveShutterFlash.classList.add('hidden');
+              liveShutterFlash.classList.remove('animate-shutter-flash');
+            }, 180);
+          }
+          if (liveCameraVideo && liveCameraVideo.paused) {
+            liveCameraVideo.play().catch(() => {});
+          }
+        } catch (_) {}
         invalidatePdfCache();
         renderGrid();
 
