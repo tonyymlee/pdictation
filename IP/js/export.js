@@ -270,7 +270,8 @@
 
           doc.addImage(rendered.dataUrl, 'JPEG', 0, 0, pageW, pageH, undefined, 'FAST');
         } else {
-          const orient = selectedOrientation === 'landscape' ? 'l' : 'p';
+          const isLandscapePhoto = rendered.width > rendered.height;
+          const orient = (selectedOrientation === 'landscape' || isLandscapePhoto) ? 'l' : 'p';
           const formatSpec = pageSize === 'f4' ? [210, 330] : pageSize;
           if (!doc) {
             doc = createPdfDocInstance(orient, formatSpec);
@@ -288,10 +289,11 @@
 
           const imgRatio = rendered.width / rendered.height;
           const boxRatio = availW / availH;
+          const useContainForRotatedMismatch = (selectedOrientation === 'portrait' && isLandscapePhoto);
 
           let drawW, drawH, offsetX, offsetY;
 
-          if (imageFit === 'cover') {
+          if (imageFit === 'cover' && !useContainForRotatedMismatch) {
             if (imgRatio > boxRatio) {
               drawH = availH;
               drawW = drawH * imgRatio;
