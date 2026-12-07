@@ -1263,163 +1263,18 @@
     }
 
     // =========================================================================
-    // 「手寫」偵測與電腦字覆寫引擎（選取圖片模式）
+    // 「手寫」偵測與自動清除引擎（移除手寫筆跡並還原紙底背景，不覆寫電腦字）
     // =========================================================================
-    let __hwEngWorkerPromise = null;
-    let __hwChiWorkerPromise = null;
-
-    async function getHandwritingOcrWorker(langMode = 'eng') {
-      if (typeof Tesseract === 'undefined' || !Tesseract.createWorker) {
-        return null;
-      }
-      if (langMode === 'chi') {
-        if (!__hwChiWorkerPromise) {
-          __hwChiWorkerPromise = (async () => {
-            try {
-              const worker = await Tesseract.createWorker('chi_tra+eng', 1, { logger: () => {} });
-              if (worker.setParameters) {
-                await worker.setParameters({ tessedit_pageseg_mode: '11' });
-              }
-              return worker;
-            } catch (err) {
-              console.warn('Tesseract chi_tra+eng 初始化失敗:', err);
-              return null;
-            }
-          })();
-        }
-        return await __hwChiWorkerPromise;
-      }
-      if (!__hwEngWorkerPromise) {
-        __hwEngWorkerPromise = (async () => {
-          try {
-            const worker = await Tesseract.createWorker('eng', 1, { logger: () => {} });
-            if (worker.setParameters) {
-              await worker.setParameters({
-                tessedit_pageseg_mode: '11',
-                tessedit_char_whitelist: '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz:.-/() '
-              });
-            }
-            return worker;
-          } catch (err) {
-            console.warn('Tesseract eng 初始化失敗:', err);
-            return null;
-          }
-        })();
-      }
-      return await __hwEngWorkerPromise;
-    }
-
-    /**
-     * 估算框內筆畫的手寫特徵分數（0..1，越高越傾向手寫字跡而非整齊印刷電腦字）
-     */
-    function scoreHandwritingBox(gray, w, h, x0, y0, x1, y1) {
-      const bx0 = Math.max(1, Math.floor(x0));
-      const by0 = Math.max(1, Math.floor(y0));
-      const bx1 = Math.min(w - 2, Math.ceil(x1));
-      const by1 = Math.min(h - 2, Math.ceil(y1));
-      const bw = bx1 - bx0;
-      const bh = by1 - by0;
-      if (bw < 6 || bh < 6) return 0;
-
-      let bgSum = 0, bgCnt = 0;
-      const pad = 4;
-      for (let y = Math.max(0, by0 - pad); y < Math.min(h, by1 + pad); y++) {
-        for (let x = Math.max(0, bx0 - pad); x < Math.min(w, bx1 + pad); x++) {
-          if (x >= bx0 && x <= bx1 && y >= by0 && y <= by1) continue;
-          bgSum += gray[y * w + x];
-          bgCnt++;
-        }
-      }
-      const paperLum = bgCnt > 0 ? (bgSum / bgCnt) : 230;
-      const inkThresh = Math.min(200, Math.max(75, paperLum - 28));
-
-      let inkCount = 0;
-      let roughnessSum = 0;
-      let roughnessCnt = 0;
-      const rowCounts = new Float32Array(bh);
-
-      for (let y = by0; y < by1; y++) {
-        let rInk = 0;
-        for (let x = bx0; x < bx1; x++) {
-          const idx = y * w + x;
-          const v = gray[idx];
-          if (v < inkThresh) {
-            inkCount++;
-            rInk++;
-            const gx = Math.abs(gray[idx + 1] - gray[idx - 1]);
-            const gy = Math.abs(gray[idx + w] - gray[idx - w]);
-            if (gx > 22 || gy > 22) {
-              roughnessSum += (gx + gy) * 0.5;
-              roughnessCnt++;
-            }
-          }
-        }
-        rowCounts[y - by0] = rInk;
-      }
-
-      if (inkCount < 10) return 0;
-
-      let meanRow = 0;
-      for (let i = 0; i < bh; i++) meanRow += rowCounts[i];
-      meanRow /= Math.max(1, bh);
-
-      let varRow = 0;
-      for (let i = 0; i < bh; i++) {
-        const diff = rowCounts[i] - meanRow;
-        varRow += diff * diff;
-      }
-      const stdRow = Math.sqrt(varRow / Math.max(1, bh));
-      const rowCv = meanRow > 0 ? (stdRow / meanRow) : 0;
-
-      const avgRough = roughnessCnt > 0 ? (roughnessSum / roughnessCnt) : 0;
-      const roughScore = Math.max(0, Math.min(1, (avgRough - 28) / 55));
-      const cvScore = Math.max(0, Math.min(1, (rowCv - 0.42) / 0.85));
-
-      return roughScore * 0.55 + cvScore * 0.45;
-    }
-
-    /** 嚴格過濾 OCR 雜訊與誤認，僅保留高信心度、字形比例合理的辨識文字 */
-    function cleanRecognizedHwText(rawText, conf, bw, bh) {
-      if (!rawText) return '';
-      if (conf < 68) return '';
-      const cleaned = String(rawText)
-        .replace(/[`~@#$%^&*+=<>|\/[\]{}《》「」『』【】]/g, '')
-        .replace(/^[-_.,:;!?'"()]+|[-_.,:;!?'"()]+$/g, '')
-        .trim();
-      if (!cleaned) return '';
-      if (!/[0-9A-Za-z一-鿿]/.test(cleaned)) return '';
-      // 單一字元除非是明確高信心度 (>= 84) 的數字或英文字母，否則略過以避免把圓圈/箭頭誤認成 0 / 2 / 7
-      if (cleaned.length === 1) {
-        if (!/^[0-9A-Za-z]$/.test(cleaned) || conf < 84) return '';
-      }
-      // 過濾 2 字元低信心度碎片（例如 `we`, `oy`, `cp`）
-      if (cleaned.length === 2 && !/^\d{2}$/.test(cleaned) && conf < 82) return '';
-      // 單字寬高比檢查：避免把大框線或整行橫線當成文字覆蓋
-      const chars = cleaned.length;
-      const expectedMaxW = bh * Math.max(1.6, chars * 1.35);
-      if (bw > expectedMaxW * 1.45) return '';
-      return cleaned;
-    }
-
-    /**
-     * 偵測圖片中的手寫字跡並改以電腦字覆寫（回傳更新後的 dataUrl）
-     */
     async function replaceHandwritingWithComputerText(dataUrl, onProgress) {
       if (!dataUrl || typeof dataUrl !== 'string') return { dataUrl, replacedCount: 0 };
-
-      // 依目前檔名科目決定優先使用英文/數字模型或中文模型（預設 eng 避免對英文數字亂猜中文字）
-      const useChineseModel = (typeof detectedFilenameLang !== 'undefined' && ['C', '人', '科'].includes(detectedFilenameLang));
-      const worker = await getHandwritingOcrWorker(useChineseModel ? 'chi' : 'eng');
-      if (!worker) {
-        return { dataUrl, replacedCount: 0 };
-      }
+      if (typeof onProgress === 'function') onProgress('正在偵測並清除手寫筆跡…');
 
       const img = await loadImageElement(dataUrl);
       const natW = img.naturalWidth;
       const natH = img.naturalHeight;
       if (!natW || !natH) return { dataUrl, replacedCount: 0 };
 
-      const maxWork = 1800;
+      const maxWork = 2200;
       const scale = Math.min(1, maxWork / Math.max(natW, natH));
       const w = Math.max(60, Math.round(natW * scale));
       const h = Math.max(60, Math.round(natH * scale));
@@ -1430,114 +1285,238 @@
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
       ctx.drawImage(img, 0, 0, w, h);
 
-      // 建立純淨白底黑字 OCR 畫布（自動去除淡色水印與紙底灰階，只留清晰筆畫）
-      const ocrCanvas = document.createElement('canvas');
-      ocrCanvas.width = w;
-      ocrCanvas.height = h;
-      const ocrCtx = ocrCanvas.getContext('2d', { willReadFrequently: true });
-      ocrCtx.drawImage(img, 0, 0, w, h);
-      const ocrImgData = ocrCtx.getImageData(0, 0, w, h);
-      applyPostProcess(ocrImgData, w, h, 'bw', 16, 55, -12);
-      ocrCtx.putImageData(ocrImgData, 0, 0);
+      const imgData = ctx.getImageData(0, 0, w, h);
+      const data = imgData.data;
+      const len = w * h;
 
-      let ocrResult = null;
-      try {
-        if (typeof onProgress === 'function') onProgress('正在辨識手寫字跡…');
-        ocrResult = await worker.recognize(ocrCanvas, {}, { blocks: true, text: true });
-      } catch (err) {
-        console.warn('OCR 辨識失敗:', err);
-        ocrCanvas.width = 0;
-        ocrCanvas.height = 0;
+      // 1. 計算每個像素的亮度、彩度（區分藍/紅/紫原子筆與彩色筆）與局部紙面背景亮度
+      const lum = new Uint8Array(len);
+      const sat = new Uint8Array(len);
+      for (let i = 0, p = 0; i < len; i++, p += 4) {
+        const r = data[p], g = data[p + 1], b = data[p + 2];
+        lum[i] = (r * 77 + g * 150 + b * 29) >> 8;
+        const mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+        const mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+        sat[i] = mx - mn;
+      }
+
+      const w1 = w + 1;
+      const lumSat = new Int32Array(w1 * (h + 1));
+      for (let y = 0; y < h; y++) {
+        let rowSum = 0;
+        const srcRow = y * w;
+        const prevRow = y * w1;
+        const curRow = (y + 1) * w1;
+        for (let x = 0; x < w; x++) {
+          rowSum += lum[srcRow + x];
+          lumSat[curRow + x + 1] = lumSat[prevRow + x + 1] + rowSum;
+        }
+      }
+
+      const bgR = Math.max(16, Math.round(Math.min(w, h) * 0.024));
+      const localPaper = new Uint8Array(len);
+      const inkMask = new Uint8Array(len);
+      const colorInkMask = new Uint8Array(len);
+
+      for (let y = 0; y < h; y++) {
+        const row = y * w;
+        const y0 = Math.max(0, y - bgR);
+        const y1 = Math.min(h, y + bgR + 1);
+        const sy0 = y0 * w1;
+        const sy1 = y1 * w1;
+        for (let x = 0; x < w; x++) {
+          const idx = row + x;
+          const x0 = Math.max(0, x - bgR);
+          const x1 = Math.min(w, x + bgR + 1);
+          const area = Math.max(1, (x1 - x0) * (y1 - y0));
+          const meanBg = (lumSat[sy1 + x1] - lumSat[sy0 + x1] - lumSat[sy1 + x0] + lumSat[sy0 + x0]) / area;
+          const paperEst = Math.min(255, Math.max(lum[idx], Math.round(meanBg + 8)));
+          localPaper[idx] = paperEst;
+
+          const drop = paperEst - lum[idx];
+          const isColoredPen = sat[idx] >= 26 && drop >= 16;
+          const isDarkStroke = drop >= 24 && lum[idx] < 218;
+          if (isColoredPen || isDarkStroke) {
+            inkMask[idx] = 1;
+            if (isColoredPen) colorInkMask[idx] = 1;
+          }
+        }
+      }
+
+      // 2. 連通元件分析（8 鄰域），區分「印刷電腦字／直線框線」與「手寫字跡／手繪圈選」
+      const visited = new Uint8Array(len);
+      const queue = new Int32Array(len);
+      const removeMask = new Uint8Array(len);
+      let removedComponents = 0;
+
+      const maxCompSide = Math.round(Math.min(w, h) * 0.45);
+      const minLineLen = Math.max(48, Math.round(Math.min(w, h) * 0.14));
+
+      for (let i = 0; i < len; i++) {
+        if (!inkMask[i] || visited[i]) continue;
+
+        let qh = 0, qt = 0;
+        visited[i] = 1;
+        queue[qt++] = i;
+
+        let minX = w, maxX = 0, minY = h, maxY = 0;
+        let colorPixels = 0;
+        let lumSum = 0;
+        let lumSqSum = 0;
+        let edgeRoughSum = 0;
+        let edgeSamples = 0;
+
+        while (qh < qt) {
+          const cur = queue[qh++];
+          const cx = cur % w;
+          const cy = (cur - cx) / w;
+          if (cx < minX) minX = cx;
+          if (cx > maxX) maxX = cx;
+          if (cy < minY) minY = cy;
+          if (cy > maxY) maxY = cy;
+          if (colorInkMask[cur]) colorPixels++;
+
+          const lv = lum[cur];
+          lumSum += lv;
+          lumSqSum += lv * lv;
+
+          if (cx > 1 && cx < w - 2 && cy > 1 && cy < h - 2) {
+            const gx = Math.abs(lum[cur + 1] - lum[cur - 1]);
+            const gy = Math.abs(lum[cur + w] - lum[cur - w]);
+            edgeRoughSum += (gx + gy) * 0.5;
+            edgeSamples++;
+          }
+
+          for (let dy = -1; dy <= 1; dy++) {
+            const ny = cy + dy;
+            if (ny < 0 || ny >= h) continue;
+            const nRow = ny * w;
+            for (let dx = -1; dx <= 1; dx++) {
+              if (dx === 0 && dy === 0) continue;
+              const nx = cx + dx;
+              if (nx < 0 || nx >= w) continue;
+              const nIdx = nRow + nx;
+              if (inkMask[nIdx] && !visited[nIdx]) {
+                visited[nIdx] = 1;
+                queue[qt++] = nIdx;
+              }
+            }
+          }
+        }
+
+        const bw = maxX - minX + 1;
+        const bh = maxY - minY + 1;
+        if (qt < 5) continue;
+
+        // 保留整頁外框或超長表格分隔線（水平/垂直印刷線）
+        const isLongHorizontalLine = bw >= minLineLen && bh <= Math.max(5, Math.round(h * 0.006)) && (qt / Math.max(1, bw * bh)) > 0.55;
+        const isLongVerticalLine = bh >= minLineLen && bw <= Math.max(5, Math.round(w * 0.006)) && (qt / Math.max(1, bw * bh)) > 0.55;
+        if (isLongHorizontalLine || isLongVerticalLine) continue;
+        if (bw > maxCompSide && bh > maxCompSide) continue;
+
+        const colorRatio = colorPixels / qt;
+        const meanLum = lumSum / qt;
+        const stdLum = Math.sqrt(Math.max(0, (lumSqSum / qt) - meanLum * meanLum));
+        const fillRatio = qt / Math.max(1, bw * bh);
+        const avgEdge = edgeSamples > 0 ? (edgeRoughSum / edgeSamples) : 0;
+
+        // 印刷電腦字特徵：墨色極深且均勻（meanLum 低、stdLum 小、填滿度高、無彩色筆跡）
+        const isCrispPrinted =
+          colorRatio < 0.08 &&
+          meanLum < 72 &&
+          stdLum < 34 &&
+          fillRatio > 0.34 &&
+          avgEdge > 42 &&
+          bw <= Math.round(w * 0.065) &&
+          bh <= Math.round(h * 0.065);
+
+        // 手寫筆跡特徵：彩色原子筆／鉛筆灰階深淺變化／斜連筆低填滿度或較大自由手寫字體
+        const isHandwriting =
+          !isCrispPrinted && (
+            colorRatio >= 0.12 ||
+            meanLum >= 68 ||
+            stdLum >= 26 ||
+            fillRatio <= 0.36 ||
+            bw > Math.round(w * 0.045) ||
+            bh > Math.round(h * 0.045)
+          );
+
+        if (isHandwriting) {
+          for (let k = 0; k < qt; k++) {
+            removeMask[queue[k]] = 1;
+          }
+          removedComponents++;
+        }
+      }
+
+      if (removedComponents === 0) {
         canvas.width = 0;
         canvas.height = 0;
         return { dataUrl, replacedCount: 0 };
       }
-      ocrCanvas.width = 0;
-      ocrCanvas.height = 0;
 
-      const words = [];
-      const blocks = (ocrResult && ocrResult.data && Array.isArray(ocrResult.data.blocks))
-        ? ocrResult.data.blocks
-        : [];
-      for (const blk of blocks) {
-        const paras = Array.isArray(blk.paragraphs) ? blk.paragraphs : [];
-        for (const para of paras) {
-          const lines = Array.isArray(para.lines) ? para.lines : [];
-          for (const line of lines) {
-            const wList = Array.isArray(line.words) ? line.words : [];
-            for (const word of wList) {
-              const bbox = word.bbox;
-              if (!bbox) continue;
-              const bw = bbox.x1 - bbox.x0;
-              const bh = bbox.y1 - bbox.y0;
-              if (bw < 12 || bh < 12) continue;
-              // 排除最左側裝訂線圈（7%）與最右側水印邊緣（93%）
-              if (bbox.x1 < w * 0.07 || bbox.x0 > w * 0.93) continue;
-              const conf = Number(word.confidence) || 0;
-              const txt = cleanRecognizedHwText(word.text, conf, bw, bh);
-              if (!txt) continue;
-              words.push({
-                text: txt,
-                conf,
-                x0: bbox.x0,
-                y0: bbox.y0,
-                x1: bbox.x1,
-                y1: bbox.y1
-              });
+      // 3. 向外擴張 2px 清除筆畫抗鋸齒暈邊，並以周圍乾淨紙面顏色填補還原
+      const dilatedMask = new Uint8Array(removeMask);
+      const dilateR = 2;
+      for (let y = 0; y < h; y++) {
+        const row = y * w;
+        const y0 = Math.max(0, y - dilateR);
+        const y1 = Math.min(h - 1, y + dilateR);
+        for (let x = 0; x < w; x++) {
+          if (!removeMask[row + x]) continue;
+          const x0 = Math.max(0, x - dilateR);
+          const x1 = Math.min(w - 1, x + dilateR);
+          for (let ny = y0; ny <= y1; ny++) {
+            const nRow = ny * w;
+            for (let nx = x0; nx <= x1; nx++) {
+              dilatedMask[nRow + nx] = 1;
             }
           }
         }
       }
 
-      if (words.length === 0) {
-        canvas.width = 0;
-        canvas.height = 0;
-        return { dataUrl, replacedCount: 0 };
-      }
+      const patchR = 6;
+      for (let y = 0; y < h; y++) {
+        const row = y * w;
+        const y0 = Math.max(0, y - patchR);
+        const y1 = Math.min(h - 1, y + patchR);
+        for (let x = 0; x < w; x++) {
+          const idx = row + x;
+          if (!dilatedMask[idx]) continue;
 
-      const rgba = ctx.getImageData(0, 0, w, h).data;
-      const gray = new Uint8Array(w * h);
-      for (let i = 0, p = 0; i < w * h; i++, p += 4) {
-        gray[i] = (rgba[p] * 77 + rgba[p + 1] * 150 + rgba[p + 2] * 29) >> 8;
-      }
+          const x0 = Math.max(0, x - patchR);
+          const x1 = Math.min(w - 1, x + patchR);
+          let rSum = 0, gSum = 0, bSum = 0, cnt = 0;
 
-      let replacedCount = 0;
-      for (const wd of words) {
-        const bw = wd.x1 - wd.x0;
-        const bh = wd.y1 - wd.y0;
-        const hwScore = scoreHandwritingBox(gray, w, h, wd.x0, wd.y0, wd.x1, wd.y1);
-        if (hwScore >= 0.22 && wd.text.length > 0) {
-          const padX = Math.max(2, Math.round(bw * 0.04));
-          const padY = Math.max(2, Math.round(bh * 0.06));
-          const rx = Math.max(0, wd.x0 - padX);
-          const ry = Math.max(0, wd.y0 - padY);
-          const rw = Math.min(w - rx, bw + padX * 2);
-          const rh = Math.min(h - ry, bh + padY * 2);
-
-          ctx.save();
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(rx, ry, rw, rh);
-
-          let fontSize = Math.max(11, Math.round(rh * 0.72));
-          const fontFamily = '"Noto Sans TC", "PingFang TC", "Microsoft JhengHei", Arial, sans-serif';
-          ctx.font = `600 ${fontSize}px ${fontFamily}`;
-          const measured = ctx.measureText(wd.text).width;
-          if (measured > rw * 0.94 && measured > 0) {
-            fontSize = Math.max(10, Math.floor(fontSize * ((rw * 0.94) / measured)));
-            ctx.font = `600 ${fontSize}px ${fontFamily}`;
+          for (let ny = y0; ny <= y1; ny++) {
+            const nRow = ny * w;
+            for (let nx = x0; nx <= x1; nx++) {
+              const nIdx = nRow + nx;
+              if (!dilatedMask[nIdx] && !inkMask[nIdx]) {
+                const np = nIdx * 4;
+                rSum += data[np];
+                gSum += data[np + 1];
+                bSum += data[np + 2];
+                cnt++;
+              }
+            }
           }
 
-          ctx.fillStyle = '#0f172a';
-          ctx.textAlign = 'left';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(wd.text, rx + Math.max(2, rw * 0.03), ry + rh * 0.52);
-          ctx.restore();
-          replacedCount++;
+          const p = idx * 4;
+          if (cnt > 0) {
+            data[p]     = Math.round(rSum / cnt);
+            data[p + 1] = Math.round(gSum / cnt);
+            data[p + 2] = Math.round(bSum / cnt);
+          } else {
+            const pv = localPaper[idx] || 255;
+            data[p] = data[p + 1] = data[p + 2] = pv;
+          }
         }
       }
 
-      const outUrl = replacedCount > 0 ? canvas.toDataURL('image/jpeg', 0.92) : dataUrl;
+      ctx.putImageData(imgData, 0, 0);
+      const outUrl = canvas.toDataURL('image/jpeg', 0.92);
       canvas.width = 0;
       canvas.height = 0;
-      return { dataUrl: outUrl, replacedCount };
+      return { dataUrl: outUrl, replacedCount: removedComponents };
     }
