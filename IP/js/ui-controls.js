@@ -1591,6 +1591,10 @@ brightnessSlider.addEventListener('input', () => {
               );
               if (res && res.dataUrl && res.replacedCount > 0) {
                 item.dataUrl = res.dataUrl;
+                item.originalDataUrl = res.dataUrl;
+                item.cropRect = null;
+                item.cropQuad = null;
+                item.isCropped = false;
                 const upImg = await loadImageElement(res.dataUrl);
                 item.width = upImg.naturalWidth || item.width;
                 item.height = upImg.naturalHeight || item.height;
