@@ -1575,7 +1575,7 @@ brightnessSlider.addEventListener('input', () => {
         syncHandwritingReplaceUI();
         if (!handwritingReplaceEnabled) {
           if (typeof showStatus === 'function') {
-            showStatus('已關閉「手寫」字跡覆寫。', 'info');
+            showStatus('已關閉「手寫」自動清除。', 'info');
           }
           return;
         }
@@ -1605,13 +1605,13 @@ brightnessSlider.addEventListener('input', () => {
           if (typeof showStatus === 'function') {
             showStatus(
               totalReplaced > 0
-                ? `已完成手寫字跡辨識並覆寫 ${totalReplaced} 處電腦字。`
-                : '已完成手寫掃描，未偵測到可覆寫的手寫字跡。',
+                ? `已自動清除 ${totalReplaced} 處手寫筆跡。`
+                : '已完成掃描，未偵測到需清除的手寫筆跡。',
               totalReplaced > 0 ? 'success' : 'info'
             );
           }
         } else if (typeof showStatus === 'function') {
-          showStatus('已開啟「手寫」：選取圖片時會偵測手寫字跡並改以電腦字覆寫。', 'info');
+          showStatus('已開啟「手寫」：匯入或開啟時會自動清除圖片中的手寫筆跡。', 'info');
         }
       });
     }
