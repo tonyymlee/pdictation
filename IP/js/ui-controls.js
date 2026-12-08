@@ -1575,6 +1575,9 @@ brightnessSlider.addEventListener('input', () => {
     const noteTextInput = document.getElementById('noteTextInput');
     const mergeModeToggle = document.getElementById('mergeModeToggle');
     const handwritingReplaceToggle = document.getElementById('handwritingReplaceToggle');
+    const pdfPasswordToggle = document.getElementById('pdfPasswordToggle');
+    const pdfPasswordInputWrap = document.getElementById('pdfPasswordInputWrap');
+    const pdfPasswordInput = document.getElementById('pdfPasswordInput');
 
     let logoTapCount = 0;
     let logoTapTimer = null;
@@ -1601,8 +1604,42 @@ brightnessSlider.addEventListener('input', () => {
       setElVisible(noteToggle, hiddenToolsUnlocked && !isMerge);
       setElVisible(mergeModeToggle, hiddenToolsUnlocked);
       setElVisible(handwritingReplaceToggle, hiddenToolsUnlocked && !isMerge);
+      setElVisible(pdfPasswordToggle, hiddenToolsUnlocked);
       setElVisible(watermarkInputWrap, hiddenToolsUnlocked && watermarkEnabled && !isMerge);
       setElVisible(noteInputWrap, hiddenToolsUnlocked && noteEnabled && !isMerge);
+      setElVisible(pdfPasswordInputWrap, hiddenToolsUnlocked && pdfPasswordEnabled);
+    }
+
+    function syncPdfPasswordToggleUI() {
+      if (!pdfPasswordToggle) return;
+      pdfPasswordToggle.setAttribute('aria-checked', String(pdfPasswordEnabled));
+      pdfPasswordToggle.className = pdfPasswordEnabled
+        ? 'touch-btn px-2.5 py-1 rounded-xl border border-emerald-600 bg-emerald-600 text-xs font-semibold text-white transition-all shrink-0'
+        : 'touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 transition-all shrink-0';
+      if (pdfPasswordInputWrap) {
+        setElVisible(pdfPasswordInputWrap, hiddenToolsUnlocked && pdfPasswordEnabled);
+      }
+    }
+
+    if (pdfPasswordToggle) {
+      pdfPasswordToggle.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        pdfPasswordEnabled = !pdfPasswordEnabled;
+        syncPdfPasswordToggleUI();
+        invalidatePdfCache();
+        if (pdfPasswordEnabled && pdfPasswordInput) {
+          setTimeout(() => pdfPasswordInput.focus(), 30);
+        }
+      });
+    }
+
+    if (pdfPasswordInput) {
+      pdfPasswordInput.addEventListener('click', (e) => e.stopPropagation());
+      pdfPasswordInput.addEventListener('input', () => {
+        pdfPasswordText = pdfPasswordInput.value;
+        invalidatePdfCache();
+      });
     }
 
     function syncHandwritingReplaceUI() {
@@ -1799,7 +1836,7 @@ brightnessSlider.addEventListener('input', () => {
             syncHiddenToolsVisibility();
           }
           if (typeof showStatus === 'function') {
-            showStatus(hiddenToolsUnlocked ? '已顯示隱藏功能（水／註解／合併）' : '已隱藏功能並還原工具列', 'info');
+            showStatus(hiddenToolsUnlocked ? '已顯示隱藏功能（水／註解／合併／手寫／密）' : '已隱藏功能並還原工具列', 'info');
           }
         }
       });
@@ -1881,6 +1918,7 @@ brightnessSlider.addEventListener('input', () => {
     syncCycleButtonsUI();
     syncWatermarkToggleUI();
     syncNoteToggleUI();
+    syncPdfPasswordToggleUI();
     syncMergeModeUI();
     syncHiddenToolsVisibility();
 
