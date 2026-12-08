@@ -545,16 +545,18 @@
           let label = mapKey;
           const km = mapKey.match(new RegExp(`^([${buildSubjectCharClass()}])_(.+)$`));
           if (km) {
-            targetLang = km[1];
+            targetLang = normalizeMatchedLang(km[1]);
             label = km[2];
           }
           if (targetLang && targetLang !== lang) continue;
 
-          const re = new RegExp(`^${label}(?:_?([^_]+))?(?:_([^_]+))?$`, 'i');
+          const re = new RegExp(`^${escapeRegexStr(label)}(?:_?([^_]+))?(?:_([^_]+))?$`, 'i');
           const mm = rest.match(re);
           if (mm) {
-            const activeLeft = (mm[1] && parsed.left.includes(mm[1])) ? mm[1] : parsed.left[0];
-            const activeRight = (mm[2] && parsed.right.includes(mm[2])) ? mm[2] : parsed.right[0];
+            const matchedLeft = mm[1] ? parsed.left.find((x) => x.toLowerCase() === mm[1].toLowerCase()) : null;
+            const matchedRight = mm[2] ? parsed.right.find((x) => x.toLowerCase() === mm[2].toLowerCase()) : null;
+            const activeLeft = matchedLeft || parsed.left[0];
+            const activeRight = matchedRight || parsed.right[0];
             return {
               prefix, lang, label,
               left: parsed.left, right: parsed.right,
@@ -2393,4 +2395,3 @@ brightnessSlider.addEventListener('input', () => {
         }
       });
     }
-
