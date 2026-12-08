@@ -222,17 +222,84 @@
       return `${cleaned}.pdf`;
     }
 
+    function getActivePdfPassword() {
+      const inp = document.getElementById('pdfPasswordInput');
+      const val = (inp && typeof inp.value === 'string') ? inp.value : (typeof pdfPasswordText === 'string' ? pdfPasswordText : '');
+      const isOn = (typeof pdfPasswordEnabled !== 'undefined' && Boolean(pdfPasswordEnabled)) ||
+        (document.getElementById('pdfPasswordToggle')?.getAttribute('aria-checked') === 'true');
+      if (!isOn) return '';
+      return val.trim();
+    }
+
     function createPdfDocInstance(orient, formatSpec) {
+      const opts = { orientation: orient, unit: 'mm', format: formatSpec, compress: true };
+      const pwd = getActivePdfPassword();
+      if (pwd) {
+        opts.encryption = {
+          userPassword: pwd,
+          ownerPassword: pwd,
+          userPermissions: ['print', 'modify', 'copy', 'annot-forms']
+        };
+      }
       if (typeof window.jsPDF === 'function') {
-        return new window.jsPDF({ orientation: orient, unit: 'mm', format: formatSpec, compress: true });
+        return new window.jsPDF(opts);
       }
       if (window.jspdf && typeof window.jspdf.jsPDF === 'function') {
-        return new window.jspdf.jsPDF({ orientation: orient, unit: 'mm', format: formatSpec, compress: true });
+        return new window.jspdf.jsPDF(opts);
       }
       if (typeof jsPDF === 'function') {
-        return new jsPDF({ orientation: orient, unit: 'mm', format: formatSpec, compress: true });
+        return new jsPDF(opts);
       }
       throw new Error('jsPDF 元件未載入（請檢查網路連線或重新整理頁面）');
+    }
+
+    async function encryptMergedPdfBytesWithPassword(mergedBytes) {
+      const pwd = getActivePdfPassword();
+      if (!pwd) return mergedBytes;
+      if (typeof pdfjsLib === 'undefined') {
+        throw new Error('PDF 加密渲染元件未載入，請重新整理頁面後再試。');
+      }
+      try {
+        pdfjsLib.GlobalWorkerOptions.workerSrc =
+          'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      } catch (_) {}
+
+      const srcPdf = await pdfjsLib.getDocument({ data: mergedBytes.slice(0) }).promise;
+      const numPages = srcPdf.numPages || 0;
+      let doc = null;
+
+      for (let i = 1; i <= numPages; i++) {
+        showStatus(`正在加密第 ${i} / ${numPages} 頁…`, 'info');
+        const page = await srcPdf.getPage(i);
+        const unscaled = page.getViewport({ scale: 1 });
+        const pxToMm = 25.4 / 72;
+        const pageW = Math.max(20, unscaled.width * pxToMm);
+        const pageH = Math.max(20, unscaled.height * pxToMm);
+        const orient = pageW >= pageH ? 'l' : 'p';
+
+        const renderScale = Math.min(2.5, 2200 / Math.max(unscaled.width, unscaled.height));
+        const vp = page.getViewport({ scale: renderScale });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(40, Math.floor(vp.width));
+        canvas.height = Math.max(40, Math.floor(vp.height));
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        await page.render({ canvasContext: ctx, viewport: vp }).promise;
+        const imgUrl = canvas.toDataURL('image/jpeg', 0.92);
+        canvas.width = 0;
+        canvas.height = 0;
+
+        if (!doc) {
+          doc = createPdfDocInstance(orient, [pageW, pageH]);
+        } else {
+          doc.addPage([pageW, pageH], orient);
+        }
+        doc.addImage(imgUrl, 'JPEG', 0, 0, pageW, pageH, undefined, 'FAST');
+      }
+
+      const outBuf = doc.output('arraybuffer');
+      return new Uint8Array(outBuf);
     }
 
     async function buildPdfBlob() {
@@ -480,7 +547,10 @@
         totalMergedPages += copiedPages.length;
       }
 
-      const mergedBytes = await mergedPdf.save();
+      let mergedBytes = await mergedPdf.save();
+      if (getActivePdfPassword()) {
+        mergedBytes = await encryptMergedPdfBytesWithPassword(mergedBytes);
+      }
       const filename = getSanitizedFilename();
       const blob = new Blob([mergedBytes], { type: 'application/pdf' });
       lastGeneratedBlob = blob;
@@ -498,7 +568,7 @@
         try {
           const { blob, filename, totalMergedPages } = await buildDirectMergedPdfBlob();
           triggerDownload(blob, filename);
-          showStatus(`已合併下載「${filename}」（共 ${directPdfFiles.length} 份 PDF，${totalMergedPages} 頁）。`, 'success');
+          showStatus(`已合併下載「${filename}」（共 ${directPdfFiles.length} 份 PDF，${totalMergedPages} 頁${getActivePdfPassword() ? '，已設密碼保護' : ''}）。`, 'success');
         } catch (err) {
           console.error('直接合併 PDF 失敗:', err);
           showStatus(`合併 PDF 失敗：${(err && err.message) || '請確認 PDF 未受密碼保護'}`, 'error');
@@ -520,7 +590,7 @@
         }
         const { blob, filename } = await buildPdfBlob();
         triggerDownload(blob, filename);
-        showStatus(`已下載「${filename}」（共 ${images.length} 頁）。`, 'success');
+        showStatus(`已下載「${filename}」（共 ${images.length} 頁${getActivePdfPassword() ? '，已設密碼保護' : ''}）。`, 'success');
       } catch (err) {
         console.error('建立 PDF 失敗:', err);
         const detail = (err && (err.message || String(err))) || '';
