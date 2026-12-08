@@ -63,15 +63,23 @@
       watermarkText: '不可傳閱',
       noteEnabled: false,
       noteText: '李栢希',
-      menu_C: ['中默', '寫工', '温工', '實工', '小練筆', '閱工', '補工', '普工', 'exam'],
-      menu_E: ['dict', 'gb', 'proof', 'rstb', 'wb', 'cloze', 'reader', 'exam'],
-      menu_M: ['思訓', '小老工', '課工', 'exam'],
-      menu_人: ['温工', 'exam'],
-      menu_科: ['科工', 'exam'],
+      menu_C: ['中默', '寫工', '温工', '實工', '小練筆', '閱工', '補工', '普工', '書', 'exam'],
+      menu_E: ['dict', 'gb', 'proof', 'rstb', 'wb', 'cloze', 'reader', 'book', 'exam'],
+      menu_M: ['思訓', '小老工', '課工', 'book', 'exam'],
+      menu_人: ['温工', '書', 'exam'],
+      menu_科: ['科工', '書', 'exam'],
       sub_1_9: ['dict', '中默', '寫工', '温工', '實工', '閱工', '小練筆', '補工', '普工', '科工'],
       sub_1_10: ['思訓', '小老工', '課工'],
+      sub_single: {
+        '科_書': '上|下',
+        '人_書': '上|下',
+        'E_book': '7|8|9|10|11|12',
+        'M_book': '上A|上B|下A|下B'
+      },
       sub_inline: {},
-      sub_stacked: {}
+      sub_stacked: {
+        'C_書': '上一|上二|下一|下二 / 1|2|3|4|5|6|7|8|9|10'
+      }
     }, savedCustomConfig || {});
 
     const defaultFilePrefix = `${gradePrefix}${DEFAULT_APP_CONFIG.defaultSubject}_`;
