@@ -162,6 +162,18 @@
     }
 
     /** 解析一般編號類作業（dict, 中默, 寫工, 温工, 閱工, 小練筆, 補工, 科工 -> 1..9；思訓, 小老工, 課工 -> 1..10） */
+    function findCustomSingleSubOptions(lang, label, lab) {
+      const singleMap = DEFAULT_APP_CONFIG.sub_single || {};
+      const keys = [`${lang}_${label}`, `${lang}_${lab}`, label, lab];
+      for (const k of keys) {
+        if (singleMap[k]) {
+          const opts = String(singleMap[k]).split(/[|;、]/).map((s) => s.trim()).filter(Boolean);
+          if (opts.length > 0) return opts;
+        }
+      }
+      return null;
+    }
+
     function detectNumberedHwFromFilename(val) {
       const v = stripAllEndTags(val || '').trim();
       const cls = buildSubjectCharClass();
@@ -170,6 +182,27 @@
       const prefix = m[1];
       const lang = normalizeMatchedLang(m[2]);
       const rest = m[3];
+
+      const singleMap = DEFAULT_APP_CONFIG.sub_single || {};
+      for (const [mapKey, specStr] of Object.entries(singleMap)) {
+        const opts = String(specStr || '').split(/[|;、]/).map((s) => s.trim()).filter(Boolean);
+        if (!opts.length) continue;
+        let targetLang = null;
+        let label = mapKey;
+        const km = mapKey.match(new RegExp(`^([${buildSubjectCharClass()}])_(.+)$`));
+        if (km) {
+          targetLang = normalizeMatchedLang(km[1]);
+          label = km[2];
+        }
+        if (targetLang && targetLang !== lang) continue;
+        const re = new RegExp(`^${escapeRegexStr(label)}(?:_?(.+))?$`, 'i');
+        const mm = rest.match(re);
+        if (mm) {
+          const matchedOpt = mm[1] ? opts.find((o) => o.toLowerCase() === mm[1].toLowerCase()) : null;
+          const activeOpt = matchedOpt || opts[0];
+          return { prefix, lang, label, options: opts, activeNum: activeOpt, rowType: 'sub' };
+        }
+      }
 
       for (const label of SUB_1_9_LABELS) {
         const re = new RegExp(`^${label}(?:_?(\\d+))?$`, 'i');
@@ -717,6 +750,20 @@
       const code = filenameLangCode(lang);
       const lab = filenameLabelForCode(label);
       const endTag = getActiveEndTag();
+
+      const customSingleOpts = findCustomSingleSubOptions(lang, label, lab);
+      if (customSingleOpts) {
+        const firstOpt = customSingleOpts[0];
+        const base = `${prefix}${code}_${lab}${firstOpt}`;
+        pdfFilenameInput.value = endTag ? `${base}_${endTag}` : base;
+        filenameManuallyEdited = true;
+        showFilenameShortcuts(lang);
+        highlightActiveMainShortcut(lang, label);
+        renderNumberedHwShortcuts({ prefix, lang, label, options: customSingleOpts, activeNum: firstOpt, rowType: 'sub' });
+        syncEndTagButtons();
+        invalidatePdfCache();
+        return;
+      }
 
       const customSpec = findCustomTwoLevelSpec(lang, label, lab);
       if (customSpec) {
@@ -1971,6 +2018,13 @@ brightnessSlider.addEventListener('input', () => {
         else if (key === 'watermarkText') nextCfg.watermarkText = val;
         else if (key === 'noteEnabled') nextCfg.noteEnabled = parseBoolVal(val, nextCfg.noteEnabled);
         else if (key === 'noteText') nextCfg.noteText = val;
+        else if (key.startsWith('sub_single_')) {
+          const singleKey = key.slice('sub_single_'.length).trim();
+          if (singleKey && val) {
+            if (!nextCfg.sub_single) nextCfg.sub_single = {};
+            nextCfg.sub_single[singleKey] = val;
+          }
+        }
         else if (key.startsWith('sub_inline_')) {
           const inlineKey = key.slice('sub_inline_'.length).trim();
           if (inlineKey && val.includes('-')) {
@@ -2093,6 +2147,7 @@ brightnessSlider.addEventListener('input', () => {
         ...filenameLangCycle.map((s) => [`menu_${s.code}`, (DEFAULT_APP_CONFIG[`menu_${s.code}`] || []).join('|'), `${s.label} (${s.code}) 快捷選單 (以 | 分隔)`]),
         ['sub_1_9', (DEFAULT_APP_CONFIG.sub_1_9 || []).join('|'), '顯示 1..9 編號的項目 (以 | 分隔)'],
         ['sub_1_10', (DEFAULT_APP_CONFIG.sub_1_10 || []).join('|'), '顯示 1..10 編號的項目 (以 | 分隔)'],
+        ...Object.entries(DEFAULT_APP_CONFIG.sub_single || {}).map(([k, v]) => [`sub_single_${k}`, v, '單行 sub 選單 (格式: 上|下)']),
         ...Object.entries(DEFAULT_APP_CONFIG.sub_inline || {}).map(([k, v]) => [`sub_inline_${k}`, v, '同一行 sub - sub-sub 選單 (格式: 1|2|3 - A|B|C)']),
         ...Object.entries(DEFAULT_APP_CONFIG.sub_stacked || {}).map(([k, v]) => [`sub_stacked_${k}`, v, '分兩行 sub / sub-sub 選單 (格式: v1u|v2u|v3u / 1|2|3|4|5|6|7|8|9|10)'])
       ];
@@ -2187,6 +2242,7 @@ brightnessSlider.addEventListener('input', () => {
         ...Object.fromEntries(filenameLangCycle.map((s) => [`menu_${s.code}`, DEFAULT_APP_CONFIG[`menu_${s.code}`] || []])),
         sub_1_9: DEFAULT_APP_CONFIG.sub_1_9,
         sub_1_10: DEFAULT_APP_CONFIG.sub_1_10,
+        sub_single: DEFAULT_APP_CONFIG.sub_single || {},
         sub_inline: DEFAULT_APP_CONFIG.sub_inline || {},
         sub_stacked: DEFAULT_APP_CONFIG.sub_stacked || {}
       };
