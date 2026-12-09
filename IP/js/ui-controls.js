@@ -1821,12 +1821,16 @@ brightnessSlider.addEventListener('input', () => {
             if (pdfItem.rawThumbDataUrl) {
               const res = await removeWatermarkFromPdfPageImage(pdfItem.rawThumbDataUrl);
               if (res && res.dataUrl) pdfItem.thumbDataUrl = res.dataUrl;
+            if (Array.isArray(pdfItem.pageThumbs)) { pdfItem.pageThumbs = pdfItem.thumbDataUrl ? [pdfItem.thumbDataUrl] : []; }
             }
           }
         } else {
           for (const pdfItem of directPdfFiles) {
             if (pdfItem && pdfItem.rawThumbDataUrl) {
               pdfItem.thumbDataUrl = pdfItem.rawThumbDataUrl;
+            }
+            if (pdfItem && Array.isArray(pdfItem.pageThumbs)) {
+              pdfItem.pageThumbs = pdfItem.thumbDataUrl ? [pdfItem.thumbDataUrl] : [];
             }
           }
         }

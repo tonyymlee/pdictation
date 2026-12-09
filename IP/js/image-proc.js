@@ -1572,7 +1572,7 @@
 
 
     // =========================================================================
-    // 「去水」引擎：清除匯入 PDF 頁面中的淡色／半透明浮水印（保留深色文字與線條）
+    // 「去水」引擎：清除匯入 PDF 頁面中的浮水印（還原局部紙底，保留深色正文與清晰線條）
     // =========================================================================
     async function removeWatermarkFromPdfPageImage(dataUrl) {
       if (!dataUrl || typeof dataUrl !== 'string') return { dataUrl, removedPixels: 0 };
@@ -1602,22 +1602,50 @@
         sat[i] = mx - mn;
       }
 
-      // 標記真正的深色正文／圖表核心像素（lum < 145）
-      const darkCore = new Uint8Array(len);
-      for (let i = 0; i < len; i++) {
-        if (lum[i] < 145) darkCore[i] = 1;
+      // 積分圖計算局部紙張背景 RGB 與亮度（視窗半徑約為短邊 4.5%）
+      const w1 = w + 1;
+      const rSat = new Float64Array(w1 * (h + 1));
+      const gSat = new Float64Array(w1 * (h + 1));
+      const bSat = new Float64Array(w1 * (h + 1));
+      const lSat = new Int32Array(w1 * (h + 1));
+
+      for (let y = 0; y < h; y++) {
+        let sr = 0, sg = 0, sb = 0, sl = 0;
+        const srcRow = y * w;
+        const prevRow = y * w1;
+        const curRow = (y + 1) * w1;
+        for (let x = 0; x < w; x++) {
+          const p = (srcRow + x) * 4;
+          sr += data[p];
+          sg += data[p + 1];
+          sb += data[p + 2];
+          sl += lum[srcRow + x];
+          rSat[curRow + x + 1] = rSat[prevRow + x + 1] + sr;
+          gSat[curRow + x + 1] = gSat[prevRow + x + 1] + sg;
+          bSat[curRow + x + 1] = bSat[prevRow + x + 1] + sb;
+          lSat[curRow + x + 1] = lSat[prevRow + x + 1] + sl;
+        }
       }
 
-      // 向外擴張 2px 保護正文筆畫的抗鋸齒灰邊，避免誤傷正常文字邊緣
+      const bgR = Math.max(24, Math.round(Math.min(w, h) * 0.045));
+      const bgRGB = new Uint8Array(len * 3);
+
+      // 標記真正的深色正文／圖表核心（lum < 105）
+      const darkCore = new Uint8Array(len);
+      for (let i = 0; i < len; i++) {
+        if (lum[i] < 105) darkCore[i] = 1;
+      }
+
+      // 僅向深色正文核心外擴 1px 保護極細正文筆畫，避免過度遮蔽浮水印
       const protectedEdge = new Uint8Array(darkCore);
       for (let y = 0; y < h; y++) {
         const row = y * w;
-        const y0 = Math.max(0, y - 2);
-        const y1 = Math.min(h - 1, y + 2);
+        const y0 = Math.max(0, y - 1);
+        const y1 = Math.min(h - 1, y + 1);
         for (let x = 0; x < w; x++) {
           if (!darkCore[row + x]) continue;
-          const x0 = Math.max(0, x - 2);
-          const x1 = Math.min(w - 1, x + 2);
+          const x0 = Math.max(0, x - 1);
+          const x1 = Math.min(w - 1, x + 1);
           for (let ny = y0; ny <= y1; ny++) {
             const nRow = ny * w;
             for (let nx = x0; nx <= x1; nx++) {
@@ -1627,20 +1655,56 @@
         }
       }
 
-      // 偵測浮水印像素：
-      // 1) 淡彩浮水印（如淡藍灰 #becee8、淡紅、淡青、淡灰紫等，sat >= 10 且 lum >= 150 且非深色正文）
-      // 2) 淡灰半透明浮水印（lum 介於 172..247 且不鄰接任何深色正文核心）
       const wmMask = new Uint8Array(len);
       let candidateCount = 0;
-      for (let i = 0; i < len; i++) {
-        if (protectedEdge[i]) continue;
-        const lv = lum[i];
-        const sv = sat[i];
-        const isTintedWatermark = sv >= 10 && lv >= 150 && lv <= 252;
-        const isFaintGrayWatermark = lv >= 172 && lv <= 247;
-        if (isTintedWatermark || isFaintGrayWatermark) {
-          wmMask[i] = 1;
-          candidateCount++;
+
+      for (let y = 0; y < h; y++) {
+        const row = y * w;
+        const y0 = Math.max(0, y - bgR);
+        const y1 = Math.min(h, y + bgR + 1);
+        const sy0 = y0 * w1;
+        const sy1 = y1 * w1;
+        for (let x = 0; x < w; x++) {
+          const idx = row + x;
+          const x0 = Math.max(0, x - bgR);
+          const x1 = Math.min(w, x + bgR + 1);
+          const area = Math.max(1, (x1 - x0) * (y1 - y0));
+
+          const avgR = (rSat[sy1 + x1] - rSat[sy0 + x1] - rSat[sy1 + x0] + rSat[sy0 + x0]) / area;
+          const avgG = (gSat[sy1 + x1] - gSat[sy0 + x1] - gSat[sy1 + x0] + gSat[sy0 + x0]) / area;
+          const avgB = (bSat[sy1 + x1] - bSat[sy0 + x1] - bSat[sy1 + x0] + bSat[sy0 + x0]) / area;
+          const avgL = (lSat[sy1 + x1] - lSat[sy0 + x1] - lSat[sy1 + x0] + lSat[sy0 + x0]) / area;
+
+          const paperR = Math.min(255, Math.max(data[idx * 4], Math.round(avgR + 6)));
+          const paperG = Math.min(255, Math.max(data[idx * 4 + 1], Math.round(avgG + 6)));
+          const paperB = Math.min(255, Math.max(data[idx * 4 + 2], Math.round(avgB + 6)));
+          bgRGB[idx * 3] = paperR;
+          bgRGB[idx * 3 + 1] = paperG;
+          bgRGB[idx * 3 + 2] = paperB;
+
+          if (protectedEdge[idx]) continue;
+
+          const lv = lum[idx];
+          const sv = sat[idx];
+          const p = idx * 4;
+          const dr = Math.abs(data[p] - avgR);
+          const dg = Math.abs(data[p + 1] - avgG);
+          const db = Math.abs(data[p + 2] - avgB);
+          const colorDiff = (dr + dg + db) / 3;
+
+          // 1) 暖色／淡彩／斜向浮水印（如 #becee8、淡橘/杏色/紅/藍浮水印，lv >= 105 且相對局部背景有色差或飽和度）
+          const isWarmOrTintedWm = lv >= 105 && lv <= 252 && (
+            (sv >= 12 && colorDiff >= 5) ||
+            (colorDiff >= 8 && (data[p] > data[p + 2] + 8 || data[p + 2] > data[p] + 8 || sv >= 10))
+          );
+
+          // 2) 淡灰／半透明浮水印（相對局部背景偏暗 8..95 且本身偏亮 lv >= 135）
+          const isSemiTransWm = lv >= 135 && lv <= 248 && (avgL - lv) >= 8 && (avgL - lv) <= 95;
+
+          if (isWarmOrTintedWm || isSemiTransWm) {
+            wmMask[idx] = 1;
+            candidateCount++;
+          }
         }
       }
 
@@ -1650,7 +1714,8 @@
         return { dataUrl, removedPixels: 0 };
       }
 
-      // 連通元件過濾：僅清除具有一定規模的浮水印筆畫／圖樣（避免誤清極小噪點）
+      // 連通元件過濾（依畫布比例設定最小面積，避免誤清 1..2px 噪點）
+      const minCompPixels = Math.max(12, Math.round((w * h) * 0.000015));
       const visited = new Uint8Array(len);
       const queue = new Int32Array(len);
       let removedPixels = 0;
@@ -1682,12 +1747,14 @@
           }
         }
 
-        if (qt >= 18) {
+        if (qt >= minCompPixels) {
           for (let k = 0; k < qt; k++) {
-            const p = queue[k] * 4;
-            data[p] = 255;
-            data[p + 1] = 255;
-            data[p + 2] = 255;
+            const idx = queue[k];
+            const p = idx * 4;
+            const bIdx = idx * 3;
+            data[p]     = bgRGB[bIdx];
+            data[p + 1] = bgRGB[bIdx + 1];
+            data[p + 2] = bgRGB[bIdx + 2];
             removedPixels++;
           }
         }
