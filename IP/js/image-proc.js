@@ -1572,7 +1572,7 @@
 
 
     // =========================================================================
-    // 「去水」引擎：溫和清除匯入 PDF 頁面中的浮水印（避免色塊塗抹與誤傷正文/圖表）
+    // 「去水」引擎：精準移除斜向浮水印並以緊密鄰域紙底修補（不產生色塊，保留正文與題目）
     // =========================================================================
     async function removeWatermarkFromPdfPageImage(dataUrl) {
       if (!dataUrl || typeof dataUrl !== 'string') return { dataUrl, removedPixels: 0 };
@@ -1602,15 +1602,42 @@
         sat[i] = mx - mn;
       }
 
-      // 積分圖計算中等視窗（約短邊 3.2%）局部背景，避免被大字體或大色塊過度干擾
+      // 估算整頁紙張底色（取較亮區域的中位數，如白紙 ~250 或奶油紙 ~238..248）
+      const step = Math.max(1, Math.floor(Math.sqrt(len / 50000)));
+      const rSamp = [], gSamp = [], bSamp = [], lSamp = [];
+      for (let y = 0; y < h; y += step) {
+        const row = y * w;
+        for (let x = 0; x < w; x += step) {
+          const idx = row + x;
+          if (lum[idx] > 160) {
+            const p = idx * 4;
+            rSamp.push(data[p]);
+            gSamp.push(data[p + 1]);
+            bSamp.push(data[p + 2]);
+            lSamp.push(lum[idx]);
+          }
+        }
+      }
+      const pct = (arr, q) => {
+        if (!arr.length) return 245;
+        const s = arr.slice().sort((a, b) => a - b);
+        return s[Math.min(s.length - 1, Math.max(0, Math.floor(s.length * q)))];
+      };
+      const paperR = pct(rSamp, 0.55);
+      const paperG = pct(gSamp, 0.55);
+      const paperB = pct(bSamp, 0.55);
+      const paperL = pct(lSamp, 0.55);
+
+      // 積分圖計算中尺度局部背景（約短邊 4%）
       const w1 = w + 1;
       const rSat = new Float64Array(w1 * (h + 1));
       const gSat = new Float64Array(w1 * (h + 1));
       const bSat = new Float64Array(w1 * (h + 1));
       const lSat = new Int32Array(w1 * (h + 1));
+      const sSat = new Int32Array(w1 * (h + 1));
 
       for (let y = 0; y < h; y++) {
-        let sr = 0, sg = 0, sb = 0, sl = 0;
+        let sr = 0, sg = 0, sb = 0, sl = 0, ss = 0;
         const srcRow = y * w;
         const prevRow = y * w1;
         const curRow = (y + 1) * w1;
@@ -1620,28 +1647,26 @@
           sg += data[p + 1];
           sb += data[p + 2];
           sl += lum[srcRow + x];
+          ss += sat[srcRow + x];
           rSat[curRow + x + 1] = rSat[prevRow + x + 1] + sr;
           gSat[curRow + x + 1] = gSat[prevRow + x + 1] + sg;
           bSat[curRow + x + 1] = bSat[prevRow + x + 1] + sb;
           lSat[curRow + x + 1] = lSat[prevRow + x + 1] + sl;
+          sSat[curRow + x + 1] = sSat[prevRow + x + 1] + ss;
         }
       }
 
-      const bgR = Math.max(18, Math.round(Math.min(w, h) * 0.032));
+      const bgR = Math.max(24, Math.round(Math.min(w, h) * 0.04));
 
-      // 保護深色正文、手寫批註與彩色圖表／橫幅（lum < 125 或高飽和度 sat > 42）
+      // 保護深色正文／手寫筆跡（lum < 120）與鮮豔彩色橫幅／圖表（sat > 55）
       const protectedMask = new Uint8Array(len);
       for (let i = 0; i < len; i++) {
-        if (lum[i] < 125 || sat[i] > 42) {
+        if (lum[i] < 120 || sat[i] > 55) {
           protectedMask[i] = 1;
         }
       }
 
-      // 1) 候選浮水印像素：僅針對亮底上的淡灰／半透明浮水印與淡藍灰浮水印（#becee8）
       const rawCand = new Uint8Array(len);
-      const localBgR = new Uint8Array(len);
-      const localBgG = new Uint8Array(len);
-      const localBgB = new Uint8Array(len);
 
       for (let y = 0; y < h; y++) {
         const row = y * w;
@@ -1652,6 +1677,13 @@
 
         for (let x = 0; x < w; x++) {
           const idx = row + x;
+          if (protectedMask[idx]) continue;
+
+          const p = idx * 4;
+          const r = data[p], g = data[p + 1], b = data[p + 2];
+          const lv = lum[idx];
+          const sv = sat[idx];
+
           const x0 = Math.max(0, x - bgR);
           const x1 = Math.min(w, x + bgR + 1);
           const area = Math.max(1, (x1 - x0) * (y1 - y0));
@@ -1659,34 +1691,32 @@
           const avgG = (gSat[sy1 + x1] - gSat[sy0 + x1] - gSat[sy1 + x0] + gSat[sy0 + x0]) / area;
           const avgB = (bSat[sy1 + x1] - bSat[sy0 + x1] - bSat[sy1 + x0] + bSat[sy0 + x0]) / area;
           const avgL = (lSat[sy1 + x1] - lSat[sy0 + x1] - lSat[sy1 + x0] + lSat[sy0 + x0]) / area;
+          const avgS = (sSat[sy1 + x1] - sSat[sy0 + x1] - sSat[sy1 + x0] + sSat[sy0 + x0]) / area;
 
-          localBgR[idx] = Math.min(255, Math.round(avgR));
-          localBgG[idx] = Math.min(255, Math.round(avgG));
-          localBgB[idx] = Math.min(255, Math.round(avgB));
-
-          if (protectedMask[idx]) continue;
-
-          const p = idx * 4;
-          const r = data[p], g = data[p + 1], b = data[p + 2];
-          const lv = lum[idx];
-          const sv = sat[idx];
+          const colorDiff = (Math.abs(r - avgR) + Math.abs(g - avgG) + Math.abs(b - avgB)) / 3;
           const lumDrop = avgL - lv;
 
-          // 淡藍灰浮水印（如 #becee8）
-          const isPaleBlueWm = (b - r >= 10) && (b - g >= 4) && lv >= 145 && lv <= 246 && sv <= 42;
+          // 1) 淡藍灰浮水印（如 #becee8）
+          const isPaleBlueWm = (b - r >= 10) && (b - g >= 4) && lv >= 140 && lv <= 248 && sv <= 45;
 
-          // 亮紙底上的半透明淺灰浮水印（避免高飽和彩框與深色字跡）
-          const isPaleGrayWm = avgL >= 195 && lv >= 140 && lv <= 246 && sv <= 28 && lumDrop >= 10 && lumDrop <= 75;
+          // 2) 亮／奶油紙底上的半透明淡灰、淡橘或淡色斜向浮水印
+          const isTintedOrGrayWm = avgL >= 185 && lv >= 125 && lv <= 250 && sv <= 55 && (
+            (lumDrop >= 6 && lumDrop <= 95) ||
+            (colorDiff >= 5 && sv >= 8)
+          );
 
-          if (isPaleBlueWm || isPaleGrayWm) {
+          // 3) 亮霜／反白型浮水印
+          const isBrightFrostWm = lv >= 242 && sv <= 12 && (avgS >= 6 || avgL < lv - 3 || paperL - lv < -3);
+
+          if (isPaleBlueWm || isTintedOrGrayWm || isBrightFrostWm) {
             rawCand[idx] = 1;
           }
         }
       }
 
-      // 2) 連通元件過濾：只保留筆畫型浮水印元件，排除單點噪點與超大面積背景色塊
-      const minCompPx = Math.max(16, Math.round((w * h) * 0.000015));
-      const maxCompPx = Math.round((w * h) * 0.06);
+      // 連通元件過濾，保留浮水印筆畫與字形
+      const minCompPx = Math.max(12, Math.round((w * h) * 0.00001));
+      const maxCompPx = Math.round((w * h) * 0.08);
       const visited = new Uint8Array(len);
       const queue = new Int32Array(len);
       const finalMask = new Uint8Array(len);
@@ -1733,15 +1763,43 @@
         return { dataUrl, removedPixels: 0 };
       }
 
-      // 3) 溫和還原：將浮水印像素向周圍背景色拉回（保留部分底層亮度變化，不產生生硬色塊）
-      for (let i = 0, p = 0; i < len; i++, p += 4) {
-        if (!finalMask[i]) continue;
-        const br = localBgR[i];
-        const bg = localBgG[i];
-        const bb = localBgB[i];
-        data[p]     = Math.min(255, Math.round(data[p]     * 0.25 + br * 0.75));
-        data[p + 1] = Math.min(255, Math.round(data[p + 1] * 0.25 + bg * 0.75));
-        data[p + 2] = Math.min(255, Math.round(data[p + 2] * 0.25 + bb * 0.75));
+      // 緊密局部修補（使用緊鄰的乾淨像素均值與整頁紙底融合，避免大視窗色塊）
+      const srcCopy = new Uint8ClampedArray(data);
+      const patchR = 6;
+      for (let y = 0; y < h; y++) {
+        const y0 = Math.max(0, y - patchR);
+        const y1 = Math.min(h - 1, y + patchR);
+        const row = y * w;
+        for (let x = 0; x < w; x++) {
+          const idx = row + x;
+          if (!finalMask[idx]) continue;
+
+          const x0 = Math.max(0, x - patchR);
+          const x1 = Math.min(w - 1, x + patchR);
+          let sr = 0, sg = 0, sb = 0, cnt = 0;
+          for (let ny = y0; ny <= y1; ny++) {
+            const nRow = ny * w;
+            for (let nx = x0; nx <= x1; nx++) {
+              const nIdx = nRow + nx;
+              if (!finalMask[nIdx] && !protectedMask[nIdx]) {
+                const np = nIdx * 4;
+                sr += srcCopy[np];
+                sg += srcCopy[np + 1];
+                sb += srcCopy[np + 2];
+                cnt++;
+              }
+            }
+          }
+
+          const baseR = cnt > 0 ? (sr / cnt) : paperR;
+          const baseG = cnt > 0 ? (sg / cnt) : paperG;
+          const baseB = cnt > 0 ? (sb / cnt) : paperB;
+
+          const p = idx * 4;
+          data[p]     = Math.min(255, Math.round(srcCopy[p]     * 0.15 + baseR * 0.85));
+          data[p + 1] = Math.min(255, Math.round(srcCopy[p + 1] * 0.15 + baseG * 0.85));
+          data[p + 2] = Math.min(255, Math.round(srcCopy[p + 2] * 0.15 + baseB * 0.85));
+        }
       }
 
       ctx.putImageData(imgData, 0, 0);
