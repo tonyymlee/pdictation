@@ -432,9 +432,13 @@
       images = [];
       directPdfFiles = [];
       filenameManuallyEdited = false;
-      pdfFilenameInput.value = `${defaultFilePrefix}科工1_Fill`;
-      showFilenameShortcuts('科');
-      if (typeof highlightActiveMainShortcut === 'function') highlightActiveMainShortcut('科', '科工');
+      const resetSubj = (typeof DEFAULT_APP_CONFIG !== 'undefined' && DEFAULT_APP_CONFIG.defaultSubject) || 'C';
+      const resetItem = (typeof DEFAULT_APP_CONFIG !== 'undefined' && DEFAULT_APP_CONFIG.defaultItem) || '中默';
+      const resetNum = (typeof DEFAULT_APP_CONFIG !== 'undefined' && DEFAULT_APP_CONFIG.defaultNum) || '1';
+      const resetTag = (typeof DEFAULT_APP_CONFIG !== 'undefined' && DEFAULT_APP_CONFIG.defaultEndTag) || '';
+      pdfFilenameInput.value = `${defaultFilePrefix}${resetItem}${resetNum}${resetTag ? '_' + resetTag : ''}`;
+      showFilenameShortcuts(resetSubj);
+      if (typeof highlightActiveMainShortcut === 'function') highlightActiveMainShortcut(resetSubj, resetItem);
       if (typeof syncEndTagButtons === 'function') syncEndTagButtons();
       invalidatePdfCache();
       renderGrid();
@@ -704,6 +708,14 @@
           const arrayBuffer = await file.arrayBuffer();
           const info = await buildPdfFirstPageThumb(arrayBuffer);
           const pCount = (info && info.pageCount) || 0;
+          const rawThumb = (info && info.thumbDataUrl) || null;
+          let displayThumb = rawThumb;
+          if (rawThumb && typeof watermarkMode !== 'undefined' && watermarkMode === 'remove' && typeof removeWatermarkFromPdfPageImage === 'function') {
+            try {
+              const cleanedThumb = await removeWatermarkFromPdfPageImage(rawThumb);
+              if (cleanedThumb && cleanedThumb.dataUrl) displayThumb = cleanedThumb.dataUrl;
+            } catch (_) {}
+          }
           directPdfFiles.push({
             id: 'pdf_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8),
             name: file.name || `文件_${directPdfFiles.length + 1}.pdf`,
@@ -714,7 +726,8 @@
             pageOverlays: new Array(Math.max(0, pCount)).fill(null).map(() => []),
             pageThumbs: pCount > 0 && info && info.thumbDataUrl ? [info.thumbDataUrl] : [],
             arrayBuffer,
-            thumbDataUrl: (info && info.thumbDataUrl) || null
+            rawThumbDataUrl: rawThumb,
+            thumbDataUrl: displayThumb
           });
           added++;
         } catch (err) {

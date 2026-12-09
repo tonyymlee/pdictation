@@ -41,8 +41,8 @@
         { code: '人', label: '人' },
         { code: '科', label: '科' }
       ],
-      defaultSubject: '科',
-      defaultItem: '科工',
+      defaultSubject: 'C',
+      defaultItem: '中默',
       defaultNum: '1',
       defaultEndTag: 'Fill',
       autoCropEnabled: true,
@@ -82,7 +82,7 @@
       }
     }, savedCustomConfig || {});
 
-    const defaultFilePrefix = `${gradePrefix}${DEFAULT_APP_CONFIG.defaultSubject}_`;
+    const defaultFilePrefix = `${gradePrefix}${/^[A-Za-z]+$/.test(DEFAULT_APP_CONFIG.defaultSubject || '') ? DEFAULT_APP_CONFIG.defaultSubject.toLowerCase() : DEFAULT_APP_CONFIG.defaultSubject}_`;
 
     // 應用程式狀態
     let images = [];
@@ -520,3 +520,4 @@
         }
       }, 100);
     });
+

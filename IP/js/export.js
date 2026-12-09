@@ -456,6 +456,290 @@
       });
     }
 
+
+    function decodePdfLibStreamBytes(rawStream) {
+      if (!rawStream) return null;
+      try {
+        if (typeof PDFLib.decodePDFRawStream === 'function') {
+          const decoded = PDFLib.decodePDFRawStream(rawStream);
+          if (decoded && typeof decoded.decode === 'function') {
+            return decoded.decode();
+          }
+        }
+      } catch (_) {}
+      if (rawStream.contents instanceof Uint8Array) {
+        return rawStream.contents;
+      }
+      return null;
+    }
+
+    function bytesToLatin1(u8) {
+      if (!u8 || !u8.length) return '';
+      let out = '';
+      const chunk = 0x8000;
+      for (let i = 0; i < u8.length; i += chunk) {
+        out += String.fromCharCode.apply(null, u8.subarray(i, i + chunk));
+      }
+      return out;
+    }
+
+    function latin1ToBytes(str) {
+      const out = new Uint8Array(str.length);
+      for (let i = 0; i < str.length; i++) {
+        out[i] = str.charCodeAt(i) & 0xff;
+      }
+      return out;
+    }
+
+    function collectTranslucentExtGStates(ctx, resDict) {
+      const translucent = new Set();
+      if (!resDict || typeof resDict.get !== 'function') return translucent;
+      const gsRef = resDict.get(PDFLib.PDFName.of('ExtGState'));
+      const gsDict = gsRef ? ctx.lookup(gsRef) : null;
+      if (!gsDict || typeof gsDict.entries !== 'function') return translucent;
+
+      for (const [k, vRef] of gsDict.entries()) {
+        const gsObj = ctx.lookup(vRef);
+        if (!gsObj || typeof gsObj.get !== 'function') continue;
+        const caVal = gsObj.get(PDFLib.PDFName.of('ca'));
+        const CAVal = gsObj.get(PDFLib.PDFName.of('CA'));
+        const caNum = caVal && typeof caVal.asNumber === 'function' ? caVal.asNumber() : Number(caVal ? String(caVal) : 1);
+        const CANum = CAVal && typeof CAVal.asNumber === 'function' ? CAVal.asNumber() : Number(CAVal ? String(CAVal) : 1);
+        if ((Number.isFinite(caNum) && caNum > 0.01 && caNum < 0.65) ||
+            (Number.isFinite(CANum) && CANum > 0.01 && CANum < 0.65)) {
+          translucent.add(String(k).replace(/^\//, ''));
+        }
+      }
+      return translucent;
+    }
+
+    function hasDiagonalTransformInPdfStream(streamText) {
+      if (!streamText) return false;
+      const matRe = /([+-]?\d*\.?\d+)\s+([+-]?\d*\.?\d+)\s+([+-]?\d*\.?\d+)\s+([+-]?\d*\.?\d+)\s+([+-]?\d*\.?\d+)\s+([+-]?\d*\.?\d+)\s+(?:Tm|cm)\b/g;
+      let m;
+      while ((m = matRe.exec(streamText)) !== null) {
+        const a = parseFloat(m[1]);
+        const b = parseFloat(m[2]);
+        const c = parseFloat(m[3]);
+        const d = parseFloat(m[4]);
+        const norm1 = Math.hypot(a, b) || 1;
+        const norm2 = Math.hypot(c, d) || 1;
+        const sin1 = Math.abs(b) / norm1;
+        const sin2 = Math.abs(c) / norm2;
+        if (sin1 > 0.12 && sin1 < 0.98 && sin2 > 0.12 && sin2 < 0.98) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function isLightColorOnlyStream(streamText) {
+      if (!streamText) return false;
+      const rgbRe = /([+-]?\d*\.?\d+)\s+([+-]?\d*\.?\d+)\s+([+-]?\d*\.?\d+)\s+(?:rg|RG)\b/g;
+      let m;
+      let foundColor = false;
+      while ((m = rgbRe.exec(streamText)) !== null) {
+        foundColor = true;
+        const r = parseFloat(m[1]);
+        const g = parseFloat(m[2]);
+        const b = parseFloat(m[3]);
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        if (lum < 0.72) return false;
+      }
+      const grayRe = /([+-]?\d*\.?\d+)\s+(?:g|G)\b/g;
+      while ((m = grayRe.exec(streamText)) !== null) {
+        foundColor = true;
+        const gv = parseFloat(m[1]);
+        if (gv < 0.72) return false;
+      }
+      return foundColor;
+    }
+
+    function stripWatermarkOpsFromStreamText(streamText, translucentGsNames, removedXobjNames) {
+      let s = streamText;
+
+      // 1. 移除標記為 Watermark 的 Marked Content 區塊 (/Watermark ... BDC ... EMC 或 /Artifact << /Subtype /Watermark >> BDC ... EMC)
+      s = s.replace(/\/(?:Watermark|Artifact)\b[^\n]*?\bBDC\b[\s\S]*?\bEMC\b/g, (blk) => {
+        return /Watermark/i.test(blk) ? '' : blk;
+      });
+
+      // 2. 移除已刪除的浮水印 XObject 呼叫 (/FmX Do)
+      if (removedXobjNames && removedXobjNames.size > 0) {
+        for (const xName of removedXobjNames) {
+          const esc = xName.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&');
+          s = s.replace(new RegExp(`\\/${esc}\\s+Do\\b`, 'g'), '');
+        }
+      }
+
+      // 3. 移除斜向旋轉文字區塊 (BT ... Tm ... ET)
+      s = s.replace(/\bBT\b[\s\S]*?\bET\b/g, (btBlk) => {
+        if (hasDiagonalTransformInPdfStream(btBlk)) {
+          return '';
+        }
+        if (translucentGsNames && translucentGsNames.size > 0) {
+          for (const gsName of translucentGsNames) {
+            const esc = gsName.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&');
+            if (new RegExp(`\\/${esc}\\s+gs\\b`).test(btBlk)) {
+              return '';
+            }
+          }
+        }
+        return btBlk;
+      });
+
+      // 4. 移除獨立的 q ... Q 圖形區塊（若使用半透明浮水印 ExtGState，或同時具有斜向旋轉矩陣與淺色填色）
+      s = s.replace(/\bq\b(?:(?!\bq\b)[\s\S])*?\bQ\b/g, (qBlk) => {
+        if (translucentGsNames && translucentGsNames.size > 0) {
+          for (const gsName of translucentGsNames) {
+            const esc = gsName.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&');
+            if (new RegExp(`\\/${esc}\\s+gs\\b`).test(qBlk)) {
+              return '';
+            }
+          }
+        }
+        if (hasDiagonalTransformInPdfStream(qBlk) && isLightColorOnlyStream(qBlk)) {
+          return '';
+        }
+        return qBlk;
+      });
+
+      return s;
+    }
+
+    function stripWatermarkFromPdfLibPage(mergedPdf, page) {
+      const ctx = mergedPdf.context;
+
+      // A. 移除 /Watermark 與 /Stamp 註解
+      const annotsRef = page.node.get(PDFLib.PDFName.of('Annots'));
+      const annots = annotsRef ? ctx.lookup(annotsRef) : null;
+      if (annots && typeof annots.size === 'function') {
+        for (let aIdx = annots.size() - 1; aIdx >= 0; aIdx--) {
+          const annotObj = ctx.lookup(annots.get(aIdx));
+          if (annotObj && typeof annotObj.get === 'function') {
+            const sub = annotObj.get(PDFLib.PDFName.of('Subtype'));
+            const subStr = sub ? String(sub) : '';
+            if (subStr === '/Watermark' || subStr === '/Stamp') {
+              annots.remove(aIdx);
+            }
+          }
+        }
+      }
+
+      const resRef = page.node.get(PDFLib.PDFName.of('Resources'));
+      const resDict = resRef ? ctx.lookup(resRef) : null;
+      const pageTranslucentGs = collectTranslucentExtGStates(ctx, resDict);
+      const removedXobjNames = new Set();
+
+      // B. 檢查頁面 Resources 中的 Form XObject（含命名浮水印、半透明圖層、斜向文字／淺色斜向向量浮水印）
+      if (resDict && typeof resDict.get === 'function') {
+        const xobjRef = resDict.get(PDFLib.PDFName.of('XObject'));
+        const xobjDict = xobjRef ? ctx.lookup(xobjRef) : null;
+        if (xobjDict && typeof xobjDict.entries === 'function') {
+          for (const [k, vRef] of xobjDict.entries()) {
+            const cleanKey = String(k || '').replace(/^\//, '');
+            const keyLower = cleanKey.toLowerCase();
+            const xobj = ctx.lookup(vRef);
+            if (!xobj || typeof xobj.get !== 'function') continue;
+            const sub = String(xobj.get(PDFLib.PDFName.of('Subtype')) || '');
+            if (sub !== '/Form') continue;
+
+            let isWmForm = keyLower.includes('watermark') || keyLower.includes('wm');
+
+            const pieceInfo = xobj.get(PDFLib.PDFName.of('PieceInfo'));
+            if (pieceInfo && /Watermark/i.test(String(pieceInfo))) {
+              isWmForm = true;
+            }
+
+            const ocRef = xobj.get(PDFLib.PDFName.of('OC'));
+            if (ocRef) {
+              const ocObj = ctx.lookup(ocRef);
+              const ocName = ocObj && typeof ocObj.get === 'function' ? String(ocObj.get(PDFLib.PDFName.of('Name')) || '') : '';
+              if (/watermark|浮水印|水印/i.test(ocName)) {
+                isWmForm = true;
+              }
+            }
+
+            const formResRef = xobj.get(PDFLib.PDFName.of('Resources'));
+            const formRes = formResRef ? ctx.lookup(formResRef) : resDict;
+            const formGs = collectTranslucentExtGStates(ctx, formRes);
+            const rawBytes = decodePdfLibStreamBytes(xobj);
+            const formText = rawBytes ? bytesToLatin1(rawBytes) : '';
+
+            if (!isWmForm && formText) {
+              let usesTranslucent = false;
+              for (const gsName of formGs) {
+                const esc = gsName.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&');
+                if (new RegExp(`\\/${esc}\\s+gs\\b`).test(formText)) {
+                  usesTranslucent = true;
+                  break;
+                }
+              }
+              if (usesTranslucent && (hasDiagonalTransformInPdfStream(formText) || isLightColorOnlyStream(formText) || formText.length < 4000)) {
+                isWmForm = true;
+              }
+              if (!isWmForm && hasDiagonalTransformInPdfStream(formText) && isLightColorOnlyStream(formText)) {
+                isWmForm = true;
+              }
+            }
+
+            if (isWmForm) {
+              xobjDict.delete(k);
+              removedXobjNames.add(cleanKey);
+            } else if (formText && typeof ctx.flateStream === 'function') {
+              const cleanedForm = stripWatermarkOpsFromStreamText(formText, formGs, null);
+              if (cleanedForm !== formText) {
+                const newFormStream = ctx.flateStream(latin1ToBytes(cleanedForm), xobj.dict);
+                xobjDict.set(k, ctx.register(newFormStream));
+              }
+            }
+          }
+        }
+      }
+
+      // C. 清理頁面主 Contents 串流內的浮水印指令
+      const contentsRef = page.node.get(PDFLib.PDFName.of('Contents'));
+      if (contentsRef && typeof ctx.flateStream === 'function') {
+        const resolvedContents = ctx.lookup(contentsRef);
+        const streamRefs = [];
+        if (resolvedContents && typeof resolvedContents.size === 'function') {
+          for (let idx = 0; idx < resolvedContents.size(); idx++) {
+            streamRefs.push(resolvedContents.get(idx));
+          }
+        } else if (contentsRef) {
+          streamRefs.push(contentsRef);
+        }
+
+        if (streamRefs.length > 0) {
+          const newRefs = [];
+          let changed = false;
+          for (const sRef of streamRefs) {
+            const sObj = ctx.lookup(sRef);
+            const rawBytes = decodePdfLibStreamBytes(sObj);
+            if (!rawBytes) {
+              newRefs.push(sRef);
+              continue;
+            }
+            const origText = bytesToLatin1(rawBytes);
+            const cleanedText = stripWatermarkOpsFromStreamText(origText, pageTranslucentGs, removedXobjNames);
+            if (cleanedText !== origText) {
+              const newStream = ctx.flateStream(latin1ToBytes(cleanedText));
+              newRefs.push(ctx.register(newStream));
+              changed = true;
+            } else {
+              newRefs.push(sRef);
+            }
+          }
+          if (changed) {
+            if (newRefs.length === 1) {
+              page.node.set(PDFLib.PDFName.of('Contents'), newRefs[0]);
+            } else {
+              page.node.set(PDFLib.PDFName.of('Contents'), ctx.obj(newRefs));
+            }
+          }
+        }
+      }
+    }
+
     async function buildDirectMergedPdfBlob() {
       if (typeof PDFLib === 'undefined' || !PDFLib.PDFDocument) {
         throw new Error('PDF 合併元件尚未載入，請重新整理頁面後再試。');
@@ -479,39 +763,10 @@
           const origPageIdx = orderedIndices[pageIdx] ?? pageIdx;
           const p = copiedPages[pageIdx];
 
-          // 「去水」模式：移除匯入 PDF 頁面中的 Watermark / Stamp 註解與浮水印圖層／XObject
+          // 「去水」模式：深度移除匯入 PDF 頁面中的浮水印（註解、半透明 ExtGState、斜向浮水印 XObject / 文字 / 向量圖層）
           if (typeof watermarkMode !== 'undefined' && watermarkMode === 'remove' && PDFLib.PDFName) {
             try {
-              const annotsRef = p.node.get(PDFLib.PDFName.of('Annots'));
-              const annots = annotsRef ? mergedPdf.context.lookup(annotsRef) : null;
-              if (annots && typeof annots.size === 'function') {
-                for (let aIdx = annots.size() - 1; aIdx >= 0; aIdx--) {
-                  const annotObj = mergedPdf.context.lookup(annots.get(aIdx));
-                  if (annotObj && typeof annotObj.get === 'function') {
-                    const sub = annotObj.get(PDFLib.PDFName.of('Subtype'));
-                    const subStr = sub ? String(sub) : '';
-                    if (subStr === '/Watermark' || subStr === '/Stamp') {
-                      annots.remove(aIdx);
-                    }
-                  }
-                }
-              }
-              const resRef = p.node.get(PDFLib.PDFName.of('Resources'));
-              const resDict = resRef ? mergedPdf.context.lookup(resRef) : null;
-              if (resDict && typeof resDict.get === 'function') {
-                const xobjRef = resDict.get(PDFLib.PDFName.of('XObject'));
-                const xobjDict = xobjRef ? mergedPdf.context.lookup(xobjRef) : null;
-                if (xobjDict && typeof xobjDict.entries === 'function') {
-                  for (const [k, vRef] of xobjDict.entries()) {
-                    const keyName = String(k || '').toLowerCase();
-                    const xobj = mergedPdf.context.lookup(vRef);
-                    const sub = xobj && typeof xobj.get === 'function' ? String(xobj.get(PDFLib.PDFName.of('Subtype')) || '') : '';
-                    if (sub === '/Form' && (keyName.includes('watermark') || keyName.includes('wm'))) {
-                      xobjDict.delete(k);
-                    }
-                  }
-                }
-              }
+              stripWatermarkFromPdfLibPage(mergedPdf, p);
             } catch (wmStripErr) {
               console.warn('移除合併 PDF 浮水印物件略過:', wmStripErr);
             }
@@ -859,8 +1114,8 @@
       }, 5000);
     }
 
-    const bootSubj = (typeof DEFAULT_APP_CONFIG !== 'undefined' && DEFAULT_APP_CONFIG.defaultSubject) || '科';
-    const bootItem = (typeof DEFAULT_APP_CONFIG !== 'undefined' && DEFAULT_APP_CONFIG.defaultItem) || '科工';
+    const bootSubj = (typeof DEFAULT_APP_CONFIG !== 'undefined' && DEFAULT_APP_CONFIG.defaultSubject) || 'C';
+    const bootItem = (typeof DEFAULT_APP_CONFIG !== 'undefined' && DEFAULT_APP_CONFIG.defaultItem) || '中默';
     showFilenameShortcuts(bootSubj);
     if (typeof highlightActiveMainShortcut === 'function') {
       highlightActiveMainShortcut(bootSubj, bootItem);

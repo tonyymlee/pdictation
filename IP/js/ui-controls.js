@@ -7,7 +7,7 @@
     const filenameRenShortcuts = document.getElementById('filenameRenShortcuts');
     const filenameKeShortcuts = document.getElementById('filenameKeShortcuts');
     const filenameSubShortcuts = document.getElementById('filenameSubShortcuts');
-    let detectedFilenameLang = '科'; // 'C' | 'E' | 'M' | '人' | '科' | null
+    let detectedFilenameLang = 'C'; // 'C' | 'E' | 'M' | '人' | '科' | null
 
     // 顯示標籤 ↔ 內部代碼（可由 CSV `subjects` 動態增改，例如 C:中|E:英|M:數|人:人|科:科|音:音）
     const filenameDynamicShortcuts = document.getElementById('filenameDynamicShortcuts');
@@ -147,7 +147,7 @@
     function syncLangCycleBtn(lang) {
       if (!filenameLangCycleBtn) return;
       const item = filenameLangCycle.find((x) => x.code === lang);
-      filenameLangCycleBtn.textContent = item ? item.label : (lang || DEFAULT_APP_CONFIG.defaultSubject || '科');
+      filenameLangCycleBtn.textContent = item ? item.label : (lang || DEFAULT_APP_CONFIG.defaultSubject || '中');
     }
 
     /** 從檔名解析英文作業類型（gb / rstb / proof / wb / cloze / dict / reader） */
@@ -1185,7 +1185,7 @@
       filenameLangCycleBtn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        const cur = detectedFilenameLang || '科';
+        const cur = detectedFilenameLang || 'C';
         const idx = filenameLangCycle.findIndex((x) => x.code === cur);
         const next = filenameLangCycle[(idx + 1) % filenameLangCycle.length];
         setFilenameLang(next.code, false);
@@ -1263,7 +1263,7 @@
       const val = (pdfFilenameInput.value || '').trim();
       if (val.length < 3) {
         hideFilenameShortcuts();
-        syncLangCycleBtn(DEFAULT_APP_CONFIG.defaultSubject || '科');
+        syncLangCycleBtn(DEFAULT_APP_CONFIG.defaultSubject || 'C');
         return;
       }
       const ch = val.charAt(2);
@@ -1792,14 +1792,14 @@ brightnessSlider.addEventListener('input', () => {
     }
 
     const watermarkCycleOrder = ['none', 'add', 'remove'];
-    const watermarkCycleLabels = { none: '無', add: '水', remove: '去水' };
+    const watermarkCycleLabels = { none: '無(水)', add: '水', remove: '去水' };
 
     function syncWatermarkToggleUI() {
       if (!watermarkToggle) return;
       const mode = watermarkCycleOrder.includes(watermarkMode) ? watermarkMode : 'none';
       watermarkMode = mode;
       watermarkEnabled = mode === 'add';
-      watermarkToggle.textContent = watermarkCycleLabels[mode] || '無';
+      watermarkToggle.textContent = watermarkCycleLabels[mode] || '無(水)';
       const isActive = mode !== 'none';
       watermarkToggle.className = isActive
         ? 'touch-btn px-2.5 py-1 rounded-xl border border-emerald-600 bg-emerald-600 text-xs font-semibold text-white transition-all shrink-0'
@@ -1810,6 +1810,29 @@ brightnessSlider.addEventListener('input', () => {
     }
 
     async function applyWatermarkModeToImportedPdfPages() {
+      if (directPdfMergeMode && Array.isArray(directPdfFiles) && directPdfFiles.length > 0) {
+        if (watermarkMode === 'remove' && typeof removeWatermarkFromPdfPageImage === 'function') {
+          for (let i = 0; i < directPdfFiles.length; i++) {
+            const pdfItem = directPdfFiles[i];
+            if (!pdfItem) continue;
+            if (!pdfItem.rawThumbDataUrl && pdfItem.thumbDataUrl) {
+              pdfItem.rawThumbDataUrl = pdfItem.thumbDataUrl;
+            }
+            if (pdfItem.rawThumbDataUrl) {
+              const res = await removeWatermarkFromPdfPageImage(pdfItem.rawThumbDataUrl);
+              if (res && res.dataUrl) pdfItem.thumbDataUrl = res.dataUrl;
+            }
+          }
+        } else {
+          for (const pdfItem of directPdfFiles) {
+            if (pdfItem && pdfItem.rawThumbDataUrl) {
+              pdfItem.thumbDataUrl = pdfItem.rawThumbDataUrl;
+            }
+          }
+        }
+        invalidatePdfCache();
+        renderGrid();
+      }
       if (!Array.isArray(images) || images.length === 0) return;
       const pdfPages = images.filter((it) => it && (it.isPdfPage || it.rawPdfPageDataUrl));
       if (pdfPages.length === 0) return;
@@ -1918,7 +1941,7 @@ brightnessSlider.addEventListener('input', () => {
             ? '已切換為「水」：匯出時加上水印。'
             : watermarkMode === 'remove'
               ? '已切換為「去水」：自動移除匯入 PDF 的水印。'
-              : '已切換為「無」：不加水印亦不去水印。';
+              : '已切換為「無(水)」：不加水印亦不去水印。';
           showStatus(modeMsg, 'info');
         }
       });
@@ -1974,7 +1997,7 @@ brightnessSlider.addEventListener('input', () => {
     }
     if (watermarkTextInput) watermarkTextInput.value = watermarkText;
     if (noteTextInput) noteTextInput.value = noteText;
-    detectedFilenameLang = DEFAULT_APP_CONFIG.defaultSubject || '科';
+    detectedFilenameLang = DEFAULT_APP_CONFIG.defaultSubject || 'C';
 
     syncPageNumberUI();
     syncAutoCropUI();
@@ -2205,8 +2228,8 @@ brightnessSlider.addEventListener('input', () => {
       }
       rebuildFilenameShortcutButtons();
 
-      const subj = DEFAULT_APP_CONFIG.defaultSubject || '科';
-      const item = DEFAULT_APP_CONFIG.defaultItem || '科工';
+      const subj = DEFAULT_APP_CONFIG.defaultSubject || 'C';
+      const item = DEFAULT_APP_CONFIG.defaultItem || '中默';
       const num = DEFAULT_APP_CONFIG.defaultNum || '1';
       const tag = DEFAULT_APP_CONFIG.defaultEndTag || '';
       const code = filenameLangCode(subj);
@@ -2471,3 +2494,4 @@ brightnessSlider.addEventListener('input', () => {
         }
       });
     }
+
