@@ -1569,3 +1569,139 @@
       canvas.height = 0;
       return { dataUrl: outUrl, replacedCount: removedComponents };
     }
+
+
+    // =========================================================================
+    // 「去水」引擎：清除匯入 PDF 頁面中的淡色／半透明浮水印（保留深色文字與線條）
+    // =========================================================================
+    async function removeWatermarkFromPdfPageImage(dataUrl) {
+      if (!dataUrl || typeof dataUrl !== 'string') return { dataUrl, removedPixels: 0 };
+
+      const img = await loadImageElement(dataUrl);
+      const w = img.naturalWidth;
+      const h = img.naturalHeight;
+      if (!w || !h) return { dataUrl, removedPixels: 0 };
+
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0, w, h);
+
+      const imgData = ctx.getImageData(0, 0, w, h);
+      const data = imgData.data;
+      const len = w * h;
+
+      const lum = new Uint8Array(len);
+      const sat = new Uint8Array(len);
+      for (let i = 0, p = 0; i < len; i++, p += 4) {
+        const r = data[p], g = data[p + 1], b = data[p + 2];
+        lum[i] = (r * 77 + g * 150 + b * 29) >> 8;
+        const mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+        const mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+        sat[i] = mx - mn;
+      }
+
+      // 標記真正的深色正文／圖表核心像素（lum < 145）
+      const darkCore = new Uint8Array(len);
+      for (let i = 0; i < len; i++) {
+        if (lum[i] < 145) darkCore[i] = 1;
+      }
+
+      // 向外擴張 2px 保護正文筆畫的抗鋸齒灰邊，避免誤傷正常文字邊緣
+      const protectedEdge = new Uint8Array(darkCore);
+      for (let y = 0; y < h; y++) {
+        const row = y * w;
+        const y0 = Math.max(0, y - 2);
+        const y1 = Math.min(h - 1, y + 2);
+        for (let x = 0; x < w; x++) {
+          if (!darkCore[row + x]) continue;
+          const x0 = Math.max(0, x - 2);
+          const x1 = Math.min(w - 1, x + 2);
+          for (let ny = y0; ny <= y1; ny++) {
+            const nRow = ny * w;
+            for (let nx = x0; nx <= x1; nx++) {
+              protectedEdge[nRow + nx] = 1;
+            }
+          }
+        }
+      }
+
+      // 偵測浮水印像素：
+      // 1) 淡彩浮水印（如淡藍灰 #becee8、淡紅、淡青、淡灰紫等，sat >= 10 且 lum >= 150 且非深色正文）
+      // 2) 淡灰半透明浮水印（lum 介於 172..247 且不鄰接任何深色正文核心）
+      const wmMask = new Uint8Array(len);
+      let candidateCount = 0;
+      for (let i = 0; i < len; i++) {
+        if (protectedEdge[i]) continue;
+        const lv = lum[i];
+        const sv = sat[i];
+        const isTintedWatermark = sv >= 10 && lv >= 150 && lv <= 252;
+        const isFaintGrayWatermark = lv >= 172 && lv <= 247;
+        if (isTintedWatermark || isFaintGrayWatermark) {
+          wmMask[i] = 1;
+          candidateCount++;
+        }
+      }
+
+      if (candidateCount === 0) {
+        canvas.width = 0;
+        canvas.height = 0;
+        return { dataUrl, removedPixels: 0 };
+      }
+
+      // 連通元件過濾：僅清除具有一定規模的浮水印筆畫／圖樣（避免誤清極小噪點）
+      const visited = new Uint8Array(len);
+      const queue = new Int32Array(len);
+      let removedPixels = 0;
+
+      for (let i = 0; i < len; i++) {
+        if (!wmMask[i] || visited[i]) continue;
+        let qh = 0, qt = 0;
+        visited[i] = 1;
+        queue[qt++] = i;
+
+        while (qh < qt) {
+          const cur = queue[qh++];
+          const cx = cur % w;
+          const cy = (cur - cx) / w;
+          for (let dy = -1; dy <= 1; dy++) {
+            const ny = cy + dy;
+            if (ny < 0 || ny >= h) continue;
+            const nRow = ny * w;
+            for (let dx = -1; dx <= 1; dx++) {
+              if (dx === 0 && dy === 0) continue;
+              const nx = cx + dx;
+              if (nx < 0 || nx >= w) continue;
+              const nIdx = nRow + nx;
+              if (wmMask[nIdx] && !visited[nIdx]) {
+                visited[nIdx] = 1;
+                queue[qt++] = nIdx;
+              }
+            }
+          }
+        }
+
+        if (qt >= 18) {
+          for (let k = 0; k < qt; k++) {
+            const p = queue[k] * 4;
+            data[p] = 255;
+            data[p + 1] = 255;
+            data[p + 2] = 255;
+            removedPixels++;
+          }
+        }
+      }
+
+      if (removedPixels === 0) {
+        canvas.width = 0;
+        canvas.height = 0;
+        return { dataUrl, removedPixels: 0 };
+      }
+
+      ctx.putImageData(imgData, 0, 0);
+      const outUrl = canvas.toDataURL('image/jpeg', 0.92);
+      canvas.width = 0;
+      canvas.height = 0;
+      return { dataUrl: outUrl, removedPixels };
+    }
