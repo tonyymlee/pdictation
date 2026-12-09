@@ -747,11 +747,27 @@
       return label;
     }
 
+    function isNoEndTagLabel(label) {
+      const s = String(label || '').trim().toLowerCase();
+      return s === '書' || s === 'book';
+    }
+
+    function filenameHasNoEndTagItem(val) {
+      const clean = stripAllEndTags(val || '').trim().toLowerCase();
+      const cls = buildSubjectCharClass();
+      const re = new RegExp(`^[a-z]{1,2}\\d{1,2}[${cls}]_(書|book)(?:$|_|\\d)`, 'i');
+      return re.test(clean);
+    }
+
     function applyFilenameShortcut(lang, label) {
       const prefix = getTypedGradePrefix();
       const code = filenameLangCode(lang);
       const lab = filenameLabelForCode(label);
-      const endTag = getActiveEndTag();
+      const noEndTag = isNoEndTagLabel(label) || isNoEndTagLabel(lab);
+      const prevWasNoEndTag = filenameHasNoEndTagItem(pdfFilenameInput && pdfFilenameInput.value);
+      const curTag = getActiveEndTag();
+      const defaultTag = (typeof DEFAULT_APP_CONFIG !== 'undefined' && DEFAULT_APP_CONFIG.defaultEndTag) ? DEFAULT_APP_CONFIG.defaultEndTag : 'Fill';
+      const endTag = noEndTag ? null : (curTag || (prevWasNoEndTag ? defaultTag : null));
 
       const customSingleOpts = findCustomSingleSubOptions(lang, label, lab);
       if (customSingleOpts) {
@@ -2235,7 +2251,7 @@ brightnessSlider.addEventListener('input', () => {
       const subj = DEFAULT_APP_CONFIG.defaultSubject || 'C';
       const item = DEFAULT_APP_CONFIG.defaultItem || '中默';
       const num = DEFAULT_APP_CONFIG.defaultNum || '1';
-      const tag = DEFAULT_APP_CONFIG.defaultEndTag || '';
+      const tag = isNoEndTagLabel(item) ? '' : (DEFAULT_APP_CONFIG.defaultEndTag || '');
       const code = filenameLangCode(subj);
       const lab = filenameLabelForCode(item);
       pdfFilenameInput.value = `${gradePrefix}${code}_${lab}${num}${tag ? '_' + tag : ''}`;
@@ -2498,4 +2514,3 @@ brightnessSlider.addEventListener('input', () => {
         }
       });
     }
-
