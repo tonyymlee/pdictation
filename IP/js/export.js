@@ -254,11 +254,10 @@
       throw new Error('jsPDF 元件未載入（請檢查網路連線或重新整理頁面）');
     }
 
-    async function encryptMergedPdfBytesWithPassword(mergedBytes) {
-      const pwd = getActivePdfPassword();
-      if (!pwd) return mergedBytes;
+    async function renderMergedPdfPagesPass(mergedBytes, { removeWatermark = false, encryptPassword = false } = {}) {
+      if (!removeWatermark && !encryptPassword) return mergedBytes;
       if (typeof pdfjsLib === 'undefined') {
-        throw new Error('PDF 加密渲染元件未載入，請重新整理頁面後再試。');
+        throw new Error('PDF 渲染元件未載入，請重新整理頁面後再試。');
       }
       try {
         pdfjsLib.GlobalWorkerOptions.workerSrc =
@@ -270,7 +269,17 @@
       let doc = null;
 
       for (let i = 1; i <= numPages; i++) {
-        showStatus(`正在加密第 ${i} / ${numPages} 頁…`, 'info');
+        const actionLabel = removeWatermark && encryptPassword
+          ? '正在去水印並加密'
+          : removeWatermark
+            ? '正在移除第'
+            : '正在加密第';
+        showStatus(
+          removeWatermark && !encryptPassword
+            ? `正在移除第 ${i} / ${numPages} 頁水印…`
+            : `${actionLabel} ${i} / ${numPages} 頁…`,
+          'info'
+        );
         const page = await srcPdf.getPage(i);
         const unscaled = page.getViewport({ scale: 1 });
         const pxToMm = 25.4 / 72;
@@ -287,9 +296,20 @@
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         await page.render({ canvasContext: ctx, viewport: vp }).promise;
-        const imgUrl = canvas.toDataURL('image/jpeg', 0.92);
+        let imgUrl = canvas.toDataURL('image/jpeg', 0.92);
         canvas.width = 0;
         canvas.height = 0;
+
+        if (removeWatermark && typeof removeWatermarkFromPdfPageImage === 'function') {
+          try {
+            const cleaned = await removeWatermarkFromPdfPageImage(imgUrl);
+            if (cleaned && cleaned.dataUrl) {
+              imgUrl = cleaned.dataUrl;
+            }
+          } catch (wmErr) {
+            console.warn(`第 ${i} 頁去水印略過:`, wmErr);
+          }
+        }
 
         if (!doc) {
           doc = createPdfDocInstance(orient, [pageW, pageH]);
@@ -301,6 +321,15 @@
 
       const outBuf = doc.output('arraybuffer');
       return new Uint8Array(outBuf);
+    }
+
+    async function encryptMergedPdfBytesWithPassword(mergedBytes) {
+      const pwd = getActivePdfPassword();
+      if (!pwd) return mergedBytes;
+      return await renderMergedPdfPagesPass(mergedBytes, {
+        removeWatermark: false,
+        encryptPassword: true
+      });
     }
 
     async function buildPdfBlob() {
@@ -842,8 +871,13 @@
       }
 
       let mergedBytes = await mergedPdf.save();
-      if (getActivePdfPassword()) {
-        mergedBytes = await encryptMergedPdfBytesWithPassword(mergedBytes);
+      const shouldRemoveWm = typeof watermarkMode !== 'undefined' && watermarkMode === 'remove';
+      const shouldEncrypt = Boolean(getActivePdfPassword());
+      if (shouldRemoveWm || shouldEncrypt) {
+        mergedBytes = await renderMergedPdfPagesPass(mergedBytes, {
+          removeWatermark: shouldRemoveWm,
+          encryptPassword: shouldEncrypt
+        });
       }
       const filename = getSanitizedFilename();
       const blob = new Blob([mergedBytes], { type: 'application/pdf' });
