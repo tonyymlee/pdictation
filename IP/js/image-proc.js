@@ -1572,7 +1572,7 @@
 
 
     // =========================================================================
-    // 「去水」引擎：清除匯入 PDF 頁面中的浮水印（還原局部紙底，保留深色正文與清晰線條）
+    // 「去水」引擎：清除匯入 PDF 頁面中的浮水印（反混色還原紙底與底層內容，保留深色正文）
     // =========================================================================
     async function removeWatermarkFromPdfPageImage(dataUrl) {
       if (!dataUrl || typeof dataUrl !== 'string') return { dataUrl, removedPixels: 0 };
@@ -1602,7 +1602,36 @@
         sat[i] = mx - mn;
       }
 
-      // 積分圖計算局部紙張背景 RGB 與亮度（視窗半徑約為短邊 4.5%）
+      // 估算整頁紙底顏色（取較亮／較乾淨像素的中位偏高值，避免被大字體浮水印拉低）
+      const sampleStep = Math.max(1, Math.floor(Math.sqrt(len / 40000)));
+      const rSamples = [], gSamples = [], bSamples = [], lSamples = [];
+      for (let y = 0; y < h; y += sampleStep) {
+        const row = y * w;
+        for (let x = 0; x < w; x += sampleStep) {
+          const idx = row + x;
+          if (lum[idx] > 120) {
+            const p = idx * 4;
+            rSamples.push(data[p]);
+            gSamples.push(data[p + 1]);
+            bSamples.push(data[p + 2]);
+            lSamples.push(lum[idx]);
+          }
+        }
+      }
+
+      const pickPercentile = (arr, q) => {
+        if (!arr.length) return 250;
+        const sorted = arr.slice().sort((a, b) => a - b);
+        const idx = Math.min(sorted.length - 1, Math.max(0, Math.floor(sorted.length * q)));
+        return sorted[idx];
+      };
+
+      const pagePaperR = pickPercentile(rSamples, 0.78);
+      const pagePaperG = pickPercentile(gSamples, 0.78);
+      const pagePaperB = pickPercentile(bSamples, 0.78);
+      const pagePaperL = pickPercentile(lSamples, 0.78);
+
+      // 積分圖計算局部視窗背景（視窗半徑約短邊 8%，大於一般浮水印筆畫寬度）
       const w1 = w + 1;
       const rSat = new Float64Array(w1 * (h + 1));
       const gSat = new Float64Array(w1 * (h + 1));
@@ -1627,8 +1656,7 @@
         }
       }
 
-      const bgR = Math.max(24, Math.round(Math.min(w, h) * 0.045));
-      const bgRGB = new Uint8Array(len * 3);
+      const bgR = Math.max(36, Math.round(Math.min(w, h) * 0.08));
 
       // 標記真正的深色正文／圖表核心（lum < 105）
       const darkCore = new Uint8Array(len);
@@ -1636,7 +1664,7 @@
         if (lum[i] < 105) darkCore[i] = 1;
       }
 
-      // 僅向深色正文核心外擴 1px 保護極細正文筆畫，避免過度遮蔽浮水印
+      // 僅向深色正文核心外擴 1px 保護極細正文筆畫
       const protectedEdge = new Uint8Array(darkCore);
       for (let y = 0; y < h; y++) {
         const row = y * w;
@@ -1656,6 +1684,10 @@
       }
 
       const wmMask = new Uint8Array(len);
+      const wmAlpha = new Float32Array(len);
+      const targetR = new Uint8Array(len);
+      const targetG = new Uint8Array(len);
+      const targetB = new Uint8Array(len);
       let candidateCount = 0;
 
       for (let y = 0; y < h; y++) {
@@ -1664,46 +1696,66 @@
         const y1 = Math.min(h, y + bgR + 1);
         const sy0 = y0 * w1;
         const sy1 = y1 * w1;
+
         for (let x = 0; x < w; x++) {
           const idx = row + x;
+          if (protectedEdge[idx]) continue;
+
+          const p = idx * 4;
+          const r = data[p], g = data[p + 1], b = data[p + 2];
+          const lv = lum[idx];
+          const sv = sat[idx];
+
           const x0 = Math.max(0, x - bgR);
           const x1 = Math.min(w, x + bgR + 1);
           const area = Math.max(1, (x1 - x0) * (y1 - y0));
-
           const avgR = (rSat[sy1 + x1] - rSat[sy0 + x1] - rSat[sy1 + x0] + rSat[sy0 + x0]) / area;
           const avgG = (gSat[sy1 + x1] - gSat[sy0 + x1] - gSat[sy1 + x0] + gSat[sy0 + x0]) / area;
           const avgB = (bSat[sy1 + x1] - bSat[sy0 + x1] - bSat[sy1 + x0] + bSat[sy0 + x0]) / area;
           const avgL = (lSat[sy1 + x1] - lSat[sy0 + x1] - lSat[sy1 + x0] + lSat[sy0 + x0]) / area;
 
-          const paperR = Math.min(255, Math.max(data[idx * 4], Math.round(avgR + 6)));
-          const paperG = Math.min(255, Math.max(data[idx * 4 + 1], Math.round(avgG + 6)));
-          const paperB = Math.min(255, Math.max(data[idx * 4 + 2], Math.round(avgB + 6)));
-          bgRGB[idx * 3] = paperR;
-          bgRGB[idx * 3 + 1] = paperG;
-          bgRGB[idx * 3 + 2] = paperB;
+          // 結合局部視窗與整頁紙底，避免大浮水印把局部均值拉偏
+          const localPaperR = Math.max(avgR, pagePaperR * 0.72 + avgR * 0.28);
+          const localPaperG = Math.max(avgG, pagePaperG * 0.72 + avgG * 0.28);
+          const localPaperB = Math.max(avgB, pagePaperB * 0.72 + avgB * 0.28);
+          const localPaperL = Math.max(avgL, pagePaperL * 0.72 + avgL * 0.28);
 
-          if (protectedEdge[idx]) continue;
-
-          const lv = lum[idx];
-          const sv = sat[idx];
-          const p = idx * 4;
-          const dr = Math.abs(data[p] - avgR);
-          const dg = Math.abs(data[p + 1] - avgG);
-          const db = Math.abs(data[p + 2] - avgB);
+          const dr = Math.abs(r - avgR);
+          const dg = Math.abs(g - avgG);
+          const db = Math.abs(b - avgB);
           const colorDiff = (dr + dg + db) / 3;
 
-          // 1) 暖色／淡彩／斜向浮水印（如 #becee8、淡橘/杏色/紅/藍浮水印，lv >= 105 且相對局部背景有色差或飽和度）
-          const isWarmOrTintedWm = lv >= 105 && lv <= 252 && (
-            (sv >= 12 && colorDiff >= 5) ||
-            (colorDiff >= 8 && (data[p] > data[p + 2] + 8 || data[p + 2] > data[p] + 8 || sv >= 10))
+          // 1) 淡彩／暖色／冷色浮水印（如 #becee8、淡橘/淡紅/淡藍/淡灰浮水印）
+          const isTintedOrWarmWm = lv >= 112 && lv <= 253 && (
+            (sv >= 10 && colorDiff >= 4) ||
+            (colorDiff >= 6 && (Math.abs(r - b) >= 6 || sv >= 8))
           );
 
-          // 2) 淡灰／半透明浮水印（相對局部背景偏暗 8..95 且本身偏亮 lv >= 135）
-          const isSemiTransWm = lv >= 135 && lv <= 248 && (avgL - lv) >= 8 && (avgL - lv) <= 95;
+          // 2) 半透明灰浮水印（比周圍紙底暗 5..105，且亮度高於 118）
+          const lumDrop = Math.max(localPaperL - lv, avgL - lv);
+          const isSemiTransWm = lv >= 118 && lv <= 250 && lumDrop >= 5 && lumDrop <= 105;
 
-          if (isWarmOrTintedWm || isSemiTransWm) {
+          if (isTintedOrWarmWm || isSemiTransWm) {
             wmMask[idx] = 1;
             candidateCount++;
+
+            // 估計半透明混色比例 alpha（0.25..0.75），若接近全白／全紙底則直接還原紙底
+            const estAlpha = Math.max(0.28, Math.min(0.75, lumDrop / 90 + (colorDiff >= 6 ? 0.15 : 0)));
+            wmAlpha[idx] = estAlpha;
+
+            const wmTintR = lv > 195 ? 255 : Math.min(255, Math.round(localPaperR + 12));
+            const wmTintG = lv > 195 ? 255 : Math.min(255, Math.round(localPaperG + 12));
+            const wmTintB = lv > 195 ? 255 : Math.min(255, Math.round(localPaperB + 12));
+
+            // 反混色還原：out = (pixel - alpha * wmTint) / (1 - alpha)，並與紙底平滑混合
+            const inv = 1 / Math.max(0.25, 1 - estAlpha);
+            const unblendR = Math.max(0, Math.min(255, (r - estAlpha * wmTintR) * inv));
+            const unblendG = Math.max(0, Math.min(255, (g - estAlpha * wmTintG) * inv));
+            const unblendB = Math.max(0, Math.min(255, (b - estAlpha * wmTintB) * inv));
+
+            targetR[idx] = Math.round(unblendR * 0.55 + localPaperR * 0.45);
+            targetG[idx] = Math.round(unblendG * 0.55 + localPaperG * 0.45);
+            targetB[idx] = Math.round(unblendB * 0.55 + localPaperB * 0.45);
           }
         }
       }
@@ -1715,7 +1767,7 @@
       }
 
       // 連通元件過濾（依畫布比例設定最小面積，避免誤清 1..2px 噪點）
-      const minCompPixels = Math.max(12, Math.round((w * h) * 0.000015));
+      const minCompPixels = Math.max(10, Math.round((w * h) * 0.00001));
       const visited = new Uint8Array(len);
       const queue = new Int32Array(len);
       let removedPixels = 0;
@@ -1751,10 +1803,9 @@
           for (let k = 0; k < qt; k++) {
             const idx = queue[k];
             const p = idx * 4;
-            const bIdx = idx * 3;
-            data[p]     = bgRGB[bIdx];
-            data[p + 1] = bgRGB[bIdx + 1];
-            data[p + 2] = bgRGB[bIdx + 2];
+            data[p]     = targetR[idx];
+            data[p + 1] = targetG[idx];
+            data[p + 2] = targetB[idx];
             removedPixels++;
           }
         }
