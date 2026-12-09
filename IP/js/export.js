@@ -337,16 +337,17 @@
       const imageFit = selectedImageFit || 'cover';
       const quality = selectedQuality || 0.83;
       const margin = Number.isFinite(Number(selectedMargin)) ? Number(selectedMargin) : 0;
-      const totalPages = images.length;
+      const targetImages = (typeof getTargetExportImages === 'function') ? getTargetExportImages() : images;
+      const totalPages = targetImages.length;
       if (!totalPages) {
-        throw new Error('沒有可匯出的頁面');
+        throw new Error('沒有符合頁碼範圍的可匯出頁面');
       }
 
       let doc = null;
 
       for (let i = 0; i < totalPages; i++) {
         showStatus(`正在處理第 ${i + 1} / ${totalPages} 頁...`, 'info');
-        const rendered = await renderRotatedImageForPdf(images[i], quality);
+        const rendered = await renderRotatedImageForPdf(targetImages[i], quality);
         if (!rendered || !rendered.dataUrl || !rendered.width || !rendered.height) {
           throw new Error(`第 ${i + 1} 頁影像資料無效`);
         }
@@ -907,7 +908,12 @@
         return;
       }
 
+      const targetImages = (typeof getTargetExportImages === 'function') ? getTargetExportImages() : images;
       if (images.length === 0 || isConverting) return;
+      if (targetImages.length === 0) {
+        showStatus('頁碼範圍無效或超出總頁數，請檢查「頁頁」輸入（例如：1,3,5 或 1-10, 21-30）。', 'error');
+        return;
+      }
       isConverting = true;
       updatePdfPageCount();
       showStatus('正在建立 PDF…', 'info');
@@ -918,7 +924,7 @@
         }
         const { blob, filename } = await buildPdfBlob();
         triggerDownload(blob, filename);
-        showStatus(`已下載「${filename}」（共 ${images.length} 頁${getActivePdfPassword() ? '，已設密碼保護' : ''}）。`, 'success');
+        showStatus(`已下載「${filename}」（共 ${targetImages.length} 頁${getActivePdfPassword() ? '，已設密碼保護' : ''}）。`, 'success');
       } catch (err) {
         console.error('建立 PDF 失敗:', err);
         const detail = (err && (err.message || String(err))) || '';
@@ -1058,22 +1064,79 @@
       }, 2500);
     }
 
+    async function copyBlankFilenameToClipboard() {
+      const rawName = (typeof getSanitizedFilename === 'function')
+        ? getSanitizedFilename()
+        : ((pdfFilenameInput && pdfFilenameInput.value) || defaultFilePrefix).trim().replace(/[<>:"/\|?*]+/g, '-');
+      const cleanedBase = (typeof stripAllEndTags === 'function')
+        ? stripAllEndTags(rawName)
+        : rawName.replace(/\.pdf$/i, '').replace(/_(fill|ans)(?=$|[^a-zA-Z])/gi, '').replace(/__+/g, '_').replace(/_+$/g, '');
+      const fullFilename = `${cleanedBase}_blank`;
+      let copied = false;
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        try {
+          await navigator.clipboard.writeText(fullFilename);
+          copied = true;
+        } catch (_) {}
+      }
+      if (!copied) {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = fullFilename;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          ta.setSelectionRange(0, fullFilename.length);
+          copied = document.execCommand('copy');
+          document.body.removeChild(ta);
+        } catch (_) {}
+      }
+      if (copied) {
+        const copyBtn = document.getElementById('copyFilenameBtn');
+        if (copyBtn) {
+          const normalClass = 'touch-btn min-h-[34px] px-3.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm font-bold shadow-xs transition-all';
+          const activeClass = 'touch-btn min-h-[34px] px-3.5 py-1 rounded-xl border border-emerald-600 bg-emerald-600 text-white text-sm font-bold shadow-sm transition-all';
+          copyBtn.textContent = '已抄';
+          copyBtn.className = activeClass;
+          if (copyBtn._resetTimer) clearTimeout(copyBtn._resetTimer);
+          copyBtn._resetTimer = setTimeout(() => {
+            copyBtn.textContent = '抄';
+            copyBtn.className = normalClass;
+          }, 1200);
+        }
+      }
+      return copied ? fullFilename : null;
+    }
+
     async function handleExportJpgs() {
       if (images.length === 0 || isConverting) return;
+      const targetImages = (typeof getTargetExportImages === 'function') ? getTargetExportImages() : images;
+      if (targetImages.length === 0) {
+        showStatus('頁碼範圍無效或超出總頁數，請檢查「頁頁」輸入（例如：1,3,5 或 1-10, 21-30）。', 'error');
+        return;
+      }
       isConverting = true;
       updatePdfPageCount();
       const base = getJpgBaseName();
       const quality = selectedQuality || 0.83;
-      const total = images.length;
+      const total = targetImages.length;
+      const copiedBlankName = await copyBlankFilenameToClipboard();
 
       try {
         // 只有 1 張：直接下載單一 JPG
         if (total === 1) {
           showStatus('正在匯出照片…', 'info');
-          const blob = await renderPageToJpegBlob(Object.assign({}, images[0], { _pageIndex: 0, _totalPages: total }), quality);
+          const blob = await renderPageToJpegBlob(Object.assign({}, targetImages[0], { _pageIndex: 0, _totalPages: total }), quality);
           if (!blob || blob.size < 100) throw new Error('輸出空白');
           downloadBlobAsFile(blob, `${base}.jpg`);
-          showStatus('已匯出 1 張照片。', 'success');
+          showStatus(
+            copiedBlankName
+              ? `已匯出 1 張照片，並已複製檔名：${copiedBlankName}`
+              : '已匯出 1 張照片。',
+            'success'
+          );
           return;
         }
 
@@ -1083,13 +1146,18 @@
           let ok = 0;
           for (let i = 0; i < total; i++) {
             showStatus(`正在匯出照片 ${i + 1} / ${total}…`, 'info');
-            const blob = await renderPageToJpegBlob(Object.assign({}, images[i], { _pageIndex: i, _totalPages: total }), quality);
+            const blob = await renderPageToJpegBlob(Object.assign({}, targetImages[i], { _pageIndex: i, _totalPages: total }), quality);
             if (!blob || blob.size < 100) continue;
             downloadBlobAsFile(blob, `${base}_${i + 1}.jpg`);
             ok++;
             await new Promise((r) => setTimeout(r, 700));
           }
-          showStatus(ok > 0 ? `已嘗試匯出 ${ok} 張（部分手機可能只保留最後一張）。` : '匯出失敗。', ok > 0 ? 'success' : 'error');
+          showStatus(
+            ok > 0
+              ? `已嘗試匯出 ${ok} 張${copiedBlankName ? `，並已複製檔名：${copiedBlankName}` : ''}`
+              : '匯出失敗。',
+            ok > 0 ? 'success' : 'error'
+          );
           return;
         }
 
@@ -1098,7 +1166,7 @@
         const exportTime = new Date();
         for (let i = 0; i < total; i++) {
           showStatus(`正在加入第 ${i + 1} / ${total} 張…`, 'info');
-          const blob = await renderPageToJpegBlob(Object.assign({}, images[i], { _pageIndex: i, _totalPages: total }), quality);
+          const blob = await renderPageToJpegBlob(Object.assign({}, targetImages[i], { _pageIndex: i, _totalPages: total }), quality);
           if (!blob || blob.size < 100) {
             throw new Error(`第 ${i + 1} 頁輸出空白`);
           }
@@ -1112,7 +1180,12 @@
           compressionOptions: { level: 6 }
         });
         downloadBlobAsFile(zipBlob, `${base}.zip`);
-        showStatus(`已匯出 ${total} 張照片（ZIP 壓縮檔）。請解壓後即可看到全部照片。`, 'success');
+        showStatus(
+          copiedBlankName
+            ? `已匯出 ${total} 張照片（ZIP），並已複製檔名：${copiedBlankName}`
+            : `已匯出 ${total} 張照片（ZIP 壓縮檔）。請解壓後即可看到全部照片。`,
+          'success'
+        );
       } catch (err) {
         console.error('匯出 JPG 失敗:', err);
         showStatus('匯出照片失敗，請再試一次。', 'error');
