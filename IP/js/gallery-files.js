@@ -773,8 +773,9 @@
         return;
       }
 
-      const hasImages = images.length > 0;
-      const totalPdfPages = images.length;
+      const targetList = (typeof getTargetExportImages === 'function') ? getTargetExportImages() : images;
+      const hasImages = images.length > 0 && targetList.length > 0;
+      const totalPdfPages = targetList.length;
 
       convertBtn.disabled = !hasImages || isConverting;
       headerConvertBtn.disabled = !hasImages || isConverting;
