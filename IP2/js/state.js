@@ -41,8 +41,8 @@
         { code: '人', label: '人' },
         { code: '科', label: '科' }
       ],
-      defaultSubject: '科',
-      defaultItem: '科工',
+      defaultSubject: 'C',
+      defaultItem: '中默',
       defaultNum: '1',
       defaultEndTag: 'Fill',
       autoCropEnabled: true,
@@ -59,6 +59,7 @@
       defaultPaperSize: 'a4',
       pageNumberMode: 'all', // 'all' (頁碼: PDF+JPG) | 'pdf_only' (P碼: 只限PDF) | 'none' (無頁: 皆無頁碼)
       showPageNumbers: true,
+      watermarkMode: 'none', // 'none' (無) | 'add' (水: 加水印) | 'remove' (去水: 移除匯入 PDF 水印)
       watermarkEnabled: false,
       watermarkText: '不可傳閱',
       noteEnabled: false,
@@ -81,7 +82,7 @@
       }
     }, savedCustomConfig || {});
 
-    const defaultFilePrefix = `${gradePrefix}${DEFAULT_APP_CONFIG.defaultSubject}_`;
+    const defaultFilePrefix = `${gradePrefix}${/^[A-Za-z]+$/.test(DEFAULT_APP_CONFIG.defaultSubject || '') ? DEFAULT_APP_CONFIG.defaultSubject.toLowerCase() : DEFAULT_APP_CONFIG.defaultSubject}_`;
 
     // 應用程式狀態
     let images = [];
@@ -107,7 +108,11 @@
     }
     let showPageNumbers = pageNumberMode !== 'none';
     let hiddenToolsUnlocked = false;      // 連續按左上角 logo 3 次解鎖顯示「水」與「註解」
-    let watermarkEnabled = Boolean(DEFAULT_APP_CONFIG.watermarkEnabled);         // 「水」預設關閉
+    let watermarkMode = DEFAULT_APP_CONFIG.watermarkMode || (DEFAULT_APP_CONFIG.watermarkEnabled ? 'add' : 'none'); // 'none' | 'add' | 'remove'
+    if (savedCustomConfig && typeof savedCustomConfig.watermarkMode !== 'string' && typeof savedCustomConfig.watermarkEnabled === 'boolean') {
+      watermarkMode = savedCustomConfig.watermarkEnabled ? 'add' : 'none';
+    }
+    let watermarkEnabled = watermarkMode === 'add';                            // 「水」加水印
     let watermarkText = DEFAULT_APP_CONFIG.watermarkText || '不可傳閱';       // 「水」預設水印字樣
     let noteEnabled = Boolean(DEFAULT_APP_CONFIG.noteEnabled);              // 「註解」預設關閉
     let noteText = DEFAULT_APP_CONFIG.noteText || '李栢希';              // 「註解」預設字樣
@@ -515,3 +520,4 @@
         }
       }, 100);
     });
+

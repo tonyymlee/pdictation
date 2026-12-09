@@ -138,7 +138,7 @@
             const pages = await expandPdfToPageImages(file);
             for (const page of pages) {
               const id = 'gal_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8);
-              galleryItems.push({ id: id, name: page.name, dataUrl: page.dataUrl, isPdfPage: true });
+              galleryItems.push({ id: id, name: page.name, dataUrl: page.dataUrl, rawPdfPageDataUrl: page.rawPdfPageDataUrl || page.dataUrl, isPdfPage: true });
               ok++;
             }
             continue;
@@ -227,6 +227,8 @@
             id: 'img_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8),
             name: item.name,
             originalDataUrl,
+            rawPdfPageDataUrl: item.rawPdfPageDataUrl || (item.isPdfPage ? originalDataUrl : null),
+            isPdfPage: Boolean(item.isPdfPage),
             dataUrl: processed ? processed.dataUrl : originalDataUrl,
             rotation: 0,
             width: processed ? processed.width : imgEl.naturalWidth,
@@ -430,9 +432,13 @@
       images = [];
       directPdfFiles = [];
       filenameManuallyEdited = false;
-      pdfFilenameInput.value = `${defaultFilePrefix}科工1_Fill`;
-      showFilenameShortcuts('科');
-      if (typeof highlightActiveMainShortcut === 'function') highlightActiveMainShortcut('科', '科工');
+      const resetSubj = (typeof DEFAULT_APP_CONFIG !== 'undefined' && DEFAULT_APP_CONFIG.defaultSubject) || 'C';
+      const resetItem = (typeof DEFAULT_APP_CONFIG !== 'undefined' && DEFAULT_APP_CONFIG.defaultItem) || '中默';
+      const resetNum = (typeof DEFAULT_APP_CONFIG !== 'undefined' && DEFAULT_APP_CONFIG.defaultNum) || '1';
+      const resetTag = (typeof DEFAULT_APP_CONFIG !== 'undefined' && DEFAULT_APP_CONFIG.defaultEndTag) || '';
+      pdfFilenameInput.value = `${defaultFilePrefix}${resetItem}${resetNum}${resetTag ? '_' + resetTag : ''}`;
+      showFilenameShortcuts(resetSubj);
+      if (typeof highlightActiveMainShortcut === 'function') highlightActiveMainShortcut(resetSubj, resetItem);
       if (typeof syncEndTagButtons === 'function') syncEndTagButtons();
       invalidatePdfCache();
       renderGrid();
@@ -497,10 +503,22 @@
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         await page.render({ canvasContext: ctx, viewport }).promise;
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+        const rawDataUrl = canvas.toDataURL('image/jpeg', 0.92);
+        let finalPageUrl = rawDataUrl;
+        if (typeof watermarkMode !== 'undefined' && watermarkMode === 'remove' && typeof removeWatermarkFromPdfPageImage === 'function') {
+          try {
+            showStatus('正在移除 PDF 第 ' + i + ' / ' + maxPages + ' 頁水印…', 'info');
+            const cleaned = await removeWatermarkFromPdfPageImage(rawDataUrl);
+            if (cleaned && cleaned.dataUrl) finalPageUrl = cleaned.dataUrl;
+          } catch (wmErr) {
+            console.warn('移除 PDF 水印失敗:', wmErr);
+          }
+        }
         pages.push({
           name: base + '_p' + i + '.jpg',
-          dataUrl,
+          dataUrl: finalPageUrl,
+          rawPdfPageDataUrl: rawDataUrl,
+          isPdfPage: true,
           width: canvas.width,
           height: canvas.height
         });
@@ -598,6 +616,11 @@
             const pages = await expandPdfToPageImages(file);
             for (const page of pages) {
               await pushProcessedImageFromDataUrl(page.dataUrl, page.name, true);
+              const addedPage = images[images.length - 1];
+              if (addedPage) {
+                addedPage.isPdfPage = true;
+                addedPage.rawPdfPageDataUrl = page.rawPdfPageDataUrl || page.dataUrl;
+              }
               added++;
               pdfPages++;
             }
@@ -685,6 +708,14 @@
           const arrayBuffer = await file.arrayBuffer();
           const info = await buildPdfFirstPageThumb(arrayBuffer);
           const pCount = (info && info.pageCount) || 0;
+          const rawThumb = (info && info.thumbDataUrl) || null;
+          let displayThumb = rawThumb;
+          if (rawThumb && typeof watermarkMode !== 'undefined' && watermarkMode === 'remove' && typeof removeWatermarkFromPdfPageImage === 'function') {
+            try {
+              const cleanedThumb = await removeWatermarkFromPdfPageImage(rawThumb);
+              if (cleanedThumb && cleanedThumb.dataUrl) displayThumb = cleanedThumb.dataUrl;
+            } catch (_) {}
+          }
           directPdfFiles.push({
             id: 'pdf_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8),
             name: file.name || `文件_${directPdfFiles.length + 1}.pdf`,
@@ -695,7 +726,8 @@
             pageOverlays: new Array(Math.max(0, pCount)).fill(null).map(() => []),
             pageThumbs: pCount > 0 && info && info.thumbDataUrl ? [info.thumbDataUrl] : [],
             arrayBuffer,
-            thumbDataUrl: (info && info.thumbDataUrl) || null
+            rawThumbDataUrl: rawThumb,
+            thumbDataUrl: displayThumb
           });
           added++;
         } catch (err) {

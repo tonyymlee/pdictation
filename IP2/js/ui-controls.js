@@ -7,7 +7,7 @@
     const filenameRenShortcuts = document.getElementById('filenameRenShortcuts');
     const filenameKeShortcuts = document.getElementById('filenameKeShortcuts');
     const filenameSubShortcuts = document.getElementById('filenameSubShortcuts');
-    let detectedFilenameLang = '科'; // 'C' | 'E' | 'M' | '人' | '科' | null
+    let detectedFilenameLang = 'C'; // 'C' | 'E' | 'M' | '人' | '科' | null
 
     // 顯示標籤 ↔ 內部代碼（可由 CSV `subjects` 動態增改，例如 C:中|E:英|M:數|人:人|科:科|音:音）
     const filenameDynamicShortcuts = document.getElementById('filenameDynamicShortcuts');
@@ -147,7 +147,7 @@
     function syncLangCycleBtn(lang) {
       if (!filenameLangCycleBtn) return;
       const item = filenameLangCycle.find((x) => x.code === lang);
-      filenameLangCycleBtn.textContent = item ? item.label : (lang || DEFAULT_APP_CONFIG.defaultSubject || '科');
+      filenameLangCycleBtn.textContent = item ? item.label : (lang || DEFAULT_APP_CONFIG.defaultSubject || '中');
     }
 
     /** 從檔名解析英文作業類型（gb / rstb / proof / wb / cloze / dict / reader） */
@@ -1185,7 +1185,7 @@
       filenameLangCycleBtn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        const cur = detectedFilenameLang || '科';
+        const cur = detectedFilenameLang || 'C';
         const idx = filenameLangCycle.findIndex((x) => x.code === cur);
         const next = filenameLangCycle[(idx + 1) % filenameLangCycle.length];
         setFilenameLang(next.code, false);
@@ -1263,7 +1263,7 @@
       const val = (pdfFilenameInput.value || '').trim();
       if (val.length < 3) {
         hideFilenameShortcuts();
-        syncLangCycleBtn(DEFAULT_APP_CONFIG.defaultSubject || '科');
+        syncLangCycleBtn(DEFAULT_APP_CONFIG.defaultSubject || 'C');
         return;
       }
       const ch = val.charAt(2);
@@ -1602,12 +1602,12 @@ brightnessSlider.addEventListener('input', () => {
 
     function syncHiddenToolsVisibility() {
       const isMerge = Boolean(directPdfMergeMode);
-      setElVisible(watermarkToggle, hiddenToolsUnlocked && !isMerge);
+      setElVisible(watermarkToggle, hiddenToolsUnlocked);
       setElVisible(noteToggle, hiddenToolsUnlocked && !isMerge);
       setElVisible(mergeModeToggle, hiddenToolsUnlocked);
       setElVisible(handwritingReplaceToggle, hiddenToolsUnlocked && !isMerge);
       setElVisible(pdfPasswordToggle, hiddenToolsUnlocked);
-      setElVisible(watermarkInputWrap, hiddenToolsUnlocked && watermarkEnabled && !isMerge);
+      setElVisible(watermarkInputWrap, hiddenToolsUnlocked && watermarkMode === 'add' && !isMerge);
       setElVisible(noteInputWrap, hiddenToolsUnlocked && noteEnabled && !isMerge);
       setElVisible(pdfPasswordInputWrap, hiddenToolsUnlocked && pdfPasswordEnabled);
     }
@@ -1791,14 +1791,97 @@ brightnessSlider.addEventListener('input', () => {
       }
     }
 
+    const watermarkCycleOrder = ['none', 'add', 'remove'];
+    const watermarkCycleLabels = { none: '無(水)', add: '水', remove: '去水' };
+
     function syncWatermarkToggleUI() {
       if (!watermarkToggle) return;
-      watermarkToggle.setAttribute('aria-checked', String(watermarkEnabled));
-      watermarkToggle.className = watermarkEnabled
+      const mode = watermarkCycleOrder.includes(watermarkMode) ? watermarkMode : 'none';
+      watermarkMode = mode;
+      watermarkEnabled = mode === 'add';
+      watermarkToggle.textContent = watermarkCycleLabels[mode] || '無(水)';
+      const isActive = mode !== 'none';
+      watermarkToggle.className = isActive
         ? 'touch-btn px-2.5 py-1 rounded-xl border border-emerald-600 bg-emerald-600 text-xs font-semibold text-white transition-all shrink-0'
         : 'touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 transition-all shrink-0';
       if (watermarkInputWrap) {
-        setElVisible(watermarkInputWrap, hiddenToolsUnlocked && watermarkEnabled && !directPdfMergeMode);
+        setElVisible(watermarkInputWrap, hiddenToolsUnlocked && mode === 'add' && !directPdfMergeMode);
+      }
+    }
+
+    async function applyWatermarkModeToImportedPdfPages() {
+      if (directPdfMergeMode && Array.isArray(directPdfFiles) && directPdfFiles.length > 0) {
+        if (watermarkMode === 'remove' && typeof removeWatermarkFromPdfPageImage === 'function') {
+          for (let i = 0; i < directPdfFiles.length; i++) {
+            const pdfItem = directPdfFiles[i];
+            if (!pdfItem) continue;
+            if (!pdfItem.rawThumbDataUrl && pdfItem.thumbDataUrl) {
+              pdfItem.rawThumbDataUrl = pdfItem.thumbDataUrl;
+            }
+            if (pdfItem.rawThumbDataUrl) {
+              const res = await removeWatermarkFromPdfPageImage(pdfItem.rawThumbDataUrl);
+              if (res && res.dataUrl) pdfItem.thumbDataUrl = res.dataUrl;
+            if (Array.isArray(pdfItem.pageThumbs)) { pdfItem.pageThumbs = pdfItem.thumbDataUrl ? [pdfItem.thumbDataUrl] : []; }
+            }
+          }
+        } else {
+          for (const pdfItem of directPdfFiles) {
+            if (pdfItem && pdfItem.rawThumbDataUrl) {
+              pdfItem.thumbDataUrl = pdfItem.rawThumbDataUrl;
+            }
+            if (pdfItem && Array.isArray(pdfItem.pageThumbs)) {
+              pdfItem.pageThumbs = pdfItem.thumbDataUrl ? [pdfItem.thumbDataUrl] : [];
+            }
+          }
+        }
+        invalidatePdfCache();
+        renderGrid();
+      }
+      if (!Array.isArray(images) || images.length === 0) return;
+      const pdfPages = images.filter((it) => it && (it.isPdfPage || it.rawPdfPageDataUrl));
+      if (pdfPages.length === 0) return;
+
+      let updated = 0;
+      for (let i = 0; i < pdfPages.length; i++) {
+        const item = pdfPages[i];
+        const rawSrc = item.rawPdfPageDataUrl || item.originalDataUrl;
+        if (!rawSrc) continue;
+        let nextBaseUrl = rawSrc;
+        if (watermarkMode === 'remove' && typeof removeWatermarkFromPdfPageImage === 'function') {
+          if (typeof showStatus === 'function') {
+            showStatus(`正在移除匯入 PDF 第 ${i + 1} / ${pdfPages.length} 頁水印…`, 'info');
+          }
+          const res = await removeWatermarkFromPdfPageImage(rawSrc);
+          if (res && res.dataUrl) nextBaseUrl = res.dataUrl;
+        }
+        if (item.originalDataUrl !== nextBaseUrl) {
+          item.originalDataUrl = nextBaseUrl;
+          const imgEl = await loadImageElement(nextBaseUrl);
+          const overlayEl = item.drawOverlayDataUrl ? await loadImageElement(item.drawOverlayDataUrl) : null;
+          const mode = item.scanFilter || globalScanFilter;
+          const processed = processImageWithRectAndFilter(
+            imgEl,
+            item.cropRect,
+            mode,
+            globalBrightness + (item.brightnessOffset || 0),
+            globalSharpness,
+            getTextBrightnessOffset(),
+            overlayEl,
+            item.cropQuad || null
+          );
+          if (processed) {
+            item.dataUrl = processed.dataUrl;
+            item.width = processed.width;
+            item.height = processed.height;
+          } else {
+            item.dataUrl = nextBaseUrl;
+          }
+          updated++;
+        }
+      }
+      if (updated > 0) {
+        invalidatePdfCache();
+        renderGrid();
       }
     }
 
@@ -1845,16 +1928,26 @@ brightnessSlider.addEventListener('input', () => {
     }
 
     if (watermarkToggle) {
-      watermarkToggle.addEventListener('click', (e) => {
+      watermarkToggle.addEventListener('click', async (e) => {
         e.stopPropagation();
-        watermarkEnabled = !watermarkEnabled;
+        const curIdx = watermarkCycleOrder.indexOf(watermarkMode);
+        watermarkMode = watermarkCycleOrder[(curIdx + 1) % watermarkCycleOrder.length];
         syncWatermarkToggleUI();
-        if (watermarkEnabled && watermarkTextInput && !watermarkTextInput.value.trim()) {
+        if (watermarkMode === 'add' && watermarkTextInput && !watermarkTextInput.value.trim()) {
           watermarkTextInput.value = '不可傳閱';
           watermarkText = '不可傳閱';
         }
         invalidatePdfCache();
+        await applyWatermarkModeToImportedPdfPages();
         renderGrid();
+        if (typeof showStatus === 'function') {
+          const modeMsg = watermarkMode === 'add'
+            ? '已切換為「水」：匯出時加上水印。'
+            : watermarkMode === 'remove'
+              ? '已切換為「去水」：自動移除匯入 PDF 的水印。'
+              : '已切換為「無(水)」：不加水印亦不去水印。';
+          showStatus(modeMsg, 'info');
+        }
       });
     }
 
@@ -1908,7 +2001,7 @@ brightnessSlider.addEventListener('input', () => {
     }
     if (watermarkTextInput) watermarkTextInput.value = watermarkText;
     if (noteTextInput) noteTextInput.value = noteText;
-    detectedFilenameLang = DEFAULT_APP_CONFIG.defaultSubject || '科';
+    detectedFilenameLang = DEFAULT_APP_CONFIG.defaultSubject || 'C';
 
     syncPageNumberUI();
     syncAutoCropUI();
@@ -2054,7 +2147,15 @@ brightnessSlider.addEventListener('input', () => {
           nextCfg.showPageNumbers = b;
           nextCfg.pageNumberMode = b ? 'all' : 'none';
         }
-        else if (key === 'watermarkEnabled') nextCfg.watermarkEnabled = parseBoolVal(val, nextCfg.watermarkEnabled);
+        else if (key === 'watermarkMode' && ['none', 'add', 'remove'].includes(val)) {
+          nextCfg.watermarkMode = val;
+          nextCfg.watermarkEnabled = val === 'add';
+        }
+        else if (key === 'watermarkEnabled') {
+          const b = parseBoolVal(val, nextCfg.watermarkEnabled);
+          nextCfg.watermarkEnabled = b;
+          nextCfg.watermarkMode = b ? 'add' : 'none';
+        }
         else if (key === 'watermarkText') nextCfg.watermarkText = val;
         else if (key === 'noteEnabled') nextCfg.noteEnabled = parseBoolVal(val, nextCfg.noteEnabled);
         else if (key === 'noteText') nextCfg.noteText = val;
@@ -2110,7 +2211,8 @@ brightnessSlider.addEventListener('input', () => {
       selectedQuality = DEFAULT_APP_CONFIG.selectedQuality;
       pageNumberMode = DEFAULT_APP_CONFIG.pageNumberMode || (DEFAULT_APP_CONFIG.showPageNumbers ? 'all' : 'none');
       showPageNumbers = pageNumberMode !== 'none';
-      watermarkEnabled = Boolean(DEFAULT_APP_CONFIG.watermarkEnabled);
+      watermarkMode = DEFAULT_APP_CONFIG.watermarkMode || (DEFAULT_APP_CONFIG.watermarkEnabled ? 'add' : 'none');
+      watermarkEnabled = watermarkMode === 'add';
       watermarkText = DEFAULT_APP_CONFIG.watermarkText;
       noteEnabled = Boolean(DEFAULT_APP_CONFIG.noteEnabled);
       noteText = DEFAULT_APP_CONFIG.noteText;
@@ -2130,8 +2232,8 @@ brightnessSlider.addEventListener('input', () => {
       }
       rebuildFilenameShortcutButtons();
 
-      const subj = DEFAULT_APP_CONFIG.defaultSubject || '科';
-      const item = DEFAULT_APP_CONFIG.defaultItem || '科工';
+      const subj = DEFAULT_APP_CONFIG.defaultSubject || 'C';
+      const item = DEFAULT_APP_CONFIG.defaultItem || '中默';
       const num = DEFAULT_APP_CONFIG.defaultNum || '1';
       const tag = DEFAULT_APP_CONFIG.defaultEndTag || '';
       const code = filenameLangCode(subj);
@@ -2180,7 +2282,7 @@ brightnessSlider.addEventListener('input', () => {
         ['selectedQuality', selectedQuality, '畫質 (0.83 / 0.65 / 0.45 / 0.98)'],
         ['defaultPaperSize', pageSizeSelect ? pageSizeSelect.value : 'a4', '紙張 (a4 / f4 / fit)'],
         ['pageNumberMode', pageNumberMode, '頁碼模式 (all=頁碼:PDF+JPG / pdf_only=P碼:只限PDF / none=無頁:皆無)'],
-        ['watermarkEnabled', watermarkEnabled, '水預設開關 (true / false)'],
+        ['watermarkMode', watermarkMode, '水印模式 (none=無 / add=水:加水印 / remove=去水:移除匯入PDF水印)'],
         ['watermarkText', watermarkText, '預設水印文字'],
         ['noteEnabled', noteEnabled, '註解預設開關 (true / false)'],
         ['noteText', noteText, '預設註解文字'],
@@ -2274,6 +2376,7 @@ brightnessSlider.addEventListener('input', () => {
         defaultPaperSize: pageSizeSelect ? pageSizeSelect.value : 'a4',
         pageNumberMode,
         showPageNumbers,
+        watermarkMode,
         watermarkEnabled,
         watermarkText,
         noteEnabled,
@@ -2395,3 +2498,4 @@ brightnessSlider.addEventListener('input', () => {
         }
       });
     }
+
