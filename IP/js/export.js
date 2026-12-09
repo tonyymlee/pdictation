@@ -193,8 +193,9 @@
     }
 
     function drawWatermarkOnCanvas(ctx, canvasW, canvasH) {
-      const isOn = (typeof watermarkEnabled !== 'undefined' && Boolean(watermarkEnabled)) ||
-        (document.getElementById('watermarkToggle')?.getAttribute('aria-checked') === 'true');
+      const isOn = (typeof watermarkMode !== 'undefined')
+        ? (watermarkMode === 'add')
+        : Boolean(typeof watermarkEnabled !== 'undefined' && watermarkEnabled);
       if (!isOn) return;
       const wmText = (getActiveWatermarkText() || '').trim() || '不可傳閱';
       const fontPx = Math.max(36, Math.round(Math.min(canvasW, canvasH) * 0.14));
@@ -477,6 +478,44 @@
         for (let pageIdx = 0; pageIdx < copiedPages.length; pageIdx++) {
           const origPageIdx = orderedIndices[pageIdx] ?? pageIdx;
           const p = copiedPages[pageIdx];
+
+          // 「去水」模式：移除匯入 PDF 頁面中的 Watermark / Stamp 註解與浮水印圖層／XObject
+          if (typeof watermarkMode !== 'undefined' && watermarkMode === 'remove' && PDFLib.PDFName) {
+            try {
+              const annotsRef = p.node.get(PDFLib.PDFName.of('Annots'));
+              const annots = annotsRef ? mergedPdf.context.lookup(annotsRef) : null;
+              if (annots && typeof annots.size === 'function') {
+                for (let aIdx = annots.size() - 1; aIdx >= 0; aIdx--) {
+                  const annotObj = mergedPdf.context.lookup(annots.get(aIdx));
+                  if (annotObj && typeof annotObj.get === 'function') {
+                    const sub = annotObj.get(PDFLib.PDFName.of('Subtype'));
+                    const subStr = sub ? String(sub) : '';
+                    if (subStr === '/Watermark' || subStr === '/Stamp') {
+                      annots.remove(aIdx);
+                    }
+                  }
+                }
+              }
+              const resRef = p.node.get(PDFLib.PDFName.of('Resources'));
+              const resDict = resRef ? mergedPdf.context.lookup(resRef) : null;
+              if (resDict && typeof resDict.get === 'function') {
+                const xobjRef = resDict.get(PDFLib.PDFName.of('XObject'));
+                const xobjDict = xobjRef ? mergedPdf.context.lookup(xobjRef) : null;
+                if (xobjDict && typeof xobjDict.entries === 'function') {
+                  for (const [k, vRef] of xobjDict.entries()) {
+                    const keyName = String(k || '').toLowerCase();
+                    const xobj = mergedPdf.context.lookup(vRef);
+                    const sub = xobj && typeof xobj.get === 'function' ? String(xobj.get(PDFLib.PDFName.of('Subtype')) || '') : '';
+                    if (sub === '/Form' && (keyName.includes('watermark') || keyName.includes('wm'))) {
+                      xobjDict.delete(k);
+                    }
+                  }
+                }
+              }
+            } catch (wmStripErr) {
+              console.warn('移除合併 PDF 浮水印物件略過:', wmStripErr);
+            }
+          }
           const extraDeg = ((rots[origPageIdx] || 0) % 360 + 360) % 360;
           const origAngle = (p.getRotation && typeof p.getRotation().angle === 'number') ? p.getRotation().angle : 0;
           const finalAngle = ((origAngle + extraDeg) % 360 + 360) % 360;
