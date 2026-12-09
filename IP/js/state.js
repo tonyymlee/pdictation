@@ -120,6 +120,56 @@
     let handwritingReplaceEnabled = false;  // 「手寫」選取圖片時偵測手寫字跡並改以電腦字覆寫（預設關閉）
     let pdfPasswordEnabled = false;         // 「密」匯出 PDF 密碼保護（預設關閉）
     let pdfPasswordText = '';               // 「密」匯出 PDF 密碼字串
+    let pageRangeEnabled = false;           // 「頁頁」指定匯出頁碼範圍（預設關閉）
+    let pageRangeText = '';                 // 「頁頁」頁碼範圍字串（如 1,3,5 或 1-10, 21-30）
+
+    function parseExportPageRange(rangeStr, totalCount) {
+      const total = Math.max(0, Number(totalCount) || 0);
+      const raw = String(rangeStr || '').trim();
+      if (!raw || total === 0) return [];
+      const seen = new Set();
+      const result = [];
+      const parts = raw.split(/[,，、;；]+/);
+      for (const part of parts) {
+        const token = part.trim();
+        if (!token) continue;
+        const mRange = token.match(/^(\d+)\s*[-~至到]\s*(\d+)$/);
+        if (mRange) {
+          let a = parseInt(mRange[1], 10);
+          let b = parseInt(mRange[2], 10);
+          if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
+          const step = a <= b ? 1 : -1;
+          for (let p = a; step > 0 ? p <= b : p >= b; p += step) {
+            if (p >= 1 && p <= total && !seen.has(p - 1)) {
+              seen.add(p - 1);
+              result.push(p - 1);
+            }
+          }
+          continue;
+        }
+        const mSingle = token.match(/^(\d+)$/);
+        if (mSingle) {
+          const p = parseInt(mSingle[1], 10);
+          if (p >= 1 && p <= total && !seen.has(p - 1)) {
+            seen.add(p - 1);
+            result.push(p - 1);
+          }
+        }
+      }
+      return result;
+    }
+
+    function getTargetExportImages() {
+      if (!Array.isArray(images) || images.length === 0) return [];
+      const isRangeOn = (typeof pageRangeEnabled !== 'undefined' && Boolean(pageRangeEnabled)) ||
+        (document.getElementById('pageRangeToggle')?.getAttribute('aria-checked') === 'true');
+      if (!isRangeOn) return images.slice();
+      const inp = document.getElementById('pageRangeInput');
+      const rawText = (inp && typeof inp.value === 'string') ? inp.value : (typeof pageRangeText === 'string' ? pageRangeText : '');
+      if (!rawText.trim()) return images.slice();
+      const indices = parseExportPageRange(rawText, images.length);
+      return indices.map((idx) => images[idx]).filter(Boolean);
+    }
     let directPdfFiles = [];              // 直接合併 PDF 模式的檔案清單 [{ id, name, size, pageCount, arrayBuffer, thumbDataUrl }]
     let isConverting = false;
     let lastGeneratedBlob = null;
@@ -520,4 +570,3 @@
         }
       }, 100);
     });
-
