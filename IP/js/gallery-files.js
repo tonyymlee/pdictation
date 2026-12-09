@@ -138,7 +138,7 @@
             const pages = await expandPdfToPageImages(file);
             for (const page of pages) {
               const id = 'gal_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8);
-              galleryItems.push({ id: id, name: page.name, dataUrl: page.dataUrl, isPdfPage: true });
+              galleryItems.push({ id: id, name: page.name, dataUrl: page.dataUrl, rawPdfPageDataUrl: page.rawPdfPageDataUrl || page.dataUrl, isPdfPage: true });
               ok++;
             }
             continue;
@@ -227,6 +227,8 @@
             id: 'img_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8),
             name: item.name,
             originalDataUrl,
+            rawPdfPageDataUrl: item.rawPdfPageDataUrl || (item.isPdfPage ? originalDataUrl : null),
+            isPdfPage: Boolean(item.isPdfPage),
             dataUrl: processed ? processed.dataUrl : originalDataUrl,
             rotation: 0,
             width: processed ? processed.width : imgEl.naturalWidth,
@@ -497,10 +499,22 @@
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         await page.render({ canvasContext: ctx, viewport }).promise;
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+        const rawDataUrl = canvas.toDataURL('image/jpeg', 0.92);
+        let finalPageUrl = rawDataUrl;
+        if (typeof watermarkMode !== 'undefined' && watermarkMode === 'remove' && typeof removeWatermarkFromPdfPageImage === 'function') {
+          try {
+            showStatus('正在移除 PDF 第 ' + i + ' / ' + maxPages + ' 頁水印…', 'info');
+            const cleaned = await removeWatermarkFromPdfPageImage(rawDataUrl);
+            if (cleaned && cleaned.dataUrl) finalPageUrl = cleaned.dataUrl;
+          } catch (wmErr) {
+            console.warn('移除 PDF 水印失敗:', wmErr);
+          }
+        }
         pages.push({
           name: base + '_p' + i + '.jpg',
-          dataUrl,
+          dataUrl: finalPageUrl,
+          rawPdfPageDataUrl: rawDataUrl,
+          isPdfPage: true,
           width: canvas.width,
           height: canvas.height
         });
@@ -598,6 +612,11 @@
             const pages = await expandPdfToPageImages(file);
             for (const page of pages) {
               await pushProcessedImageFromDataUrl(page.dataUrl, page.name, true);
+              const addedPage = images[images.length - 1];
+              if (addedPage) {
+                addedPage.isPdfPage = true;
+                addedPage.rawPdfPageDataUrl = page.rawPdfPageDataUrl || page.dataUrl;
+              }
               added++;
               pdfPages++;
             }
