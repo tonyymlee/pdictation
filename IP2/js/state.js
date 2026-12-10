@@ -64,14 +64,22 @@
       watermarkText: '不可傳閱',
       noteEnabled: false,
       noteText: '李栢希',
-      menu_C: ['中默', '寫工', '温工', '實工', '小練筆', '閱工', '補工', '普工', '書', 'exam'],
-      menu_E: ['dict', 'gb', 'proof', 'rstb', 'wb', 'cloze', 'reader', 'book', 'exam'],
-      menu_M: ['思訓', '小老工', '課工', 'book', 'exam'],
-      menu_人: ['温工', '書', 'exam'],
-      menu_科: ['科工', '書', 'exam'],
+      menu_C: ['中默', '寫工', '温工', '實工', '小練筆', '閱工', '補工', '普工', '作', '書', 'exam'],
+      menu_E: ['dict', 'gb', 'proof', 'rstb', 'wb', 'cloze', 'reader', 'wbook', 'book', 'exam'],
+      menu_M: ['思訓', '小老工', '課工', '作業', 'mwb', '補', 'book', 'exam'],
+      menu_人: ['温工', '作業', '書', 'exam'],
+      menu_科: ['科工', '作業', '書', 'exam'],
       sub_1_9: ['dict', '中默', '寫工', '温工', '實工', '閱工', '小練筆', '補工', '普工', '科工'],
       sub_1_10: ['思訓', '小老工', '課工'],
-      sub_single: {},
+      sub_single: {
+        'C_作': '上1|上2|下1|下2',
+        'E_wbook': '7|8|9|10|11|12',
+        'M_作業': '上A|上B|下A|下B',
+        'M_mwb': 'A|B',
+        'M_補': '上|下',
+        '人_作業': '上|下',
+        '科_作業': '上|下'
+      },
       sub_inline: {},
       sub_stacked: {
         'C_書': '上一|上二|下一|下二 / 1|2|3|4|5|6|7|8|9|10',
@@ -81,6 +89,47 @@
         'M_book': '上A|上B|下A|下B / 1|2|3|4|5|6|7|8|9|10'
       }
     }, savedCustomConfig || {});
+
+    // 確保新版新增的預設科目項目與 sub_single 選單在已有舊版 localStorage 設定時亦會自動補齊
+    (function ensureBuiltInSubMenus() {
+      const builtInMenus = {
+        menu_C: ['中默', '寫工', '温工', '實工', '小練筆', '閱工', '補工', '普工', '作', '書', 'exam'],
+        menu_E: ['dict', 'gb', 'proof', 'rstb', 'wb', 'cloze', 'reader', 'wbook', 'book', 'exam'],
+        menu_M: ['思訓', '小老工', '課工', '作業', 'mwb', '補', 'book', 'exam'],
+        menu_人: ['温工', '作業', '書', 'exam'],
+        menu_科: ['科工', '作業', '書', 'exam']
+      };
+      for (const [mKey, items] of Object.entries(builtInMenus)) {
+        if (!Array.isArray(DEFAULT_APP_CONFIG[mKey])) {
+          DEFAULT_APP_CONFIG[mKey] = items.slice();
+        } else {
+          for (const it of items) {
+            if (!DEFAULT_APP_CONFIG[mKey].includes(it)) {
+              const examIdx = DEFAULT_APP_CONFIG[mKey].indexOf('exam');
+              if (examIdx !== -1) DEFAULT_APP_CONFIG[mKey].splice(examIdx, 0, it);
+              else DEFAULT_APP_CONFIG[mKey].push(it);
+            }
+          }
+        }
+      }
+      const builtInSingle = {
+        'C_作': '上1|上2|下1|下2',
+        'E_wbook': '7|8|9|10|11|12',
+        'M_作業': '上A|上B|下A|下B',
+        'M_mwb': 'A|B',
+        'M_補': '上|下',
+        '人_作業': '上|下',
+        '科_作業': '上|下'
+      };
+      if (!DEFAULT_APP_CONFIG.sub_single || typeof DEFAULT_APP_CONFIG.sub_single !== 'object') {
+        DEFAULT_APP_CONFIG.sub_single = {};
+      }
+      for (const [sKey, sVal] of Object.entries(builtInSingle)) {
+        if (!DEFAULT_APP_CONFIG.sub_single[sKey]) {
+          DEFAULT_APP_CONFIG.sub_single[sKey] = sVal;
+        }
+      }
+    })();
 
     const defaultFilePrefix = `${gradePrefix}${/^[A-Za-z]+$/.test(DEFAULT_APP_CONFIG.defaultSubject || '') ? DEFAULT_APP_CONFIG.defaultSubject.toLowerCase() : DEFAULT_APP_CONFIG.defaultSubject}_`;
 
@@ -120,6 +169,56 @@
     let handwritingReplaceEnabled = false;  // 「手寫」選取圖片時偵測手寫字跡並改以電腦字覆寫（預設關閉）
     let pdfPasswordEnabled = false;         // 「密」匯出 PDF 密碼保護（預設關閉）
     let pdfPasswordText = '';               // 「密」匯出 PDF 密碼字串
+    let pageRangeEnabled = false;           // 「頁頁」指定匯出頁碼範圍（預設關閉）
+    let pageRangeText = '';                 // 「頁頁」頁碼範圍字串（如 1,3,5 或 1-10, 21-30）
+
+    function parseExportPageRange(rangeStr, totalCount) {
+      const total = Math.max(0, Number(totalCount) || 0);
+      const raw = String(rangeStr || '').trim();
+      if (!raw || total === 0) return [];
+      const seen = new Set();
+      const result = [];
+      const parts = raw.split(/[,，、;；]+/);
+      for (const part of parts) {
+        const token = part.trim();
+        if (!token) continue;
+        const mRange = token.match(/^(\d+)\s*[-~至到]\s*(\d+)$/);
+        if (mRange) {
+          let a = parseInt(mRange[1], 10);
+          let b = parseInt(mRange[2], 10);
+          if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
+          const step = a <= b ? 1 : -1;
+          for (let p = a; step > 0 ? p <= b : p >= b; p += step) {
+            if (p >= 1 && p <= total && !seen.has(p - 1)) {
+              seen.add(p - 1);
+              result.push(p - 1);
+            }
+          }
+          continue;
+        }
+        const mSingle = token.match(/^(\d+)$/);
+        if (mSingle) {
+          const p = parseInt(mSingle[1], 10);
+          if (p >= 1 && p <= total && !seen.has(p - 1)) {
+            seen.add(p - 1);
+            result.push(p - 1);
+          }
+        }
+      }
+      return result;
+    }
+
+    function getTargetExportImages() {
+      if (!Array.isArray(images) || images.length === 0) return [];
+      const isRangeOn = (typeof pageRangeEnabled !== 'undefined' && Boolean(pageRangeEnabled)) ||
+        (document.getElementById('pageRangeToggle')?.getAttribute('aria-checked') === 'true');
+      if (!isRangeOn) return images.slice();
+      const inp = document.getElementById('pageRangeInput');
+      const rawText = (inp && typeof inp.value === 'string') ? inp.value : (typeof pageRangeText === 'string' ? pageRangeText : '');
+      if (!rawText.trim()) return images.slice();
+      const indices = parseExportPageRange(rawText, images.length);
+      return indices.map((idx) => images[idx]).filter(Boolean);
+    }
     let directPdfFiles = [];              // 直接合併 PDF 模式的檔案清單 [{ id, name, size, pageCount, arrayBuffer, thumbDataUrl }]
     let isConverting = false;
     let lastGeneratedBlob = null;

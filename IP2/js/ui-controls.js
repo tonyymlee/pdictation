@@ -747,11 +747,27 @@
       return label;
     }
 
+    function isNoEndTagLabel(label) {
+      const s = String(label || '').trim().toLowerCase();
+      return s === '書' || s === 'book';
+    }
+
+    function filenameHasNoEndTagItem(val) {
+      const clean = stripAllEndTags(val || '').trim().toLowerCase();
+      const cls = buildSubjectCharClass();
+      const re = new RegExp(`^[a-z]{1,2}\\d{1,2}[${cls}]_(書|book)(?:$|_|\\d)`, 'i');
+      return re.test(clean);
+    }
+
     function applyFilenameShortcut(lang, label) {
       const prefix = getTypedGradePrefix();
       const code = filenameLangCode(lang);
       const lab = filenameLabelForCode(label);
-      const endTag = getActiveEndTag();
+      const noEndTag = isNoEndTagLabel(label) || isNoEndTagLabel(lab);
+      const prevWasNoEndTag = filenameHasNoEndTagItem(pdfFilenameInput && pdfFilenameInput.value);
+      const curTag = getActiveEndTag();
+      const defaultTag = (typeof DEFAULT_APP_CONFIG !== 'undefined' && DEFAULT_APP_CONFIG.defaultEndTag) ? DEFAULT_APP_CONFIG.defaultEndTag : 'Fill';
+      const endTag = noEndTag ? null : (curTag || (prevWasNoEndTag ? defaultTag : null));
 
       const customSingleOpts = findCustomSingleSubOptions(lang, label, lab);
       if (customSingleOpts) {
@@ -1580,6 +1596,9 @@ brightnessSlider.addEventListener('input', () => {
     const pdfPasswordToggle = document.getElementById('pdfPasswordToggle');
     const pdfPasswordInputWrap = document.getElementById('pdfPasswordInputWrap');
     const pdfPasswordInput = document.getElementById('pdfPasswordInput');
+    const pageRangeToggle = document.getElementById('pageRangeToggle');
+    const pageRangeInputWrap = document.getElementById('pageRangeInputWrap');
+    const pageRangeInput = document.getElementById('pageRangeInput');
 
     let logoTapCount = 0;
     let logoTapTimer = null;
@@ -1607,9 +1626,11 @@ brightnessSlider.addEventListener('input', () => {
       setElVisible(mergeModeToggle, hiddenToolsUnlocked);
       setElVisible(handwritingReplaceToggle, hiddenToolsUnlocked && !isMerge);
       setElVisible(pdfPasswordToggle, hiddenToolsUnlocked);
+      setElVisible(pageRangeToggle, hiddenToolsUnlocked && !isMerge);
       setElVisible(watermarkInputWrap, hiddenToolsUnlocked && watermarkMode === 'add' && !isMerge);
       setElVisible(noteInputWrap, hiddenToolsUnlocked && noteEnabled && !isMerge);
       setElVisible(pdfPasswordInputWrap, hiddenToolsUnlocked && pdfPasswordEnabled);
+      setElVisible(pageRangeInputWrap, hiddenToolsUnlocked && pageRangeEnabled && !isMerge);
     }
 
     function syncPdfPasswordToggleUI() {
@@ -1629,6 +1650,7 @@ brightnessSlider.addEventListener('input', () => {
         e.stopPropagation();
         pdfPasswordEnabled = !pdfPasswordEnabled;
         syncPdfPasswordToggleUI();
+    syncPageRangeToggleUI();
         invalidatePdfCache();
         if (pdfPasswordEnabled && pdfPasswordInput) {
           setTimeout(() => pdfPasswordInput.focus(), 30);
@@ -1641,6 +1663,40 @@ brightnessSlider.addEventListener('input', () => {
       pdfPasswordInput.addEventListener('input', () => {
         pdfPasswordText = pdfPasswordInput.value;
         invalidatePdfCache();
+      });
+    }
+
+    function syncPageRangeToggleUI() {
+      if (!pageRangeToggle) return;
+      pageRangeToggle.setAttribute('aria-checked', String(pageRangeEnabled));
+      pageRangeToggle.className = pageRangeEnabled
+        ? 'touch-btn px-2.5 py-1 rounded-xl border border-emerald-600 bg-emerald-600 text-xs font-semibold text-white transition-all shrink-0'
+        : 'touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 transition-all shrink-0';
+      if (pageRangeInputWrap) {
+        setElVisible(pageRangeInputWrap, hiddenToolsUnlocked && pageRangeEnabled && !directPdfMergeMode);
+      }
+    }
+
+    if (pageRangeToggle) {
+      pageRangeToggle.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        pageRangeEnabled = !pageRangeEnabled;
+        syncPageRangeToggleUI();
+        invalidatePdfCache();
+        if (typeof updatePdfPageCount === 'function') updatePdfPageCount();
+        if (pageRangeEnabled && pageRangeInput) {
+          setTimeout(() => pageRangeInput.focus(), 30);
+        }
+      });
+    }
+
+    if (pageRangeInput) {
+      pageRangeInput.addEventListener('click', (e) => e.stopPropagation());
+      pageRangeInput.addEventListener('input', () => {
+        pageRangeText = pageRangeInput.value;
+        invalidatePdfCache();
+        if (typeof updatePdfPageCount === 'function') updatePdfPageCount();
       });
     }
 
@@ -1921,7 +1977,7 @@ brightnessSlider.addEventListener('input', () => {
             syncHiddenToolsVisibility();
           }
           if (typeof showStatus === 'function') {
-            showStatus(hiddenToolsUnlocked ? '已顯示隱藏功能（水／註解／合併／手寫／密）' : '已隱藏功能並還原工具列', 'info');
+            showStatus(hiddenToolsUnlocked ? '已顯示隱藏功能（水／註解／合併／手寫／密／頁頁）' : '已隱藏功能並還原工具列', 'info');
           }
         }
       });
@@ -2235,7 +2291,7 @@ brightnessSlider.addEventListener('input', () => {
       const subj = DEFAULT_APP_CONFIG.defaultSubject || 'C';
       const item = DEFAULT_APP_CONFIG.defaultItem || '中默';
       const num = DEFAULT_APP_CONFIG.defaultNum || '1';
-      const tag = DEFAULT_APP_CONFIG.defaultEndTag || '';
+      const tag = isNoEndTagLabel(item) ? '' : (DEFAULT_APP_CONFIG.defaultEndTag || '');
       const code = filenameLangCode(subj);
       const lab = filenameLabelForCode(item);
       pdfFilenameInput.value = `${gradePrefix}${code}_${lab}${num}${tag ? '_' + tag : ''}`;
