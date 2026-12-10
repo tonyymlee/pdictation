@@ -49,72 +49,127 @@
           satArr[i] = mx - mn;
         }
 
-        // 建立亮度積分圖，估計大面積紙張背景（空白／陰影區）的局部紙面基準
-        const w1 = w + 1;
-        const lumSat = new Int32Array(w1 * (h + 1));
-        for (let y = 0; y < h; y++) {
-          let rowSum = 0;
-          const srcRow = y * w;
-          const prevSatRow = y * w1;
-          const curSatRow = (y + 1) * w1;
-          for (let x = 0; x < w; x++) {
-            rowSum += lum[srcRow + x];
-            lumSat[curSatRow + x + 1] = lumSat[prevSatRow + x + 1] + rowSum;
+        // 1. 區塊紙面基準估計（取每個網格區塊內較亮像素的第 80 百分位數，避免被文字與陰影拉低）
+        const gridStep = Math.max(16, Math.round(Math.min(w, h) * 0.035));
+        const gw = Math.max(1, Math.ceil(w / gridStep));
+        const gh = Math.max(1, Math.ceil(h / gridStep));
+        const gridPaper = new Float32Array(gw * gh);
+        const cellVals = [];
+
+        for (let gy = 0; gy < gh; gy++) {
+          const y0 = gy * gridStep;
+          const y1 = Math.min(h, y0 + gridStep);
+          for (let gx = 0; gx < gw; gx++) {
+            const x0 = gx * gridStep;
+            const x1 = Math.min(w, x0 + gridStep);
+            cellVals.length = 0;
+            for (let y = y0; y < y1; y += 2) {
+              const row = y * w;
+              for (let x = x0; x < x1; x += 2) {
+                cellVals.push(lum[row + x]);
+              }
+            }
+            if (cellVals.length > 0) {
+              cellVals.sort((a, b) => a - b);
+              const qIdx = Math.min(cellVals.length - 1, Math.floor(cellVals.length * 0.80));
+              gridPaper[gy * gw + gx] = Math.max(135, cellVals[qIdx]);
+            } else {
+              gridPaper[gy * gw + gx] = 225;
+            }
           }
         }
 
-        const bgRadius = Math.max(24, Math.round(Math.min(w, h) * 0.045));
+        // 對網格做一次 3x3 平滑，消除區塊邊界
+        const smoothPaper = new Float32Array(gw * gh);
+        for (let gy = 0; gy < gh; gy++) {
+          for (let gx = 0; gx < gw; gx++) {
+            let sum = 0, cnt = 0;
+            for (let dy = -1; dy <= 1; dy++) {
+              const ny = gy + dy;
+              if (ny < 0 || ny >= gh) continue;
+              for (let dx = -1; dx <= 1; dx++) {
+                const nx = gx + dx;
+                if (nx < 0 || nx >= gw) continue;
+                const wt = (dx === 0 && dy === 0) ? 4 : ((dx === 0 || dy === 0) ? 2 : 1);
+                sum += gridPaper[ny * gw + nx] * wt;
+                cnt += wt;
+              }
+            }
+            smoothPaper[gy * gw + gx] = sum / Math.max(1, cnt);
+          }
+        }
+
         const srcCopy = new Uint8ClampedArray(data);
         const sharpGain = sharpness > 0 ? (sharpness / 100) * 0.65 : 0.25;
         const fgBright = brightness + offsetVal;
 
         for (let y = 0; y < h; y++) {
           const row = y * w;
-          const y0 = Math.max(0, y - bgRadius);
-          const y1 = Math.min(h, y + bgRadius + 1);
-          const satY0 = y0 * w1;
-          const satY1 = y1 * w1;
+          const fy = Math.min(gh - 1, Math.max(0, y / gridStep - 0.5));
+          const gy0 = Math.floor(fy);
+          const gy1 = Math.min(gh - 1, gy0 + 1);
+          const wy = fy - gy0;
 
           for (let x = 0; x < w; x++) {
             const idx = row + x;
             const p = idx * 4;
-            const x0 = Math.max(0, x - bgRadius);
-            const x1 = Math.min(w, x + bgRadius + 1);
-            const area = Math.max(1, (x1 - x0) * (y1 - y0));
-            const localSum = lumSat[satY1 + x1] - lumSat[satY0 + x1] - lumSat[satY1 + x0] + lumSat[satY0 + x0];
-            const localBg = localSum / area;
+            const fx = Math.min(gw - 1, Math.max(0, x / gridStep - 0.5));
+            const gx0 = Math.floor(fx);
+            const gx1 = Math.min(gw - 1, gx0 + 1);
+            const wx = fx - gx0;
+
+            const p00 = smoothPaper[gy0 * gw + gx0];
+            const p10 = smoothPaper[gy0 * gw + gx1];
+            const p01 = smoothPaper[gy1 * gw + gx0];
+            const p11 = smoothPaper[gy1 * gw + gx1];
+            const paperRef = (p00 * (1 - wx) + p10 * wx) * (1 - wy) + (p01 * (1 - wx) + p11 * wx) * wy;
 
             const curLum = lum[idx];
             const curSat = satArr[idx];
-            const dropFromLocal = localBg - curLum;
 
-            // 大面積紙張空白／灰陰影區：套用整體亮度與白底提亮，維持紙底乾淨
-            const isLikelyPaperBg = curSat < 28 && dropFromLocal < 22 && curLum > 95;
-            if (isLikelyPaperBg) {
-              const bgRatio = Math.max(0, Math.min(1, (curLum - (localBg - 22)) / 24));
-              const lift = Math.round((255 - curLum) * Math.pow(bgRatio, 0.72));
-              data[p]     = Math.min(255, srcCopy[p]     + lift + brightness);
-              data[p + 1] = Math.min(255, srcCopy[p + 1] + lift + brightness);
-              data[p + 2] = Math.min(255, srcCopy[p + 2] + lift + brightness);
+            // 連續白平衡正規化：將局部紙面亮度平滑拉伸至 255，徹底消除灰色陰影斑塊斷層
+            const normScale = 255 / Math.max(120, paperRef);
+            const normLum = curLum * normScale;
+
+            // 計算筆跡強度 inkStrength (0 = 純紙底/陰影, 1 = 清晰文字/彩色筆跡)
+            const lumInk = Math.max(0, Math.min(1, (238 - normLum) / 58));
+            const satInk = Math.max(0, Math.min(1, (curSat - 16) / 26));
+            const inkStrength = Math.max(lumInk, satInk);
+
+            let r = srcCopy[p] * normScale;
+            let g = srcCopy[p + 1] * normScale;
+            let b = srcCopy[p + 2] * normScale;
+
+            if (inkStrength <= 0.02) {
+              // 紙底與陰影區平滑過渡為純白
+              const whiteBlend = 1 - (inkStrength / 0.02) * 0.06;
+              r = r * (1 - whiteBlend) + 255 * whiteBlend + brightness * 0.4;
+              g = g * (1 - whiteBlend) + 255 * whiteBlend + brightness * 0.4;
+              b = b * (1 - whiteBlend) + 255 * whiteBlend + brightness * 0.4;
             } else {
-              // 字跡、格線與彩色筆跡：套用 文(-12%) / 全(0%) / 深(-28%) 文字區亮度偏移，並保留原色與銳利度
-              let r = srcCopy[p];
-              let g = srcCopy[p + 1];
-              let b = srcCopy[p + 2];
-              if (x > 0 && x < w - 1 && y > 0 && y < h - 1 && sharpGain > 0) {
+              // 筆跡與紙底交界處使用平滑權重混合，避免灰色鋸齒與斑塊
+              if (x > 0 && x < w - 1 && y > 0 && y < h - 1 && sharpGain > 0 && inkStrength > 0.15) {
                 const pL = (idx - 1) * 4, pR = (idx + 1) * 4, pU = (idx - w) * 4, pD = (idx + w) * 4;
-                const avgR = (srcCopy[pL] + srcCopy[pR] + srcCopy[pU] + srcCopy[pD]) * 0.25;
-                const avgG = (srcCopy[pL + 1] + srcCopy[pR + 1] + srcCopy[pU + 1] + srcCopy[pD + 1]) * 0.25;
-                const avgB = (srcCopy[pL + 2] + srcCopy[pR + 2] + srcCopy[pU + 2] + srcCopy[pD + 2]) * 0.25;
-                r = r + (r - avgR) * sharpGain;
-                g = g + (g - avgG) * sharpGain;
-                b = b + (b - avgB) * sharpGain;
+                const avgR = ((srcCopy[pL] + srcCopy[pR] + srcCopy[pU] + srcCopy[pD]) * 0.25) * normScale;
+                const avgG = ((srcCopy[pL + 1] + srcCopy[pR + 1] + srcCopy[pU + 1] + srcCopy[pD + 1]) * 0.25) * normScale;
+                const avgB = ((srcCopy[pL + 2] + srcCopy[pR + 2] + srcCopy[pU + 2] + srcCopy[pD + 2]) * 0.25) * normScale;
+                const sAmt = sharpGain * inkStrength;
+                r += (r - avgR) * sAmt;
+                g += (g - avgG) * sAmt;
+                b += (b - avgB) * sAmt;
               }
-              const effectiveShift = fgBright * 0.75;
-              data[p]     = Math.max(0, Math.min(255, r + effectiveShift));
-              data[p + 1] = Math.max(0, Math.min(255, g + effectiveShift));
-              data[p + 2] = Math.max(0, Math.min(255, b + effectiveShift));
+
+              // 依 inkStrength 漸進套用前景亮度偏移，並與白底平滑融合
+              const effectiveShift = fgBright * 0.75 * inkStrength + brightness * 0.35 * (1 - inkStrength);
+              const bgLift = Math.pow(1 - inkStrength, 1.6);
+              r = (r + effectiveShift) * (1 - bgLift) + 255 * bgLift;
+              g = (g + effectiveShift) * (1 - bgLift) + 255 * bgLift;
+              b = (b + effectiveShift) * (1 - bgLift) + 255 * bgLift;
             }
+
+            data[p]     = Math.max(0, Math.min(255, r));
+            data[p + 1] = Math.max(0, Math.min(255, g));
+            data[p + 2] = Math.max(0, Math.min(255, b));
           }
         }
         return;
