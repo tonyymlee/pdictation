@@ -64,14 +64,22 @@
       watermarkText: '不可傳閱',
       noteEnabled: false,
       noteText: '李栢希',
-      menu_C: ['中默', '寫工', '温工', '實工', '小練筆', '閱工', '補工', '普工', '書', 'exam'],
-      menu_E: ['dict', 'gb', 'proof', 'rstb', 'wb', 'cloze', 'reader', 'book', 'exam'],
-      menu_M: ['思訓', '小老工', '課工', 'book', 'exam'],
-      menu_人: ['温工', '書', 'exam'],
-      menu_科: ['科工', '書', 'exam'],
+      menu_C: ['中默', '寫工', '温工', '實工', '小練筆', '閱工', '補工', '普工', '作', '書', 'exam'],
+      menu_E: ['dict', 'gb', 'proof', 'rstb', 'wb', 'cloze', 'reader', 'wbook', 'book', 'exam'],
+      menu_M: ['思訓', '小老工', '課工', '作業', 'mwb', '補', 'book', 'exam'],
+      menu_人: ['温工', '作業', '書', 'exam'],
+      menu_科: ['科工', '作業', '書', 'exam'],
       sub_1_9: ['dict', '中默', '寫工', '温工', '實工', '閱工', '小練筆', '補工', '普工', '科工'],
       sub_1_10: ['思訓', '小老工', '課工'],
-      sub_single: {},
+      sub_single: {
+        'C_作': '上1|上2|下1|下2',
+        'E_wbook': '7|8|9|10|11|12',
+        'M_作業': '上A|上B|下A|下B',
+        'M_mwb': 'A|B',
+        'M_補': '上|下',
+        '人_作業': '上|下',
+        '科_作業': '上|下'
+      },
       sub_inline: {},
       sub_stacked: {
         'C_書': '上一|上二|下一|下二 / 1|2|3|4|5|6|7|8|9|10',
@@ -81,6 +89,47 @@
         'M_book': '上A|上B|下A|下B / 1|2|3|4|5|6|7|8|9|10'
       }
     }, savedCustomConfig || {});
+
+    // 確保新版新增的預設科目項目與 sub_single 選單在已有舊版 localStorage 設定時亦會自動補齊
+    (function ensureBuiltInSubMenus() {
+      const builtInMenus = {
+        menu_C: ['中默', '寫工', '温工', '實工', '小練筆', '閱工', '補工', '普工', '作', '書', 'exam'],
+        menu_E: ['dict', 'gb', 'proof', 'rstb', 'wb', 'cloze', 'reader', 'wbook', 'book', 'exam'],
+        menu_M: ['思訓', '小老工', '課工', '作業', 'mwb', '補', 'book', 'exam'],
+        menu_人: ['温工', '作業', '書', 'exam'],
+        menu_科: ['科工', '作業', '書', 'exam']
+      };
+      for (const [mKey, items] of Object.entries(builtInMenus)) {
+        if (!Array.isArray(DEFAULT_APP_CONFIG[mKey])) {
+          DEFAULT_APP_CONFIG[mKey] = items.slice();
+        } else {
+          for (const it of items) {
+            if (!DEFAULT_APP_CONFIG[mKey].includes(it)) {
+              const examIdx = DEFAULT_APP_CONFIG[mKey].indexOf('exam');
+              if (examIdx !== -1) DEFAULT_APP_CONFIG[mKey].splice(examIdx, 0, it);
+              else DEFAULT_APP_CONFIG[mKey].push(it);
+            }
+          }
+        }
+      }
+      const builtInSingle = {
+        'C_作': '上1|上2|下1|下2',
+        'E_wbook': '7|8|9|10|11|12',
+        'M_作業': '上A|上B|下A|下B',
+        'M_mwb': 'A|B',
+        'M_補': '上|下',
+        '人_作業': '上|下',
+        '科_作業': '上|下'
+      };
+      if (!DEFAULT_APP_CONFIG.sub_single || typeof DEFAULT_APP_CONFIG.sub_single !== 'object') {
+        DEFAULT_APP_CONFIG.sub_single = {};
+      }
+      for (const [sKey, sVal] of Object.entries(builtInSingle)) {
+        if (!DEFAULT_APP_CONFIG.sub_single[sKey]) {
+          DEFAULT_APP_CONFIG.sub_single[sKey] = sVal;
+        }
+      }
+    })();
 
     const defaultFilePrefix = `${gradePrefix}${/^[A-Za-z]+$/.test(DEFAULT_APP_CONFIG.defaultSubject || '') ? DEFAULT_APP_CONFIG.defaultSubject.toLowerCase() : DEFAULT_APP_CONFIG.defaultSubject}_`;
 
@@ -570,3 +619,4 @@
         }
       }, 100);
     });
+
