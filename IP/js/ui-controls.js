@@ -1479,6 +1479,14 @@
       if (overrideFilter !== null) {
         globalScanFilter = overrideFilter;
         syncFilterButtonUI();
+        const preset = (typeof getFilterPresetDefaults === 'function') ? getFilterPresetDefaults(overrideFilter) : null;
+        if (preset) {
+          globalBrightness = preset.brightness;
+          textBrightMode = preset.textBrightMode;
+          if (brightnessSlider) brightnessSlider.value = globalBrightness;
+          syncAdjustLabels();
+          if (typeof syncTextBrightBtn === 'function') syncTextBrightBtn();
+        }
       }
 
       if (images.length === 0) return;
@@ -1567,9 +1575,14 @@ brightnessSlider.addEventListener('input', () => {
 
     resetAdjustBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      globalBrightness = 12;
+      const preset = (typeof getFilterPresetDefaults === 'function') ? getFilterPresetDefaults(globalScanFilter) : null;
+      globalBrightness = preset ? preset.brightness : 1;
       globalSharpness = 43;
-      brightnessSlider.value = 12;
+      if (preset) {
+        textBrightMode = preset.textBrightMode;
+        if (typeof syncTextBrightBtn === 'function') syncTextBrightBtn();
+      }
+      brightnessSlider.value = globalBrightness;
       sharpnessSlider.value = 43;
       syncAdjustLabels();
       reprocessAllImages(null);
@@ -2554,4 +2567,3 @@ brightnessSlider.addEventListener('input', () => {
         }
       });
     }
-
