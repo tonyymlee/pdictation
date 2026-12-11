@@ -2156,6 +2156,31 @@
           c.height = rotImg.naturalHeight || item.height || 100;
           const ctx = c.getContext('2d');
           ctx.drawImage(rotImg, 0, 0, c.width, c.height);
+
+          // Mobile devices (Android/iOS): use native Share Sheet so the user can send directly to WhatsApp/Gallery
+          if (typeof isMobileDevice !== 'undefined' && isMobileDevice && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+            const jpgBlob = await new Promise((resolve) => {
+              if (c.toBlob) c.toBlob((b) => resolve(b), 'image/jpeg', 0.92);
+              else resolve(null);
+            });
+            if (jpgBlob) {
+              const baseName = (typeof getSanitizedFilename === 'function' ? getSanitizedFilename() : 'scan') || 'scan';
+              const shareFile = new File([jpgBlob], `${baseName}_p${idx + 1}.jpg`, { type: 'image/jpeg' });
+              const canShareFile = !navigator.canShare || navigator.canShare({ files: [shareFile] });
+              if (canShareFile) {
+                c.width = 0;
+                c.height = 0;
+                try {
+                  await navigator.share({ files: [shareFile], title: shareFile.name });
+                  showStatus(`已開啟第 ${idx + 1} 頁圖片分享選單。`, 'success');
+                  return;
+                } catch (shareErr) {
+                  if (shareErr && shareErr.name === 'AbortError') return;
+                }
+              }
+            }
+          }
+
           const pngBlob = await new Promise((resolve) => {
             if (c.toBlob) c.toBlob((b) => resolve(b), 'image/png');
             else resolve(null);
@@ -2176,7 +2201,7 @@
             showStatus('此瀏覽器不支援直接複製圖片到剪貼簿，請改用「匯出 JPG」。', 'info');
           }
         } catch (err) {
-          console.error('複製圖片失敗:', err);
+          console.error('複製／分享圖片失敗:', err);
           showStatus('複製圖片失敗，請再試一次。', 'error');
         }
       } else if (action === 'edit-preview') {

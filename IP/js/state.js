@@ -65,7 +65,7 @@
       noteEnabled: false,
       noteText: '李栢希',
       menu_C: ['中默', '寫工', '温工', '實工', '小練筆', '閱工', '補工', '普工', '作', '書', 'exam'],
-      menu_E: ['dict', 'gb', 'proof', 'rstb', 'wb', 'cloze', 'reader', 'wbook', 'book', 'exam'],
+      menu_E: ['dict', 'gb', 'proof', 'rstb', 'wb', 'cloze', 'reader', 'workbook', 'book', 'exam'],
       menu_M: ['思訓', '小老工', '課工', '作業', 'mwb', '補', 'book', 'exam'],
       menu_人: ['温工', '作業', '書', 'exam'],
       menu_科: ['科工', '作業', '書', 'exam'],
@@ -73,7 +73,7 @@
       sub_1_10: ['思訓', '小老工', '課工'],
       sub_single: {
         'C_作': '上1|上2|下1|下2',
-        'E_wbook': '7|8|9|10|11|12',
+        'E_workbook': '7|8|9|10|11|12',
         'M_作業': '上A|上B|下A|下B',
         'M_mwb': 'A|B',
         'M_補': '上|下',
@@ -94,11 +94,20 @@
     (function ensureBuiltInSubMenus() {
       const builtInMenus = {
         menu_C: ['中默', '寫工', '温工', '實工', '小練筆', '閱工', '補工', '普工', '作', '書', 'exam'],
-        menu_E: ['dict', 'gb', 'proof', 'rstb', 'wb', 'cloze', 'reader', 'wbook', 'book', 'exam'],
+        menu_E: ['dict', 'gb', 'proof', 'rstb', 'wb', 'cloze', 'reader', 'workbook', 'book', 'exam'],
         menu_M: ['思訓', '小老工', '課工', '作業', 'mwb', '補', 'book', 'exam'],
         menu_人: ['温工', '作業', '書', 'exam'],
         menu_科: ['科工', '作業', '書', 'exam']
       };
+      if (Array.isArray(DEFAULT_APP_CONFIG.menu_E)) {
+        DEFAULT_APP_CONFIG.menu_E = DEFAULT_APP_CONFIG.menu_E.map((it) => (it === 'wbook' ? 'workbook' : it));
+      }
+      if (DEFAULT_APP_CONFIG.sub_single && DEFAULT_APP_CONFIG.sub_single['E_wbook']) {
+        if (!DEFAULT_APP_CONFIG.sub_single['E_workbook']) {
+          DEFAULT_APP_CONFIG.sub_single['E_workbook'] = DEFAULT_APP_CONFIG.sub_single['E_wbook'];
+        }
+        delete DEFAULT_APP_CONFIG.sub_single['E_wbook'];
+      }
       for (const [mKey, items] of Object.entries(builtInMenus)) {
         if (!Array.isArray(DEFAULT_APP_CONFIG[mKey])) {
           DEFAULT_APP_CONFIG[mKey] = items.slice();
@@ -114,7 +123,7 @@
       }
       const builtInSingle = {
         'C_作': '上1|上2|下1|下2',
-        'E_wbook': '7|8|9|10|11|12',
+        'E_workbook': '7|8|9|10|11|12',
         'M_作業': '上A|上B|下A|下B',
         'M_mwb': 'A|B',
         'M_補': '上|下',
@@ -628,3 +637,4 @@
         }
       }, 100);
     });
+
