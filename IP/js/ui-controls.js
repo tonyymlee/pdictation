@@ -1482,10 +1482,12 @@
         const preset = (typeof getFilterPresetDefaults === 'function') ? getFilterPresetDefaults(overrideFilter) : null;
         if (preset) {
           globalBrightness = preset.brightness;
-          textBrightMode = preset.textBrightMode;
+          if (preset.textBrightMode) {
+            textBrightMode = preset.textBrightMode;
+            if (typeof syncTextBrightBtn === 'function') syncTextBrightBtn();
+          }
           if (brightnessSlider) brightnessSlider.value = globalBrightness;
           syncAdjustLabels();
-          if (typeof syncTextBrightBtn === 'function') syncTextBrightBtn();
         }
       }
 
@@ -1578,7 +1580,7 @@ brightnessSlider.addEventListener('input', () => {
       const preset = (typeof getFilterPresetDefaults === 'function') ? getFilterPresetDefaults(globalScanFilter) : null;
       globalBrightness = preset ? preset.brightness : 1;
       globalSharpness = 43;
-      if (preset) {
+      if (preset && preset.textBrightMode) {
         textBrightMode = preset.textBrightMode;
         if (typeof syncTextBrightBtn === 'function') syncTextBrightBtn();
       }
