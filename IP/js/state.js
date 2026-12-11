@@ -513,7 +513,7 @@
       galleryModal.classList.add('hidden');
     }
 
-    // UI 按鈕關閉功能畫面：history.back 觸發 popstate 統一處理
+    // UI 按鈕關閉功能畫面：直接隱藏 UI 並重新確保返回攔截層存在（不呼叫非同步 history.back，避免吃掉下一次 popstate 並彈出離開確認）
     function closeModalByLayer(layer, fromPopstate) {
       if (layer === 'camera') hideLiveCameraUIOnly();
       else if (layer === 'crop') hideCropUIOnly();
@@ -529,18 +529,9 @@
       else if (layer === 'share') hideShareUIOnly();
       else if (layer === 'gallery') hideGalleryUIOnly();
 
-      historyLayer = 'main';
-
-      if (!fromPopstate) {
-        ignoreNextPop = true;
-        try { history.back(); } catch (_) {}
-        setTimeout(() => {
-          ignoreNextPop = false;
-          armBackTrap();
-        }, 30);
-      } else {
-        armBackTrap();
-      }
+      hideExitConfirm();
+      ignoreNextPop = false;
+      armBackTrap();
     }
 
     window.addEventListener('popstate', () => {
