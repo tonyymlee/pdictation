@@ -144,10 +144,35 @@
       }
     }
 
+    const RAINBOW_SUBJECT_COLORS = [
+      { bg: '#e11d48', text: '#ffffff' }, // 紅 (Red)
+      { bg: '#ff7002', text: '#ffffff' }, // 橙 (Orange)
+      { bg: '#eab308', text: '#0f172a' }, // 黃 (Yellow - dark text for contrast)
+      { bg: '#16a34a', text: '#ffffff' }, // 綠 (Green)
+      { bg: '#06b6d4', text: '#0f172a' }, // 青 (Cyan - dark text for contrast)
+      { bg: '#2563eb', text: '#ffffff' }, // 藍 (Blue)
+      { bg: '#7c3aed', text: '#ffffff' }  // 紫 (Violet)
+    ];
+    let lastRainbowIdx = -1;
+
+    function randomizeSubjectBtnColor() {
+      if (!filenameLangCycleBtn) return;
+      let idx = Math.floor(Math.random() * RAINBOW_SUBJECT_COLORS.length);
+      if (RAINBOW_SUBJECT_COLORS.length > 1 && idx === lastRainbowIdx) {
+        idx = (idx + 1) % RAINBOW_SUBJECT_COLORS.length;
+      }
+      lastRainbowIdx = idx;
+      const chosen = RAINBOW_SUBJECT_COLORS[idx];
+      filenameLangCycleBtn.style.backgroundColor = chosen.bg;
+      filenameLangCycleBtn.style.borderColor = chosen.bg;
+      filenameLangCycleBtn.style.color = chosen.text;
+    }
+
     function syncLangCycleBtn(lang) {
       if (!filenameLangCycleBtn) return;
       const item = filenameLangCycle.find((x) => x.code === lang);
       filenameLangCycleBtn.textContent = item ? item.label : (lang || DEFAULT_APP_CONFIG.defaultSubject || '中');
+      randomizeSubjectBtnColor();
     }
 
     /** 從檔名解析英文作業類型（gb / rstb / proof / wb / cloze / dict / reader） */
@@ -380,7 +405,7 @@
 
     function getEnSubConfig(hwType) {
       if (hwType === 'proof') {
-        return { options: PROOF_SUB_OPTIONS, sameLine: true };
+        return { options: PROOF_SUB_OPTIONS, sameLine: true, subSub3Options: NUM_1_10 };
       }
       if (hwType === 'cloze') {
         return { options: NUM_1_5, sameLine: true };
@@ -403,7 +428,7 @@
       let activeVer = null;
       for (const opt of options) {
         const baseNoUnderscore = opt.suffix.replace(/^_+|_+$/g, '').toLowerCase();
-        const re = new RegExp(`_${hwType}_?${baseNoUnderscore}(?:_|$|\\d)`, 'i');
+        const re = new RegExp(`_${hwType}_?${baseNoUnderscore}(?:_|$|\d)`, 'i');
         if (re.test(clean)) {
           activeVer = opt.suffix;
           break;
@@ -415,9 +440,12 @@
 
       const subCfg = getEnSubConfig(hwType);
       let activeSubSub = null;
+      let activeSubSub3 = null;
       if (subCfg && subCfg.options.length > 0) {
         for (const item of subCfg.options) {
-          const reSub = new RegExp(`_${hwType}_?[a-z0-9]+_${item}$`, 'i');
+          const reSub = subCfg.subSub3Options
+            ? new RegExp(`_${hwType}_?[a-z0-9]+_${item}(?:\d+)?$`, 'i')
+            : new RegExp(`_${hwType}_?[a-z0-9]+_${item}$`, 'i');
           if (reSub.test(clean)) {
             activeSubSub = item;
             break;
@@ -427,20 +455,33 @@
           activeSubSub = subCfg.options[0];
         }
       }
-      return { activeVer, activeSubSub };
+      if (subCfg && Array.isArray(subCfg.subSub3Options) && subCfg.subSub3Options.length > 0) {
+        const subPrefix = activeSubSub || (subCfg.options && subCfg.options[0]) || 'ex';
+        const m3 = clean.match(new RegExp(`_${hwType}_?[a-z0-9]+_${subPrefix}(\d+)$`, 'i'));
+        if (m3 && subCfg.subSub3Options.includes(m3[1])) {
+          activeSubSub3 = m3[1];
+        } else {
+          activeSubSub3 = subCfg.subSub3Options[0];
+        }
+      }
+      return { activeVer, activeSubSub, activeSubSub3 };
     }
 
-    function buildEnHwBase(prefix, hwType, verSuffix, subSubVal) {
+    function buildEnHwBase(prefix, hwType, verSuffix, subSubVal, subSub3Val = null) {
       const verClean = (verSuffix || 'v1_').replace(/^_+|_+$/g, '');
       const subCfg = getEnSubConfig(hwType);
       if (subCfg && subCfg.options.length > 0) {
         const subVal = subSubVal || subCfg.options[0];
+        if (Array.isArray(subCfg.subSub3Options) && subCfg.subSub3Options.length > 0) {
+          const n3 = subSub3Val || subCfg.subSub3Options[0];
+          return `${prefix}e_${hwType}_${verClean}_${subVal}${n3}`;
+        }
         return `${prefix}e_${hwType}_${verClean}_${subVal}`;
       }
       return `${prefix}e_${hwType}_${verClean}`;
     }
 
-    function renderEnVersionShortcuts(hwType, activeSuffix, activeSubSub = null) {
+    function renderEnVersionShortcuts(hwType, activeSuffix, activeSubSub = null, activeSubSub3 = null) {
       if (!filenameSubShortcuts) return;
       const options = EN_VERSION_MAP[hwType];
       if (!options || !options.length) {
@@ -473,15 +514,30 @@
           })
           .join('');
 
+        const rows = [];
         if (subCfg.sameLine) {
           const sepHtml = `<span class="inline-flex items-center px-1 text-xs font-bold text-slate-400 dark:text-slate-500 select-none">-</span>`;
-          filenameSubShortcuts.innerHTML = `<div class="flex flex-wrap items-center gap-1.5 justify-center">${verBtns}${sepHtml}${subSubBtns}</div>`;
+          rows.push(`<div class="flex flex-wrap items-center gap-1.5 justify-center">${verBtns}${sepHtml}${subSubBtns}</div>`);
         } else {
-          filenameSubShortcuts.innerHTML = [
-            `<div class="flex flex-wrap items-center gap-1.5 justify-center">${verBtns}</div>`,
-            `<div class="flex flex-wrap items-center gap-1.5 justify-center">${subSubBtns}</div>`
-          ].join('');
+          rows.push(`<div class="flex flex-wrap items-center gap-1.5 justify-center">${verBtns}</div>`);
+          rows.push(`<div class="flex flex-wrap items-center gap-1.5 justify-center">${subSubBtns}</div>`);
         }
+
+        if (Array.isArray(subCfg.subSub3Options) && subCfg.subSub3Options.length > 0) {
+          const chosen3 = activeSubSub3 || subCfg.subSub3Options[0];
+          const subSub3Btns = subCfg.subSub3Options
+            .map((num) => {
+              const active = chosen3 === num;
+              const cls = active
+                ? 'fn-subsub3-btn touch-btn px-2 py-1 rounded-lg border border-indigo-500 bg-indigo-600 text-[11px] font-semibold text-white'
+                : 'fn-subsub3-btn touch-btn px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200';
+              return `<button type="button" data-subsub3-val="${num}" class="${cls}">${num}</button>`;
+            })
+            .join('');
+          rows.push(`<div class="flex flex-wrap items-center gap-1.5 justify-center">${subSub3Btns}</div>`);
+        }
+
+        filenameSubShortcuts.innerHTML = rows.join('');
       } else {
         filenameSubShortcuts.innerHTML = `<div class="flex flex-wrap items-center gap-1.5 justify-center">${verBtns}</div>`;
       }
@@ -631,8 +687,8 @@
         filenameSubShortcuts.innerHTML = '';
         return;
       }
-      const { activeVer, activeSubSub } = parseEnSubState(val, hwType);
-      renderEnVersionShortcuts(hwType, activeVer, activeSubSub);
+      const { activeVer, activeSubSub, activeSubSub3 } = parseEnSubState(val, hwType);
+      renderEnVersionShortcuts(hwType, activeVer, activeSubSub, activeSubSub3);
     }
 
     function applyEnVersionSuffix(suffix, overrideSubSub = null) {
@@ -642,16 +698,20 @@
       if (!hwType || !EN_VERSION_MAP[hwType]) return;
 
       const subCfg = getEnSubConfig(hwType);
-      const chosenSub = subCfg ? (overrideSubSub || subCfg.options[0]) : null;
+      const parsed = parseEnSubState(val, hwType);
+      const chosenSub = subCfg ? (overrideSubSub || parsed.activeSubSub || subCfg.options[0]) : null;
+      const chosen3 = (subCfg && Array.isArray(subCfg.subSub3Options) && subCfg.subSub3Options.length > 0)
+        ? (parsed.activeSubSub3 || subCfg.subSub3Options[0])
+        : null;
       const endTag = getActiveEndTag();
-      const base = buildEnHwBase(prefix, hwType, suffix, chosenSub);
+      const base = buildEnHwBase(prefix, hwType, suffix, chosenSub, chosen3);
       pdfFilenameInput.value = endTag ? `${base}_${endTag}` : base;
       filenameManuallyEdited = true;
       showFilenameShortcuts('E');
       highlightActiveMainShortcut('E', hwType);
       syncEndTagButtons();
       invalidatePdfCache();
-      renderEnVersionShortcuts(hwType, suffix, chosenSub);
+      renderEnVersionShortcuts(hwType, suffix, chosenSub, chosen3);
     }
 
     function applyEnSubSubOption(subSubVal) {
@@ -660,16 +720,38 @@
       const hwType = getEnglishHomeworkTypeFromFilename(val);
       if (!hwType || !EN_VERSION_MAP[hwType]) return;
 
-      const { activeVer } = parseEnSubState(val, hwType);
+      const subCfg = getEnSubConfig(hwType);
+      const { activeVer, activeSubSub3 } = parseEnSubState(val, hwType);
+      const chosen3 = (subCfg && Array.isArray(subCfg.subSub3Options) && subCfg.subSub3Options.length > 0)
+        ? (activeSubSub3 || subCfg.subSub3Options[0])
+        : null;
       const endTag = getActiveEndTag();
-      const base = buildEnHwBase(prefix, hwType, activeVer, subSubVal);
+      const base = buildEnHwBase(prefix, hwType, activeVer, subSubVal, chosen3);
       pdfFilenameInput.value = endTag ? `${base}_${endTag}` : base;
       filenameManuallyEdited = true;
       showFilenameShortcuts('E');
       highlightActiveMainShortcut('E', hwType);
       syncEndTagButtons();
       invalidatePdfCache();
-      renderEnVersionShortcuts(hwType, activeVer, subSubVal);
+      renderEnVersionShortcuts(hwType, activeVer, subSubVal, chosen3);
+    }
+
+    function applyEnSubSub3Option(subSub3Val) {
+      const val = (pdfFilenameInput.value || '').trim();
+      const prefix = getTypedGradePrefix();
+      const hwType = getEnglishHomeworkTypeFromFilename(val);
+      if (!hwType || !EN_VERSION_MAP[hwType]) return;
+
+      const { activeVer, activeSubSub } = parseEnSubState(val, hwType);
+      const endTag = getActiveEndTag();
+      const base = buildEnHwBase(prefix, hwType, activeVer, activeSubSub, subSub3Val);
+      pdfFilenameInput.value = endTag ? `${base}_${endTag}` : base;
+      filenameManuallyEdited = true;
+      showFilenameShortcuts('E');
+      highlightActiveMainShortcut('E', hwType);
+      syncEndTagButtons();
+      invalidatePdfCache();
+      renderEnVersionShortcuts(hwType, activeVer, activeSubSub, subSub3Val);
     }
 
     function applyNumberedHwOption(numVal) {
@@ -827,12 +909,15 @@
         const firstVer = EN_VERSION_MAP[lab][0].suffix;
         const subCfg = getEnSubConfig(lab);
         const firstSubSub = subCfg ? subCfg.options[0] : null;
-        const base = buildEnHwBase(prefix, lab, firstVer, firstSubSub);
+        const firstSubSub3 = (subCfg && Array.isArray(subCfg.subSub3Options) && subCfg.subSub3Options.length > 0)
+          ? subCfg.subSub3Options[0]
+          : null;
+        const base = buildEnHwBase(prefix, lab, firstVer, firstSubSub, firstSubSub3);
         pdfFilenameInput.value = endTag ? `${base}_${endTag}` : base;
         filenameManuallyEdited = true;
         showFilenameShortcuts('E');
         highlightActiveMainShortcut('E', label);
-        renderEnVersionShortcuts(lab, firstVer, firstSubSub);
+        renderEnVersionShortcuts(lab, firstVer, firstSubSub, firstSubSub3);
         syncEndTagButtons();
         invalidatePdfCache();
         return;
@@ -956,6 +1041,14 @@
           e.preventDefault();
           e.stopPropagation();
           applyNumberedHwOption(numBtn.getAttribute('data-num-val'));
+          return;
+        }
+
+        const subSub3Btn = e.target.closest('[data-subsub3-val]');
+        if (subSub3Btn) {
+          e.preventDefault();
+          e.stopPropagation();
+          applyEnSubSub3Option(subSub3Btn.getAttribute('data-subsub3-val'));
           return;
         }
 
@@ -1212,8 +1305,6 @@
       if (typeof Tesseract === 'undefined') return;
       if (filenameManuallyEdited) return;
 
-      hideFilenameShortcuts();
-
       try {
         const img = await loadImageElement(dataUrl);
         const cropH = Math.max(80, Math.round(img.naturalHeight * 0.55));
@@ -1265,8 +1356,6 @@
             const firstZh = getLeftmostShortcutLabel('C') || '中默';
             applyFilenameShortcut('C', firstZh);
             filenameManuallyEdited = false;
-          } else {
-            hideFilenameShortcuts();
           }
         } else {
         }
@@ -1479,6 +1568,16 @@
       if (overrideFilter !== null) {
         globalScanFilter = overrideFilter;
         syncFilterButtonUI();
+        const preset = (typeof getFilterPresetDefaults === 'function') ? getFilterPresetDefaults(overrideFilter) : null;
+        if (preset) {
+          globalBrightness = preset.brightness;
+          if (preset.textBrightMode) {
+            textBrightMode = preset.textBrightMode;
+            if (typeof syncTextBrightBtn === 'function') syncTextBrightBtn();
+          }
+          if (brightnessSlider) brightnessSlider.value = globalBrightness;
+          syncAdjustLabels();
+        }
       }
 
       if (images.length === 0) return;
@@ -1567,9 +1666,14 @@ brightnessSlider.addEventListener('input', () => {
 
     resetAdjustBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      globalBrightness = 12;
+      const preset = (typeof getFilterPresetDefaults === 'function') ? getFilterPresetDefaults(globalScanFilter) : null;
+      globalBrightness = preset ? preset.brightness : 1;
       globalSharpness = 43;
-      brightnessSlider.value = 12;
+      if (preset && preset.textBrightMode) {
+        textBrightMode = preset.textBrightMode;
+        if (typeof syncTextBrightBtn === 'function') syncTextBrightBtn();
+      }
+      brightnessSlider.value = globalBrightness;
       sharpnessSlider.value = 43;
       syncAdjustLabels();
       reprocessAllImages(null);

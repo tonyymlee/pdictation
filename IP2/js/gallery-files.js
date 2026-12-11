@@ -488,7 +488,7 @@
       const pdf = await pdfjsLib.getDocument({ data }).promise;
       const base = (file.name || 'document').replace(/\.pdf$/i, '');
       const pages = [];
-      const maxPages = Math.min(pdf.numPages, 50);
+      const maxPages = pdf.numPages;
 
       for (let i = 1; i <= maxPages; i++) {
         showStatus('正在讀取 PDF 第 ' + i + ' / ' + maxPages + ' 頁…', 'info');
@@ -963,7 +963,7 @@
         card.className = 'page-card group bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm hover:border-indigo-300 dark:hover:border-indigo-700 transition-all animate-fade-in flex flex-col';
 
         card.innerHTML = `
-          <div class="relative aspect-[4/3] bg-slate-100 dark:bg-slate-950 flex items-center justify-center overflow-hidden p-2">
+          <div data-action="edit-preview" data-id="${item.id}" class="relative aspect-[4/3] bg-slate-100 dark:bg-slate-950 flex items-center justify-center overflow-hidden p-2 cursor-pointer" title="點擊開啟裁切視窗">
             <img
               src="${item.dataUrl}"
               alt="${escapeHtml(item.name)}"
@@ -1041,6 +1041,18 @@
               >
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                data-action="copy-photo"
+                data-id="${item.id}"
+                class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-emerald-50 dark:bg-slate-800 dark:hover:bg-emerald-950/60 text-slate-600 hover:text-emerald-600 dark:text-slate-300 dark:hover:text-emerald-400 flex items-center justify-center transition-colors"
+                title="複製此頁已裁切圖片"
+                aria-label="複製此頁已裁切圖片"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
                 </svg>
               </button>
               <button
@@ -2135,6 +2147,65 @@
           invalidatePdfCache();
           renderGrid();
         }
+      } else if (action === 'copy-photo') {
+        const item = images[idx];
+        try {
+          const rotImg = await loadImageWithRotation(item.dataUrl || item.originalDataUrl, item.rotation || 0);
+          const c = document.createElement('canvas');
+          c.width = rotImg.naturalWidth || item.width || 100;
+          c.height = rotImg.naturalHeight || item.height || 100;
+          const ctx = c.getContext('2d');
+          ctx.drawImage(rotImg, 0, 0, c.width, c.height);
+
+          // Mobile devices (Android/iOS): use native Share Sheet so the user can send directly to WhatsApp/Gallery
+          if (typeof isMobileDevice !== 'undefined' && isMobileDevice && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+            const jpgBlob = await new Promise((resolve) => {
+              if (c.toBlob) c.toBlob((b) => resolve(b), 'image/jpeg', 0.92);
+              else resolve(null);
+            });
+            if (jpgBlob) {
+              const baseName = (typeof getSanitizedFilename === 'function' ? getSanitizedFilename() : 'scan') || 'scan';
+              const shareFile = new File([jpgBlob], `${baseName}_p${idx + 1}.jpg`, { type: 'image/jpeg' });
+              const canShareFile = !navigator.canShare || navigator.canShare({ files: [shareFile] });
+              if (canShareFile) {
+                c.width = 0;
+                c.height = 0;
+                try {
+                  await navigator.share({ files: [shareFile], title: shareFile.name });
+                  showStatus(`已開啟第 ${idx + 1} 頁圖片分享選單。`, 'success');
+                  return;
+                } catch (shareErr) {
+                  if (shareErr && shareErr.name === 'AbortError') return;
+                }
+              }
+            }
+          }
+
+          const pngBlob = await new Promise((resolve) => {
+            if (c.toBlob) c.toBlob((b) => resolve(b), 'image/png');
+            else resolve(null);
+          });
+          c.width = 0;
+          c.height = 0;
+
+          let copied = false;
+          if (pngBlob && navigator.clipboard && typeof ClipboardItem !== 'undefined' && typeof navigator.clipboard.write === 'function') {
+            try {
+              await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
+              copied = true;
+            } catch (_) {}
+          }
+          if (copied) {
+            showStatus(`已複製第 ${idx + 1} 頁已裁切圖片到剪貼簿。`, 'success');
+          } else {
+            showStatus('此瀏覽器不支援直接複製圖片到剪貼簿，請改用「匯出 JPG」。', 'info');
+          }
+        } catch (err) {
+          console.error('複製／分享圖片失敗:', err);
+          showStatus('複製圖片失敗，請再試一次。', 'error');
+        }
+      } else if (action === 'edit-preview') {
+        openCropModal(id);
       } else if (action === 'draw') {
         openDrawModal(id);
       } else if (action === 'crop') {

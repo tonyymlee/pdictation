@@ -49,8 +49,8 @@
       perspectiveCorrectEnabled: false,
       farFocusEnabled: true,
       globalScanFilter: 'color_bw',
-      textBrightMode: 'text12',
-      globalBrightness: 12,
+      textBrightMode: 'text28',
+      globalBrightness: 1,
       globalSharpness: 43,
       selectedOrientation: 'portrait',
       selectedMargin: 0,
@@ -65,7 +65,7 @@
       noteEnabled: false,
       noteText: '李栢希',
       menu_C: ['中默', '寫工', '温工', '實工', '小練筆', '閱工', '補工', '普工', '作', '書', 'exam'],
-      menu_E: ['dict', 'gb', 'proof', 'rstb', 'wb', 'cloze', 'reader', 'wbook', 'book', 'exam'],
+      menu_E: ['dict', 'gb', 'proof', 'rstb', 'wb', 'cloze', 'reader', 'workbook', 'book', 'exam'],
       menu_M: ['思訓', '小老工', '課工', '作業', 'mwb', '補', 'book', 'exam'],
       menu_人: ['温工', '作業', '書', 'exam'],
       menu_科: ['科工', '作業', '書', 'exam'],
@@ -73,7 +73,7 @@
       sub_1_10: ['思訓', '小老工', '課工'],
       sub_single: {
         'C_作': '上1|上2|下1|下2',
-        'E_wbook': '7|8|9|10|11|12',
+        'E_workbook': '7|8|9|10|11|12',
         'M_作業': '上A|上B|下A|下B',
         'M_mwb': 'A|B',
         'M_補': '上|下',
@@ -94,11 +94,20 @@
     (function ensureBuiltInSubMenus() {
       const builtInMenus = {
         menu_C: ['中默', '寫工', '温工', '實工', '小練筆', '閱工', '補工', '普工', '作', '書', 'exam'],
-        menu_E: ['dict', 'gb', 'proof', 'rstb', 'wb', 'cloze', 'reader', 'wbook', 'book', 'exam'],
+        menu_E: ['dict', 'gb', 'proof', 'rstb', 'wb', 'cloze', 'reader', 'workbook', 'book', 'exam'],
         menu_M: ['思訓', '小老工', '課工', '作業', 'mwb', '補', 'book', 'exam'],
         menu_人: ['温工', '作業', '書', 'exam'],
         menu_科: ['科工', '作業', '書', 'exam']
       };
+      if (Array.isArray(DEFAULT_APP_CONFIG.menu_E)) {
+        DEFAULT_APP_CONFIG.menu_E = DEFAULT_APP_CONFIG.menu_E.map((it) => (it === 'wbook' ? 'workbook' : it));
+      }
+      if (DEFAULT_APP_CONFIG.sub_single && DEFAULT_APP_CONFIG.sub_single['E_wbook']) {
+        if (!DEFAULT_APP_CONFIG.sub_single['E_workbook']) {
+          DEFAULT_APP_CONFIG.sub_single['E_workbook'] = DEFAULT_APP_CONFIG.sub_single['E_wbook'];
+        }
+        delete DEFAULT_APP_CONFIG.sub_single['E_wbook'];
+      }
       for (const [mKey, items] of Object.entries(builtInMenus)) {
         if (!Array.isArray(DEFAULT_APP_CONFIG[mKey])) {
           DEFAULT_APP_CONFIG[mKey] = items.slice();
@@ -114,7 +123,7 @@
       }
       const builtInSingle = {
         'C_作': '上1|上2|下1|下2',
-        'E_wbook': '7|8|9|10|11|12',
+        'E_workbook': '7|8|9|10|11|12',
         'M_作業': '上A|上B|下A|下B',
         'M_mwb': 'A|B',
         'M_補': '上|下',
@@ -139,8 +148,26 @@
     let perspectiveCorrectEnabled = Boolean(DEFAULT_APP_CONFIG.perspectiveCorrectEnabled); // 透視拉正（斜拍轉正面，預設關）
     let farFocusEnabled = Boolean(DEFAULT_APP_CONFIG.farFocusEnabled);           // 連拍自動遠焦（預設開）
     let globalScanFilter = DEFAULT_APP_CONFIG.globalScanFilter || 'color_bw';      // 預設彩黑 ('color_bw' | 'color' | 'none' | 'bw')
-    let globalBrightness = Number.isFinite(Number(DEFAULT_APP_CONFIG.globalBrightness)) ? Number(DEFAULT_APP_CONFIG.globalBrightness) : 12;            // -60 ~ +60（預設 +12%）
-    let textBrightMode = DEFAULT_APP_CONFIG.textBrightMode || 'text12';        // 'text12'=文(-12%) | 'full'=全(0%) | 'text28'=深(-28%)
+    function getFilterPresetDefaults(filterMode) {
+      if (filterMode === 'color_bw' || filterMode === 'color') {
+        return { brightness: 1, textBrightMode: 'text28' }; // 彩黑 / 彩圖：亮度 +1%、深 (-28%)
+      }
+      if (filterMode === 'bw') {
+        return { brightness: 8, textBrightMode: 'text12' }; // 黑白：亮度 +8%、文 (-12%)
+      }
+      if (filterMode === 'none') {
+        return { brightness: 18 }; // 原圖：亮度 +18%
+      }
+      return null;
+    }
+
+    const initialPreset = getFilterPresetDefaults(DEFAULT_APP_CONFIG.globalScanFilter || 'color_bw');
+    let globalBrightness = (savedCustomConfig && Number.isFinite(Number(savedCustomConfig.globalBrightness)))
+      ? Number(savedCustomConfig.globalBrightness)
+      : (initialPreset ? initialPreset.brightness : 1);
+    let textBrightMode = (savedCustomConfig && typeof savedCustomConfig.textBrightMode === 'string')
+      ? savedCustomConfig.textBrightMode
+      : (initialPreset ? initialPreset.textBrightMode : 'text28');        // 'text12'=文(-12%) | 'full'=全(0%) | 'text28'=深(-28%)
     function getTextBrightnessOffset() {
       if (textBrightMode === 'text12') return -12;
       if (textBrightMode === 'text28') return -28;
@@ -498,7 +525,7 @@
       galleryModal.classList.add('hidden');
     }
 
-    // UI 按鈕關閉功能畫面：history.back 觸發 popstate 統一處理
+    // UI 按鈕關閉功能畫面：直接隱藏 UI 並重新確保返回攔截層存在（不呼叫非同步 history.back，避免吃掉下一次 popstate 並彈出離開確認）
     function closeModalByLayer(layer, fromPopstate) {
       if (layer === 'camera') hideLiveCameraUIOnly();
       else if (layer === 'crop') hideCropUIOnly();
@@ -514,18 +541,9 @@
       else if (layer === 'share') hideShareUIOnly();
       else if (layer === 'gallery') hideGalleryUIOnly();
 
-      historyLayer = 'main';
-
-      if (!fromPopstate) {
-        ignoreNextPop = true;
-        try { history.back(); } catch (_) {}
-        setTimeout(() => {
-          ignoreNextPop = false;
-          armBackTrap();
-        }, 30);
-      } else {
-        armBackTrap();
-      }
+      hideExitConfirm();
+      ignoreNextPop = false;
+      armBackTrap();
     }
 
     window.addEventListener('popstate', () => {
