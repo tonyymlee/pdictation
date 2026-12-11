@@ -9,7 +9,7 @@
   <meta http-equiv="Expires" content="0" />
   <script>
     (function () {
-      var APP_VERSION = '2026.12.05.130'; // 每次更新修改此版本號
+      var APP_VERSION = '2026.12.05.132'; // 每次更新修改此版本號
       var STORAGE_KEY = 'pdfmerge_app_version';
       var saved = null;
       try { saved = localStorage.getItem(STORAGE_KEY); } catch (_) {}
@@ -325,14 +325,14 @@
               </div>
             </div>
 
-            <!-- Row 2: 單行亮度（預設 +12%）+ 銳利度（預設 43%）+ 重設 -->
+            <!-- Row 2: 單行亮度（彩黑/彩圖預設 +1%，黑白預設 +8%）+ 銳利度（預設 43%）+ 重設 -->
             <div id="adjustSlidersRow" style="display:flex;flex-direction:row;align-items:center;gap:0.5rem;" class="p-2 sm:px-3 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 flex-nowrap text-left">
               <div class="flex-1 min-w-0" style="flex:1 1 0%;min-width:0;">
                 <div class="flex items-center justify-between text-[10px] sm:text-[11px] mb-1 gap-1">
                   <label for="brightnessSlider" class="font-medium text-slate-700 dark:text-slate-300 truncate">亮度</label>
-                  <span id="brightnessVal" class="font-bold text-indigo-600 dark:text-indigo-400 tabular-nums shrink-0">+12%</span>
+                  <span id="brightnessVal" class="font-bold text-indigo-600 dark:text-indigo-400 tabular-nums shrink-0">+1%</span>
                 </div>
-                <input id="brightnessSlider" type="range" min="-60" max="60" step="1" value="12" class="w-full accent-indigo-600 cursor-pointer h-1.5 bg-slate-200 dark:bg-slate-800 rounded-lg" />
+                <input id="brightnessSlider" type="range" min="-60" max="60" step="1" value="1" class="w-full accent-indigo-600 cursor-pointer h-1.5 bg-slate-200 dark:bg-slate-800 rounded-lg" />
               </div>
 
               <div class="flex-1 min-w-0" style="flex:1 1 0%;min-width:0;">
