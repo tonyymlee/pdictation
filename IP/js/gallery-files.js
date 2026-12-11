@@ -963,7 +963,7 @@
         card.className = 'page-card group bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm hover:border-indigo-300 dark:hover:border-indigo-700 transition-all animate-fade-in flex flex-col';
 
         card.innerHTML = `
-          <div data-action="edit-preview" data-id="${item.id}" class="relative aspect-[4/3] bg-slate-100 dark:bg-slate-950 flex items-center justify-center overflow-hidden p-2 cursor-pointer" title="點擊開啟編輯視窗">
+          <div data-action="edit-preview" data-id="${item.id}" class="relative aspect-[4/3] bg-slate-100 dark:bg-slate-950 flex items-center justify-center overflow-hidden p-2 cursor-pointer" title="點擊開啟裁切視窗">
             <img
               src="${item.dataUrl}"
               alt="${escapeHtml(item.name)}"
@@ -2180,7 +2180,7 @@
           showStatus('複製圖片失敗，請再試一次。', 'error');
         }
       } else if (action === 'edit-preview') {
-        openDrawModal(id);
+        openCropModal(id);
       } else if (action === 'draw') {
         openDrawModal(id);
       } else if (action === 'crop') {
