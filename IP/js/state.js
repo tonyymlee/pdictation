@@ -49,8 +49,8 @@
       perspectiveCorrectEnabled: false,
       farFocusEnabled: true,
       globalScanFilter: 'color_bw',
-      textBrightMode: 'text12',
-      globalBrightness: 12,
+      textBrightMode: 'text28',
+      globalBrightness: 1,
       globalSharpness: 43,
       selectedOrientation: 'portrait',
       selectedMargin: 0,
@@ -139,8 +139,23 @@
     let perspectiveCorrectEnabled = Boolean(DEFAULT_APP_CONFIG.perspectiveCorrectEnabled); // 透視拉正（斜拍轉正面，預設關）
     let farFocusEnabled = Boolean(DEFAULT_APP_CONFIG.farFocusEnabled);           // 連拍自動遠焦（預設開）
     let globalScanFilter = DEFAULT_APP_CONFIG.globalScanFilter || 'color_bw';      // 預設彩黑 ('color_bw' | 'color' | 'none' | 'bw')
-    let globalBrightness = Number.isFinite(Number(DEFAULT_APP_CONFIG.globalBrightness)) ? Number(DEFAULT_APP_CONFIG.globalBrightness) : 12;            // -60 ~ +60（預設 +12%）
-    let textBrightMode = DEFAULT_APP_CONFIG.textBrightMode || 'text12';        // 'text12'=文(-12%) | 'full'=全(0%) | 'text28'=深(-28%)
+    function getFilterPresetDefaults(filterMode) {
+      if (filterMode === 'color_bw' || filterMode === 'color') {
+        return { brightness: 1, textBrightMode: 'text28' }; // 彩黑 / 彩圖：亮度 +1%、深 (-28%)
+      }
+      if (filterMode === 'bw') {
+        return { brightness: 8, textBrightMode: 'text12' }; // 黑白：亮度 +8%、文 (-12%)
+      }
+      return null;
+    }
+
+    const initialPreset = getFilterPresetDefaults(DEFAULT_APP_CONFIG.globalScanFilter || 'color_bw');
+    let globalBrightness = (savedCustomConfig && Number.isFinite(Number(savedCustomConfig.globalBrightness)))
+      ? Number(savedCustomConfig.globalBrightness)
+      : (initialPreset ? initialPreset.brightness : 1);
+    let textBrightMode = (savedCustomConfig && typeof savedCustomConfig.textBrightMode === 'string')
+      ? savedCustomConfig.textBrightMode
+      : (initialPreset ? initialPreset.textBrightMode : 'text28');        // 'text12'=文(-12%) | 'full'=全(0%) | 'text28'=深(-28%)
     function getTextBrightnessOffset() {
       if (textBrightMode === 'text12') return -12;
       if (textBrightMode === 'text28') return -28;
@@ -619,4 +634,3 @@
         }
       }, 100);
     });
-
