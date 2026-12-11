@@ -488,7 +488,7 @@
       const pdf = await pdfjsLib.getDocument({ data }).promise;
       const base = (file.name || 'document').replace(/\.pdf$/i, '');
       const pages = [];
-      const maxPages = Math.min(pdf.numPages, 50);
+      const maxPages = pdf.numPages;
 
       for (let i = 1; i <= maxPages; i++) {
         showStatus('正在讀取 PDF 第 ' + i + ' / ' + maxPages + ' 頁…', 'info');
