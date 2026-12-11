@@ -144,10 +144,35 @@
       }
     }
 
+    const RAINBOW_SUBJECT_COLORS = [
+      { bg: '#e11d48', text: '#ffffff' }, // 紅 (Red)
+      { bg: '#ff7002', text: '#ffffff' }, // 橙 (Orange)
+      { bg: '#eab308', text: '#0f172a' }, // 黃 (Yellow - dark text for contrast)
+      { bg: '#16a34a', text: '#ffffff' }, // 綠 (Green)
+      { bg: '#06b6d4', text: '#0f172a' }, // 青 (Cyan - dark text for contrast)
+      { bg: '#2563eb', text: '#ffffff' }, // 藍 (Blue)
+      { bg: '#7c3aed', text: '#ffffff' }  // 紫 (Violet)
+    ];
+    let lastRainbowIdx = -1;
+
+    function randomizeSubjectBtnColor() {
+      if (!filenameLangCycleBtn) return;
+      let idx = Math.floor(Math.random() * RAINBOW_SUBJECT_COLORS.length);
+      if (RAINBOW_SUBJECT_COLORS.length > 1 && idx === lastRainbowIdx) {
+        idx = (idx + 1) % RAINBOW_SUBJECT_COLORS.length;
+      }
+      lastRainbowIdx = idx;
+      const chosen = RAINBOW_SUBJECT_COLORS[idx];
+      filenameLangCycleBtn.style.backgroundColor = chosen.bg;
+      filenameLangCycleBtn.style.borderColor = chosen.bg;
+      filenameLangCycleBtn.style.color = chosen.text;
+    }
+
     function syncLangCycleBtn(lang) {
       if (!filenameLangCycleBtn) return;
       const item = filenameLangCycle.find((x) => x.code === lang);
       filenameLangCycleBtn.textContent = item ? item.label : (lang || DEFAULT_APP_CONFIG.defaultSubject || '中');
+      randomizeSubjectBtnColor();
     }
 
     /** 從檔名解析英文作業類型（gb / rstb / proof / wb / cloze / dict / reader） */
