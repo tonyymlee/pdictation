@@ -146,6 +146,9 @@
       if (filterMode === 'bw') {
         return { brightness: 8, textBrightMode: 'text12' }; // 黑白：亮度 +8%、文 (-12%)
       }
+      if (filterMode === 'none') {
+        return { brightness: 18 }; // 原圖：亮度 +18%
+      }
       return null;
     }
 
