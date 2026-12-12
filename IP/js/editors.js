@@ -320,6 +320,8 @@
       cropOverlayDrag = null;
       const cpToolbar = document.getElementById('cropPasteToolbar');
       if (cpToolbar) cpToolbar.classList.add('hidden');
+      const ceBar = document.getElementById('cropEmojiPickerBar');
+      if (ceBar) ceBar.classList.add('hidden');
       syncCropPasteControls();
 
       cropModal.classList.remove('hidden');
@@ -779,6 +781,65 @@
         }
       }
     });
+
+
+    const cropEmojiBtn = document.getElementById('cropEmojiBtn');
+    const cropEmojiPickerBar = document.getElementById('cropEmojiPickerBar');
+    const cropEmojiList = document.getElementById('cropEmojiList');
+
+    const COMMON_PHOTO_EMOJIS = [
+      '😀', '😂', '😍', '🤩', '😎', '🥳', '😇', '🤔', '😅', '😭', '😡', '🤯',
+      '👍', '👎', '👏', '🙏', '💪', '👌', '✌️', '🤝', '❤️', '🧡', '💛', '💚',
+      '💙', '💜', '⭐', '🌟', '✨', '🎉', '🎊', '🔥', '💯', '✅', '❌', '⚠️',
+      '📌', '📍', '📝', '📚', '🎓', '🏆', '🥇', '🎈', '🎁', '☀️', '🌈', '➡️'
+    ];
+
+    function renderEmojiToDataUrl(emojiChar) {
+      const size = 256;
+      const c = document.createElement('canvas');
+      c.width = size;
+      c.height = size;
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, size, size);
+      ctx.font = '196px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(emojiChar, size / 2, size / 2 + 8);
+      const url = c.toDataURL('image/png');
+      c.width = 0;
+      c.height = 0;
+      return url;
+    }
+
+    if (cropEmojiList) {
+      cropEmojiList.innerHTML = COMMON_PHOTO_EMOJIS
+        .map((em) => `<button type="button" data-crop-emoji="${em}" class="touch-btn w-9 h-9 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-xl flex items-center justify-center transition-transform" title="貼上 ${em}">${em}</button>`)
+        .join('');
+
+      cropEmojiList.addEventListener('click', async (e) => {
+        const btn = e.target.closest('[data-crop-emoji]');
+        if (!btn) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const em = btn.getAttribute('data-crop-emoji');
+        if (!em) return;
+        const emDataUrl = renderEmojiToDataUrl(em);
+        await addImageToCropModal(emDataUrl);
+      });
+    }
+
+    if (cropEmojiBtn) {
+      cropEmojiBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (cropEmojiPickerBar) {
+          cropEmojiPickerBar.classList.toggle('hidden');
+        }
+        if (cropPasteToolbar && cropEmojiPickerBar && !cropEmojiPickerBar.classList.contains('hidden')) {
+          cropPasteToolbar.classList.add('hidden');
+        }
+      });
+    }
 
     if (cropPasteDelBtn) {
       cropPasteDelBtn.addEventListener('click', (e) => {
