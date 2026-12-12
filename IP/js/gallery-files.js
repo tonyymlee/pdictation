@@ -1624,6 +1624,8 @@
         pdfPastePageInfo.textContent = `（第 ${pageIdx + 1} / ${pdfItem.pageCount || '?'} 頁）`;
       }
 
+      const pasteEmojiBar = document.getElementById('pdfPasteEmojiPickerBar');
+      if (pasteEmojiBar) pasteEmojiBar.classList.add('hidden');
       pdfPagePasteModal.classList.remove('hidden');
       pushHistoryLayer('pdfPagePaste');
 
@@ -1903,6 +1905,56 @@
           showStatus('讀取圖片失敗，請重試。', 'error');
         } finally {
           try { pdfPasteImgInput.value = ''; } catch (_) {}
+        }
+      });
+    }
+
+
+    const pdfPasteEmojiBtn = document.getElementById('pdfPasteEmojiBtn');
+    const pdfPasteEmojiPickerBar = document.getElementById('pdfPasteEmojiPickerBar');
+    const pdfPasteEmojiList = document.getElementById('pdfPasteEmojiList');
+
+    if (pdfPasteEmojiList) {
+      const emojiPool = (typeof COMMON_PHOTO_EMOJIS !== 'undefined' && Array.isArray(COMMON_PHOTO_EMOJIS))
+        ? COMMON_PHOTO_EMOJIS
+        : ['😀','😂','😍','🤩','😎','🥳','👍','👏','❤️','⭐','🌟','✨','🎉','🔥','💯','✅','❌','📌','📝','📚','🎓','🏆','🥇','🌈'];
+      pdfPasteEmojiList.innerHTML = emojiPool
+        .map((em) => `<button type="button" data-pdf-paste-emoji="${em}" class="touch-btn w-9 h-9 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-xl flex items-center justify-center transition-transform" title="貼上 ${em}">${em}</button>`)
+        .join('');
+
+      pdfPasteEmojiList.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-pdf-paste-emoji]');
+        if (!btn) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const em = btn.getAttribute('data-pdf-paste-emoji');
+        if (!em) return;
+        let emUrl = null;
+        if (typeof renderEmojiToDataUrl === 'function') {
+          emUrl = renderEmojiToDataUrl(em);
+        } else {
+          const c = document.createElement('canvas');
+          c.width = 256;
+          c.height = 256;
+          const ctx = c.getContext('2d');
+          ctx.font = '196px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(em, 128, 136);
+          emUrl = c.toDataURL('image/png');
+          c.width = 0;
+          c.height = 0;
+        }
+        addOverlayDataUrlToDraft(emUrl);
+      });
+    }
+
+    if (pdfPasteEmojiBtn) {
+      pdfPasteEmojiBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (pdfPasteEmojiPickerBar) {
+          pdfPasteEmojiPickerBar.classList.toggle('hidden');
         }
       });
     }
