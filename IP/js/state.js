@@ -452,14 +452,27 @@
     let galleryItems = []; // { id, name, dataUrl, file? }
     let gallerySelectedIds = []; // 選取順序
 
-    // 推一層攔截，讓下一次系統返回觸發 popstate
-    function armBackTrap() {
+    // 推一層攔截，讓下一次系統返回觸發 popstate（含 Chrome / Samsung Internet User-Activation 補推機制）
+    let backTrapArmed = false;
+
+    function armBackTrap(force = false) {
       if (allowPageUnload) return;
+      if (backTrapArmed && !force) return;
       try {
         history.pushState({ pdfmerge: Date.now() }, '', location.href);
+        backTrapArmed = true;
       } catch (_) {}
       historyLayer = 'main';
     }
+
+    // 現代 Android 瀏覽器（Samsung Internet / Chrome）要求使用者點擊／觸控過頁面後，history.pushState 才會被計入返回鍵歷史紀錄
+    ['pointerdown', 'touchstart', 'click', 'keydown'].forEach((evtName) => {
+      window.addEventListener(evtName, () => {
+        if (!allowPageUnload && !backTrapArmed) {
+          armBackTrap(true);
+        }
+      }, { capture: true, passive: true });
+    });
 
     // 開啟功能畫面時推一層（返回時關閉該畫面）
     function pushHistoryLayer(layer) {
@@ -543,70 +556,72 @@
 
       hideExitConfirm();
       ignoreNextPop = false;
-      armBackTrap();
+      backTrapArmed = false;
+      armBackTrap(true);
     }
 
     window.addEventListener('popstate', () => {
       if (allowPageUnload) return;
       if (ignoreNextPop) return;
+      backTrapArmed = false;
 
       // 1) 功能畫面 → 關閉並回到主畫面
       if (!liveCameraModal.classList.contains('hidden')) {
         hideLiveCameraUIOnly();
-        armBackTrap();
+        armBackTrap(true);
         return;
       }
       if (!cropModal.classList.contains('hidden')) {
         hideCropUIOnly();
-        armBackTrap();
+        armBackTrap(true);
         return;
       }
       if (drawModal && !drawModal.classList.contains('hidden')) {
         hideDrawUIOnly();
-        armBackTrap();
+        armBackTrap(true);
         return;
       }
       if ((shareModal && !shareModal.classList.contains('hidden'))) {
         hideShareUIOnly();
-        armBackTrap();
+        armBackTrap(true);
         return;
       }
       const pdfPasteModalEl = document.getElementById('pdfPagePasteModal');
       if (pdfPasteModalEl && !pdfPasteModalEl.classList.contains('hidden')) {
         pdfPasteModalEl.classList.add('hidden');
-        armBackTrap();
+        armBackTrap(true);
         return;
       }
       const pdfPagesModalEl = document.getElementById('pdfPagesModal');
       if (pdfPagesModalEl && !pdfPagesModalEl.classList.contains('hidden')) {
         pdfPagesModalEl.classList.add('hidden');
-        armBackTrap();
+        armBackTrap(true);
         return;
       }
       if (!galleryModal.classList.contains('hidden')) {
         hideGalleryUIOnly();
-        armBackTrap();
+        armBackTrap(true);
         return;
       }
 
       // 2) 離開確認已開著再按返回 → 當作 No（取消離開）
       if (exitConfirmOpen) {
         hideExitConfirm();
-        armBackTrap();
+        armBackTrap(true);
         return;
       }
 
       // 3) 主畫面返回 → 每次都彈出確認，並立刻再推一層攔截（留在本頁）
       showExitConfirm();
-      armBackTrap();
+      armBackTrap(true);
     });
 
-    // 初始化：推一層攔截，之後每次主畫面返回都能觸發
-    armBackTrap();
+    // 初始化：嘗試推一層攔截，並在使用者首次觸控/點擊時確保攔截層已生效
+    armBackTrap(true);
 
     exitConfirmNoBtn.addEventListener('click', () => {
       hideExitConfirm();
-      armBackTrap();
+      armBackTrap(true);
     });
 
     exitConfirmYesBtn.addEventListener('click', () => {
