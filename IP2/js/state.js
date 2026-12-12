@@ -452,23 +452,27 @@
     let galleryItems = []; // { id, name, dataUrl, file? }
     let gallerySelectedIds = []; // 選取順序
 
-    // 推一層攔截，讓下一次系統返回觸發 popstate（含 Chrome / Samsung Internet User-Activation 補推機制）
-    let backTrapArmed = false;
+    // 推一層攔截，讓下一次系統返回觸發 popstate（支援 Chrome / Samsung Internet History Manipulation Intervention 與 Navigation API）
+    let backTrapArmedWithGesture = false;
 
     function armBackTrap(force = false) {
       if (allowPageUnload) return;
-      if (backTrapArmed && !force) return;
+      const hasActivation = !!(navigator.userActivation && navigator.userActivation.hasBeenActive);
+      // 若尚未有任何使用者操作，先前推入的 state 會被瀏覽器標記為 skippable；一旦 hasActivation 為 true，務必補推一次真正的 user-activated history entry
+      if (backTrapArmedWithGesture && !force) return;
       try {
-        history.pushState({ pdfmerge: Date.now() }, '', location.href);
-        backTrapArmed = true;
+        history.pushState({ pdfmerge: Date.now(), active: hasActivation }, '', location.href);
+        if (hasActivation) {
+          backTrapArmedWithGesture = true;
+        }
       } catch (_) {}
       historyLayer = 'main';
     }
 
-    // 現代 Android 瀏覽器（Samsung Internet / Chrome）要求使用者點擊／觸控過頁面後，history.pushState 才會被計入返回鍵歷史紀錄
+    // 現代 Android 瀏覽器（Samsung Internet / Chrome）要求使用者觸控／點擊過頁面後，history.pushState 才會計入返回鍵歷史紀錄
     ['pointerdown', 'touchstart', 'click', 'keydown'].forEach((evtName) => {
       window.addEventListener(evtName, () => {
-        if (!allowPageUnload && !backTrapArmed) {
+        if (!allowPageUnload && !backTrapArmedWithGesture) {
           armBackTrap(true);
         }
       }, { capture: true, passive: true });
@@ -538,7 +542,7 @@
       galleryModal.classList.add('hidden');
     }
 
-    // UI 按鈕關閉功能畫面：直接隱藏 UI 並重新確保返回攔截層存在（不呼叫非同步 history.back，避免吃掉下一次 popstate 並彈出離開確認）
+    // UI 按鈕關閉功能畫面：直接隱藏 UI 並重新確保返回攔截層存在
     function closeModalByLayer(layer, fromPopstate) {
       if (layer === 'camera') hideLiveCameraUIOnly();
       else if (layer === 'crop') hideCropUIOnly();
@@ -556,15 +560,11 @@
 
       hideExitConfirm();
       ignoreNextPop = false;
-      backTrapArmed = false;
+      backTrapArmedWithGesture = false;
       armBackTrap(true);
     }
 
-    window.addEventListener('popstate', () => {
-      if (allowPageUnload) return;
-      if (ignoreNextPop) return;
-      backTrapArmed = false;
-
+    function handleBackNavigationIntercept() {
       // 1) 功能畫面 → 關閉並回到主畫面
       if (!liveCameraModal.classList.contains('hidden')) {
         hideLiveCameraUIOnly();
@@ -611,16 +611,39 @@
         return;
       }
 
-      // 3) 主畫面返回 → 每次都彈出確認，並立刻再推一層攔截（留在本頁）
+      // 3) 主畫面返回 → 彈出確認，並立刻再推一層攔截（留在本頁）
       showExitConfirm();
       armBackTrap(true);
+    }
+
+    window.addEventListener('popstate', () => {
+      if (allowPageUnload) return;
+      if (ignoreNextPop) return;
+      backTrapArmedWithGesture = false;
+      handleBackNavigationIntercept();
     });
 
-    // 初始化：嘗試推一層攔截，並在使用者首次觸控/點擊時確保攔截層已生效
+    // Chromium / Samsung Internet Navigation API 雙重攔截（確保返回鍵必定觸發視窗）
+    if (window.navigation && typeof window.navigation.addEventListener === 'function') {
+      window.navigation.addEventListener('navigate', (e) => {
+        if (allowPageUnload) return;
+        if (e.navigationType === 'traverse' && e.canIntercept) {
+          e.intercept({
+            handler() {
+              backTrapArmedWithGesture = false;
+              handleBackNavigationIntercept();
+            }
+          });
+        }
+      });
+    }
+
+    // 初始化：推一層初始狀態，並在使用者首次觸控/點擊時自動補推 user-activated 攔截層
     armBackTrap(true);
 
     exitConfirmNoBtn.addEventListener('click', () => {
       hideExitConfirm();
+      backTrapArmedWithGesture = false;
       armBackTrap(true);
     });
 
