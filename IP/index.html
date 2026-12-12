@@ -9,7 +9,7 @@
   <meta http-equiv="Expires" content="0" />
   <script>
     (function () {
-      var APP_VERSION = '2026.12.05.150'; // 每次更新修改此版本號
+      var APP_VERSION = '2026.12.05.151'; // 每次更新修改此版本號
       var STORAGE_KEY = 'pdfmerge_app_version';
       var saved = null;
       try { saved = localStorage.getItem(STORAGE_KEY); } catch (_) {}
@@ -617,20 +617,20 @@
       </div>
 
       <div id="cropEmojiPickerBar" class="hidden max-w-xl mx-auto p-2 rounded-xl bg-slate-950/95 border border-slate-800">
-        <div id="cropEmojiList" class="flex flex-wrap items-center justify-center gap-1.5 max-h-28 overflow-y-auto"></div>
+        <div id="cropEmojiList" class="flex flex-wrap items-center justify-center gap-1.5 max-h-36 overflow-y-auto overscroll-contain"></div>
       </div>
 
       <div class="max-w-xl mx-auto grid grid-cols-5 items-stretch gap-1.5 sm:gap-2">
-        <button id="cropPasteBtn" type="button" title="貼上圖片至此畫面" class="touch-btn w-full py-2.5 px-1.5 rounded-xl text-xs font-bold border border-cyan-500/50 bg-slate-800 hover:bg-slate-700 text-cyan-300 transition-all flex items-center justify-center text-center">
+        <button id="cropPasteBtn" type="button" title="貼上圖片至此畫面" class="touch-btn w-full py-2.5 px-1.5 rounded-xl text-xs font-bold border border-slate-600 bg-slate-800 hover:bg-slate-700 text-white transition-all flex items-center justify-center text-center">
           貼圖
         </button>
-        <button id="cropEmojiBtn" type="button" title="插入常用 Emoji 貼到照片" class="touch-btn w-full py-2.5 px-1.5 rounded-xl text-xs font-bold border border-amber-400/50 bg-slate-800 hover:bg-slate-700 text-amber-300 transition-all flex items-center justify-center text-center">
+        <button id="cropEmojiBtn" type="button" title="插入常用 Emoji 貼到照片" class="touch-btn w-full py-2.5 px-1.5 rounded-xl text-xs font-bold border border-slate-600 bg-slate-800 hover:bg-slate-700 text-white transition-all flex items-center justify-center text-center">
           Emoji
         </button>
-        <button id="cropFilterCycleBtn" type="button" title="切換濾鏡模式" class="touch-btn w-full py-2.5 px-1.5 flex items-center justify-center text-center rounded-xl text-xs font-bold border border-cyan-400/60 bg-slate-800 text-cyan-300 transition-all">
+        <button id="cropFilterCycleBtn" type="button" title="切換濾鏡模式" class="touch-btn w-full py-2.5 px-1.5 rounded-xl text-xs font-bold border border-slate-600 bg-slate-800 hover:bg-slate-700 text-white transition-all flex items-center justify-center text-center">
           黑白
         </button>
-        <button id="cropFrameCycleBtn" type="button" title="切換：自動偵測 ↔ 還原全圖" class="touch-btn w-full py-2.5 px-1.5 flex items-center justify-center text-center rounded-xl text-xs font-bold border border-slate-600 bg-slate-800 text-slate-200 transition-all">
+        <button id="cropFrameCycleBtn" type="button" title="切換：自動偵測 ↔ 還原全圖" class="touch-btn w-full py-2.5 px-1.5 rounded-xl text-xs font-bold border border-slate-600 bg-slate-800 hover:bg-slate-700 text-white transition-all flex items-center justify-center text-center">
           自動偵測
         </button>
         <button id="cropApplyBtn" type="button" class="touch-btn w-full py-2.5 px-1.5 flex items-center justify-center text-center rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-bold shadow-sm">
