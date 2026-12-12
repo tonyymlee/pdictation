@@ -2149,33 +2149,73 @@
         }
       } else if (action === 'copy-photo') {
         const item = images[idx];
+        const dataUrlToFileSync = (dataUrl, fileName) => {
+          const parts = String(dataUrl || '').split(',');
+          if (parts.length < 2) return null;
+          const mimeMatch = parts[0].match(/data:([^;]+);base64/i);
+          const mime = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+          const binStr = atob(parts[1]);
+          const len = binStr.length;
+          const bytes = new Uint8Array(len);
+          for (let k = 0; k < len; k++) bytes[k] = binStr.charCodeAt(k);
+          return new File([bytes], fileName, { type: mime });
+        };
+
         try {
-          const rotImg = await loadImageWithRotation(item.dataUrl || item.originalDataUrl, item.rotation || 0);
+          const rot = ((item.rotation || 0) % 360 + 360) % 360;
+          const baseName = (typeof getSanitizedFilename === 'function' ? getSanitizedFilename() : 'scan') || 'scan';
+          const ext = (item.dataUrl || '').startsWith('data:image/png') ? 'png' : 'jpg';
+          const fileName = `${baseName}_p${idx + 1}.${ext}`;
+
+          // Mobile devices: call navigator.share() synchronously before any await so Android/Samsung Internet preserves user gesture!
+          if (typeof isMobileDevice !== 'undefined' && isMobileDevice && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+            let shareFile = null;
+            if (rot === 0 && (item.dataUrl || '').startsWith('data:image/')) {
+              shareFile = dataUrlToFileSync(item.dataUrl, fileName);
+            }
+            if (shareFile && (!navigator.canShare || navigator.canShare({ files: [shareFile] }))) {
+              try {
+                await navigator.share({ files: [shareFile], title: shareFile.name });
+                showStatus(`已分享第 ${idx + 1} 頁圖片。`, 'success');
+                return;
+              } catch (shareErr) {
+                if (shareErr && shareErr.name === 'AbortError') return;
+              }
+            }
+          }
+
+          const rotImg = await loadImageWithRotation(item.dataUrl || item.originalDataUrl, rot);
           const c = document.createElement('canvas');
           c.width = rotImg.naturalWidth || item.width || 100;
           c.height = rotImg.naturalHeight || item.height || 100;
           const ctx = c.getContext('2d');
           ctx.drawImage(rotImg, 0, 0, c.width, c.height);
 
-          // Mobile devices (Android/iOS): use native Share Sheet so the user can send directly to WhatsApp/Gallery
+          // Mobile fallback when image was rotated (needed async canvas rotation): prepare File and show tap-to-share toast so gesture is fresh
           if (typeof isMobileDevice !== 'undefined' && isMobileDevice && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
             const jpgBlob = await new Promise((resolve) => {
               if (c.toBlob) c.toBlob((b) => resolve(b), 'image/jpeg', 0.92);
               else resolve(null);
             });
+            c.width = 0;
+            c.height = 0;
             if (jpgBlob) {
-              const baseName = (typeof getSanitizedFilename === 'function' ? getSanitizedFilename() : 'scan') || 'scan';
-              const shareFile = new File([jpgBlob], `${baseName}_p${idx + 1}.jpg`, { type: 'image/jpeg' });
-              const canShareFile = !navigator.canShare || navigator.canShare({ files: [shareFile] });
-              if (canShareFile) {
-                c.width = 0;
-                c.height = 0;
-                try {
-                  await navigator.share({ files: [shareFile], title: shareFile.name });
-                  showStatus(`已開啟第 ${idx + 1} 頁圖片分享選單。`, 'success');
+              const rotFile = new File([jpgBlob], `${baseName}_p${idx + 1}.jpg`, { type: 'image/jpeg' });
+              if (!navigator.canShare || navigator.canShare({ files: [rotFile] })) {
+                if (statusMessage) {
+                  statusMessage.className = 'text-xs font-semibold text-center py-2.5 px-3.5 rounded-xl fixed bottom-24 left-1/2 -translate-x-1/2 z-[70] max-w-sm w-[90%] shadow-lg bg-emerald-600 text-white flex items-center justify-between gap-2';
+                  statusMessage.innerHTML = `<span>第 ${idx + 1} 頁圖片已備妥</span><button type="button" id="tapToShareSingleImgBtn" class="px-3 py-1 rounded-lg bg-white text-emerald-800 font-bold text-xs shrink-0">分享 / 傳送</button>`;
+                  statusMessage.classList.remove('hidden');
+                  const btn = document.getElementById('tapToShareSingleImgBtn');
+                  if (btn) {
+                    btn.onclick = async () => {
+                      statusMessage.classList.add('hidden');
+                      try {
+                        await navigator.share({ files: [rotFile], title: rotFile.name });
+                      } catch (_) {}
+                    };
+                  }
                   return;
-                } catch (shareErr) {
-                  if (shareErr && shareErr.name === 'AbortError') return;
                 }
               }
             }
