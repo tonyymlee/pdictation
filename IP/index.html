@@ -9,7 +9,7 @@
   <meta http-equiv="Expires" content="0" />
   <script>
     (function () {
-      var APP_VERSION = '2026.12.05.151'; // 每次更新修改此版本號
+      var APP_VERSION = '2026.12.05.152'; // 每次更新修改此版本號
       var STORAGE_KEY = 'pdfmerge_app_version';
       var saved = null;
       try { saved = localStorage.getItem(STORAGE_KEY); } catch (_) {}
@@ -817,19 +817,26 @@
     </div>
 
     <div class="px-3.5 sm:px-4 py-3 bg-slate-900 border-t border-slate-800 space-y-2.5 shrink-0" style="padding-bottom: max(0.875rem, env(safe-area-inset-bottom));">
+      <div id="pdfPasteEmojiPickerBar" class="hidden max-w-xl mx-auto p-2 rounded-xl bg-slate-950/95 border border-slate-800">
+        <div id="pdfPasteEmojiList" class="flex flex-wrap items-center justify-center gap-1.5 max-h-36 overflow-y-auto overscroll-contain"></div>
+      </div>
+
       <input id="pdfPasteImgInput" type="file" accept="image/*" class="sr-only-file" tabindex="-1" aria-hidden="true" />
       <div class="max-w-xl mx-auto flex flex-wrap items-center justify-center gap-2">
-        <button id="pdfPastePickImgBtn" type="button" class="touch-btn px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors">
+        <button id="pdfPastePickImgBtn" type="button" class="touch-btn px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white border border-slate-600 text-xs font-bold inline-flex items-center gap-1.5 transition-colors">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
           </svg>
           <span>選擇圖片</span>
         </button>
-        <button id="pdfPasteClipboardBtn" type="button" class="touch-btn px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/50 text-xs font-bold inline-flex items-center gap-1.5 transition-colors">
+        <button id="pdfPasteClipboardBtn" type="button" class="touch-btn px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white border border-slate-600 text-xs font-bold inline-flex items-center gap-1.5 transition-colors">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
           </svg>
           <span>貼上剪貼簿圖片</span>
+        </button>
+        <button id="pdfPasteEmojiBtn" type="button" class="touch-btn px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white border border-slate-600 text-xs font-bold inline-flex items-center gap-1.5 transition-colors">
+          <span>Emoji</span>
         </button>
         <button id="pdfPasteRemoveSelectedBtn" type="button" class="hidden touch-btn px-3 py-1.5 rounded-xl bg-rose-950/70 hover:bg-rose-900 text-rose-300 border border-rose-700/60 text-xs font-semibold transition-colors">
           刪除選取圖片
