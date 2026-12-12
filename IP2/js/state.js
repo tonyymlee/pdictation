@@ -452,16 +452,15 @@
     let galleryItems = []; // { id, name, dataUrl, file? }
     let gallerySelectedIds = []; // 選取順序
 
-    // 推一層攔截，讓下一次系統返回觸發 popstate（支援 Chrome / Samsung Internet History Manipulation Intervention 與 Navigation API）
+    // 推一層攔截，讓下一次系統返回觸發 popstate 或攔截 traverse 導覽並顯示離開確認視窗
     let backTrapArmedWithGesture = false;
 
     function armBackTrap(force = false) {
       if (allowPageUnload) return;
       const hasActivation = !!(navigator.userActivation && navigator.userActivation.hasBeenActive);
-      // 若尚未有任何使用者操作，先前推入的 state 會被瀏覽器標記為 skippable；一旦 hasActivation 為 true，務必補推一次真正的 user-activated history entry
       if (backTrapArmedWithGesture && !force) return;
       try {
-        history.pushState({ pdfmerge: Date.now(), active: hasActivation }, '', location.href);
+        history.pushState({ pdfmergeTrap: Date.now(), active: hasActivation }, '', location.href);
         if (hasActivation) {
           backTrapArmedWithGesture = true;
         }
@@ -469,7 +468,6 @@
       historyLayer = 'main';
     }
 
-    // 現代 Android 瀏覽器（Samsung Internet / Chrome）要求使用者觸控／點擊過頁面後，history.pushState 才會計入返回鍵歷史紀錄
     ['pointerdown', 'touchstart', 'click', 'keydown'].forEach((evtName) => {
       window.addEventListener(evtName, () => {
         if (!allowPageUnload && !backTrapArmedWithGesture) {
@@ -478,11 +476,10 @@
       }, { capture: true, passive: true });
     });
 
-    // 開啟功能畫面時推一層（返回時關閉該畫面）
     function pushHistoryLayer(layer) {
       if (allowPageUnload) return;
       try {
-        history.pushState({ pdfmergeLayer: layer }, '', location.href);
+        history.pushState({ pdfmergeLayer: layer, ts: Date.now() }, '', location.href);
       } catch (_) {}
       historyLayer = layer;
     }
@@ -510,7 +507,6 @@
         exitConfirmOpen;
     }
 
-    // 僅隱藏 UI（給 popstate / 關閉用）
     function hideLiveCameraUIOnly() {
       stopLiveCameraStream();
       liveCameraModal.classList.add('hidden');
@@ -542,7 +538,6 @@
       galleryModal.classList.add('hidden');
     }
 
-    // UI 按鈕關閉功能畫面：直接隱藏 UI 並重新確保返回攔截層存在
     function closeModalByLayer(layer, fromPopstate) {
       if (layer === 'camera') hideLiveCameraUIOnly();
       else if (layer === 'crop') hideCropUIOnly();
@@ -565,7 +560,6 @@
     }
 
     function handleBackNavigationIntercept() {
-      // 1) 功能畫面 → 關閉並回到主畫面
       if (!liveCameraModal.classList.contains('hidden')) {
         hideLiveCameraUIOnly();
         armBackTrap(true);
@@ -604,14 +598,12 @@
         return;
       }
 
-      // 2) 離開確認已開著再按返回 → 當作 No（取消離開）
       if (exitConfirmOpen) {
         hideExitConfirm();
         armBackTrap(true);
         return;
       }
 
-      // 3) 主畫面返回 → 彈出確認，並立刻再推一層攔截（留在本頁）
       showExitConfirm();
       armBackTrap(true);
     }
@@ -623,22 +615,20 @@
       handleBackNavigationIntercept();
     });
 
-    // Chromium / Samsung Internet Navigation API 雙重攔截（確保返回鍵必定觸發視窗）
+    // Chromium / Samsung Internet Navigation API：當 e.cancelable 為真時呼叫 e.preventDefault() 取消離開，並立即顯示 #exitConfirmModal
     if (window.navigation && typeof window.navigation.addEventListener === 'function') {
       window.navigation.addEventListener('navigate', (e) => {
         if (allowPageUnload) return;
-        if (e.navigationType === 'traverse' && e.canIntercept) {
-          e.intercept({
-            handler() {
-              backTrapArmedWithGesture = false;
-              handleBackNavigationIntercept();
-            }
-          });
+        if (e.navigationType === 'traverse') {
+          if (e.cancelable) {
+            try { e.preventDefault(); } catch (_) {}
+          }
+          backTrapArmedWithGesture = false;
+          handleBackNavigationIntercept();
         }
       });
     }
 
-    // 初始化：推一層初始狀態，並在使用者首次觸控/點擊時自動補推 user-activated 攔截層
     armBackTrap(true);
 
     exitConfirmNoBtn.addEventListener('click', () => {
