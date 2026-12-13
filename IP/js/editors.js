@@ -1261,6 +1261,7 @@
       if (!clearInk && drawExistingOverlayImg) {
         ctx.drawImage(drawExistingOverlayImg, 0, 0, w, h);
       }
+      drawLastCanvasSize = { w, h };
     }
 
     async function openDrawModal(itemId) {
@@ -1722,10 +1723,56 @@
       });
     }
 
+    let drawLastCanvasSize = { w: 0, h: 0 };
     window.addEventListener('resize', () => {
-      if (drawModal && !drawModal.classList.contains('hidden') && drawBaseImg) {
-        // 視窗改變時重繪基底（不保留未套用筆跡，避免錯位）
-        fitDrawCanvas();
+      if (drawModal && !drawModal.classList.contains('hidden') && drawBaseImg && drawCanvas) {
+        // 手機虛擬鍵盤彈出／收起會觸發 resize：先保留目前畫布已燒錄的筆跡與文字，並等比例調整浮動文字框座標，避免第 1 個文字框消失！
+        const prevRect = drawCanvas.getBoundingClientRect();
+        const prevW = prevRect.width || drawLastCanvasSize.w || 0;
+        const prevH = prevRect.height || drawLastCanvasSize.h || 0;
+        let snapshotImg = null;
+        try {
+          if (drawCanvas.width > 0 && drawCanvas.height > 0) {
+            const snapUrl = drawCanvas.toDataURL('image/png');
+            snapshotImg = new Image();
+            snapshotImg.src = snapUrl;
+          }
+        } catch (_) {}
+
+        const applyResizedDraw = () => {
+          fitDrawCanvas(true);
+          const nextRect = drawCanvas.getBoundingClientRect();
+          const nextW = nextRect.width || 0;
+          const nextH = nextRect.height || 0;
+          if (snapshotImg && snapshotImg.complete && snapshotImg.naturalWidth > 0 && nextW > 0 && nextH > 0) {
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const ctx = drawCanvas.getContext('2d');
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.drawImage(snapshotImg, 0, 0, nextW, nextH);
+          }
+          if (drawTextOverlay && prevW > 0 && prevH > 0 && nextW > 0 && nextH > 0 && (Math.abs(nextW - prevW) > 1 || Math.abs(nextH - prevH) > 1)) {
+            const sx = nextW / prevW;
+            const sy = nextH / prevH;
+            drawTextOverlay.querySelectorAll('.draw-text-wrap').forEach((wrap) => {
+              const curL = parseFloat(wrap.style.left) || 0;
+              const curT = parseFloat(wrap.style.top) || 0;
+              wrap.style.left = `${Math.max(0, Math.round(curL * sx))}px`;
+              wrap.style.top = `${Math.max(0, Math.round(curT * sy))}px`;
+              const b = wrap.querySelector('.draw-text-box');
+              if (b && b.style.width) {
+                const bw = parseFloat(b.style.width) || 0;
+                if (bw > 0) b.style.width = `${Math.max(48, Math.round(bw * sx))}px`;
+              }
+            });
+          }
+          drawLastCanvasSize = { w: nextW, h: nextH };
+        };
+
+        if (snapshotImg && !snapshotImg.complete) {
+          snapshotImg.onload = applyResizedDraw;
+        } else {
+          applyResizedDraw();
+        }
       }
     });
 
