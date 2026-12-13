@@ -131,37 +131,44 @@
             const normScale = 255 / Math.max(120, paperRef);
             const normLum = curLum * normScale;
 
-            // 計算筆跡強度 inkStrength (0 = 純紙底/陰影, 1 = 清晰文字/彩色筆跡)
-            const lumInk = Math.max(0, Math.min(1, (238 - normLum) / 58));
-            const satInk = Math.max(0, Math.min(1, (curSat - 16) / 26));
+            // 計算筆跡強度 inkStrength（同時支援深色印刷字與淡色鉛筆筆跡：normLum 低於 245 即開始強化）
+            const lumDiff = 245 - normLum;
+            const rawLumInk = lumDiff <= 0 ? 0 : Math.min(1, lumDiff / 44);
+            // 提升淡鉛筆筆跡權重（gamma 曲線），讓淺灰筆畫不會被淡化
+            const lumInk = rawLumInk > 0 ? Math.pow(rawLumInk, 0.65) : 0;
+            const satInk = Math.max(0, Math.min(1, (curSat - 14) / 24));
             const inkStrength = Math.max(lumInk, satInk);
 
             let r = srcCopy[p] * normScale;
             let g = srcCopy[p + 1] * normScale;
             let b = srcCopy[p + 2] * normScale;
 
-            if (inkStrength <= 0.02) {
-              // 紙底與陰影區平滑過渡為純白
-              const whiteBlend = 1 - (inkStrength / 0.02) * 0.06;
+            if (inkStrength <= 0.015) {
+              // 純紙底與陰影區平滑過渡為純白
+              const whiteBlend = 1 - (inkStrength / 0.015) * 0.05;
               r = r * (1 - whiteBlend) + 255 * whiteBlend + brightness * 0.4;
               g = g * (1 - whiteBlend) + 255 * whiteBlend + brightness * 0.4;
               b = b * (1 - whiteBlend) + 255 * whiteBlend + brightness * 0.4;
             } else {
-              // 筆跡與紙底交界處使用平滑權重混合，避免灰色鋸齒與斑塊
-              if (x > 0 && x < w - 1 && y > 0 && y < h - 1 && sharpGain > 0 && inkStrength > 0.15) {
+              // 筆跡與紙底交界處銳利化（對淡鉛筆筆跡亦生效）
+              if (x > 0 && x < w - 1 && y > 0 && y < h - 1 && sharpGain > 0 && inkStrength > 0.08) {
                 const pL = (idx - 1) * 4, pR = (idx + 1) * 4, pU = (idx - w) * 4, pD = (idx + w) * 4;
                 const avgR = ((srcCopy[pL] + srcCopy[pR] + srcCopy[pU] + srcCopy[pD]) * 0.25) * normScale;
                 const avgG = ((srcCopy[pL + 1] + srcCopy[pR + 1] + srcCopy[pU + 1] + srcCopy[pD + 1]) * 0.25) * normScale;
                 const avgB = ((srcCopy[pL + 2] + srcCopy[pR + 2] + srcCopy[pU + 2] + srcCopy[pD + 2]) * 0.25) * normScale;
-                const sAmt = sharpGain * inkStrength;
+                const sAmt = sharpGain * (0.45 + 0.75 * inkStrength);
                 r += (r - avgR) * sAmt;
                 g += (g - avgG) * sAmt;
                 b += (b - avgB) * sAmt;
               }
 
-              // 依 inkStrength 漸進套用前景亮度偏移，並與白底平滑融合
-              const effectiveShift = fgBright * 0.75 * inkStrength + brightness * 0.35 * (1 - inkStrength);
-              const bgLift = Math.pow(1 - inkStrength, 1.6);
+              // 對淡鉛筆筆跡做非線性加深（gamma > 1），讓「文」(-12%) 與「深」(-28%) 明顯深黑清晰
+              const depthBoost = offsetVal < 0 ? (1 + (-offsetVal / 28) * 0.95) : 1;
+              const pencilDarken = Math.pow(inkStrength, 0.72) * depthBoost;
+              const darkPull = Math.min(115, pencilDarken * 68);
+
+              const effectiveShift = fgBright * 0.85 * inkStrength + brightness * 0.25 * (1 - inkStrength) - darkPull;
+              const bgLift = Math.pow(1 - inkStrength, 2.35);
               r = (r + effectiveShift) * (1 - bgLift) + 255 * bgLift;
               g = (g + effectiveShift) * (1 - bgLift) + 255 * bgLift;
               b = (b + effectiveShift) * (1 - bgLift) + 255 * bgLift;
