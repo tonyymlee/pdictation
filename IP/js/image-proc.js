@@ -1078,7 +1078,27 @@
       }
 
       if (hasOverlay) {
-        ctx.drawImage(overlayImg, 0, 0, outW, outH);
+        const effRectOv = cropQuad ? quadToBoundingRect(cropQuad) : cropRect;
+        if (usePerspective && cropQuad && overlayImg.naturalWidth && overlayImg.naturalHeight) {
+          // 透視校正時，先將完整尺寸 overlay 依相同四邊形裁切／拉正再疊加，避免整張壓縮進裁切框造成變形
+          const warpedOv = warpPerspectiveToCanvas(overlayImg, cropQuad, maxWorkDim);
+          if (warpedOv) {
+            ctx.drawImage(warpedOv, 0, 0, outW, outH);
+            warpedOv.width = 0;
+            warpedOv.height = 0;
+          } else {
+            ctx.drawImage(overlayImg, 0, 0, outW, outH);
+          }
+        } else if (effRectOv && overlayImg.naturalWidth && overlayImg.naturalHeight) {
+          // 矩形裁切時，僅取 overlay 對應裁切區域繪製到輸出畫布，保持貼圖／Emoji 原始 1:1 比例不拉伸
+          const osX = Math.max(0, Math.round(effRectOv.left * overlayImg.naturalWidth));
+          const osY = Math.max(0, Math.round(effRectOv.top * overlayImg.naturalHeight));
+          const osW = Math.max(1, Math.min(overlayImg.naturalWidth - osX, Math.round((effRectOv.right - effRectOv.left) * overlayImg.naturalWidth)));
+          const osH = Math.max(1, Math.min(overlayImg.naturalHeight - osY, Math.round((effRectOv.bottom - effRectOv.top) * overlayImg.naturalHeight)));
+          ctx.drawImage(overlayImg, osX, osY, osW, osH, 0, 0, outW, outH);
+        } else {
+          ctx.drawImage(overlayImg, 0, 0, outW, outH);
+        }
       }
 
       const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
