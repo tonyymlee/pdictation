@@ -199,6 +199,34 @@
       return null;
     }
 
+    function getCustomSingleTailSuffix(lang, label) {
+      const lab = String(label || '').trim().toLowerCase();
+      if ((lang === 'E' && lab === 'workbook') || label === '作業') {
+        return '_p';
+      }
+      return '';
+    }
+
+    function detectNumberedHwFromFilename(val) {
+      const v = stripAllEndTags(val || '').trim();
+      const cls = buildSubjectCharClass();
+      const m = v.match(new RegExp(`^([A-Za-z]{1,2}\\d{1,2})([${cls}])_(.+)$`));
+      if (!m) return null;
+      const prefix = m[1];
+      const lang = normalizeMatchedLang(m[2]);
+      const rest = m[3];
+
+      const singleMap = DEFAULT_APP_CONFIG.sub_single || {};
+      const keys = [`${lang}_${label}`, `${lang}_${lab}`, label, lab];
+      for (const k of keys) {
+        if (singleMap[k]) {
+          const opts = String(singleMap[k]).split(/[|;、]/).map((s) => s.trim()).filter(Boolean);
+          if (opts.length > 0) return opts;
+        }
+      }
+      return null;
+    }
+
     function detectNumberedHwFromFilename(val) {
       const v = stripAllEndTags(val || '').trim();
       const cls = buildSubjectCharClass();
