@@ -128,6 +128,12 @@
       ctx.drawImage(activeCropImg, 0, 0, drawW, drawH);
       ctx.filter = 'none';
 
+      // 若有手繪塗鴉層，先於編輯畫布預覽顯示
+      const curEditItem = images.find((i) => i.id === activeCropId);
+      if (curEditItem && curEditItem.rawDrawOverlayImg) {
+        ctx.drawImage(curEditItem.rawDrawOverlayImg, 0, 0, drawW, drawH);
+      }
+
       // 繪製貼圖圖層（直接在貼圖上顯示旋轉與縮放圓形按鈕）
       if (Array.isArray(cropDraftOverlays) && cropDraftOverlays.length > 0) {
         for (const ov of cropDraftOverlays) {
@@ -318,17 +324,75 @@
       cropDraftOverlays = [];
       cropSelectedOverlayId = null;
       cropOverlayDrag = null;
+
+      // 預覽含目前旋轉角度
+      const rotDeg = ((item.rotation || 0) % 360 + 360) % 360;
+      activeCropImg = await loadImageWithRotation(item.originalDataUrl, rotDeg);
+
+      item.rawDrawOverlayImg = null;
+      if (item.rawDrawOverlayDataUrl) {
+        try {
+          item.rawDrawOverlayImg = await loadImageWithRotation(item.rawDrawOverlayDataUrl, rotDeg);
+        } catch (_) {}
+      }
+
+      // 還原先前已貼上的 Emoji / 貼圖，讓重新開啟編輯視窗時可繼續移動、縮放、旋轉或刪除
+      if (Array.isArray(item.cropOverlays) && item.cropOverlays.length > 0) {
+        const rad = (rotDeg * Math.PI) / 180;
+        const cosR = Math.cos(rad);
+        const sinR = Math.sin(rad);
+        for (const savedOv of item.cropOverlays) {
+          if (!savedOv || !savedOv.dataUrl) continue;
+          try {
+            const ovImg = await loadImageElement(savedOv.dataUrl);
+            let xPct = Number(savedOv.xPct) || 25;
+            let yPct = Number(savedOv.yPct) || 25;
+            let wPct = Number(savedOv.wPct) || 35;
+            let ovRot = Number(savedOv.rotDeg) || 0;
+
+            if (rotDeg !== 0 && activeCropImg && activeCropImg.naturalWidth && activeCropImg.naturalHeight) {
+              const aspect = (ovImg.naturalHeight || 1) / Math.max(1, ovImg.naturalWidth || 1);
+              const swap = rotDeg === 90 || rotDeg === 270;
+              const unrotW = swap ? activeCropImg.naturalHeight : activeCropImg.naturalWidth;
+              const unrotH = swap ? activeCropImg.naturalWidth : activeCropImg.naturalHeight;
+              const owPx = unrotW * (wPct / 100);
+              const ohPx = owPx * aspect;
+              const cxNorm = (xPct / 100) + (owPx / 2) / unrotW;
+              const cyNorm = (yPct / 100) + (ohPx / 2) / unrotH;
+              const dx = cxNorm - 0.5;
+              const dy = cyNorm - 0.5;
+              const rcx = 0.5 + dx * cosR - dy * sinR;
+              const rcy = 0.5 + dx * sinR + dy * cosR;
+              wPct = (owPx / activeCropImg.naturalWidth) * 100;
+              xPct = (rcx - (owPx / 2) / activeCropImg.naturalWidth) * 100;
+              yPct = (rcy - (ohPx / 2) / activeCropImg.naturalHeight) * 100;
+              ovRot = (ovRot + rotDeg) % 360;
+            }
+
+            cropDraftOverlays.push({
+              id: savedOv.id || ('cov_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7)),
+              img: ovImg,
+              dataUrl: savedOv.dataUrl,
+              xPct,
+              yPct,
+              wPct,
+              rotDeg: ovRot
+            });
+          } catch (_) {}
+        }
+        if (cropDraftOverlays.length > 0) {
+          cropSelectedOverlayId = cropDraftOverlays[cropDraftOverlays.length - 1].id;
+        }
+      }
+
       const cpToolbar = document.getElementById('cropPasteToolbar');
-      if (cpToolbar) cpToolbar.classList.add('hidden');
+      if (cpToolbar) cpToolbar.classList.toggle('hidden', cropDraftOverlays.length === 0);
       const ceBar = document.getElementById('cropEmojiPickerBar');
       if (ceBar) ceBar.classList.add('hidden');
       syncCropPasteControls();
 
       cropModal.classList.remove('hidden');
       pushHistoryLayer('crop');
-
-      // 預覽含目前旋轉角度
-      activeCropImg = await loadImageWithRotation(item.originalDataUrl, item.rotation || 0);
 
       if (item.cropQuad && !(item.rotation % 360)) {
         activeCropQuad = cloneQuad(item.cropQuad);
@@ -961,51 +1025,82 @@
       const quadToUse = isFullFrame ? null : cloneQuad(activeCropQuad);
       const rectToUse = isFullFrame ? null : quadToBoundingRect(activeCropQuad);
 
-      const hasPastedOverlays = Array.isArray(cropDraftOverlays) && cropDraftOverlays.length > 0;
+    async function buildCombinedOverlayDataUrl(baseWidth, baseHeight, rawDrawUrl, overlaysArr) {
+      const hasRawDraw = !!rawDrawUrl;
+      const list = Array.isArray(overlaysArr) ? overlaysArr : [];
+      if (!hasRawDraw && list.length === 0) return null;
 
-      // 將貼圖／Emoji 合成至透明覆蓋層（與畫筆塗鴉層合併），在套用濾鏡「之後」才疊加，確保 Emoji 永遠保持原彩、不會在黑白／彩黑或匯出 JPG 時變灰！
-      let combinedOverlayDataUrl = images[idx].drawOverlayDataUrl || null;
-      if (hasPastedOverlays) {
-        const w = activeCropImg.naturalWidth;
-        const h = activeCropImg.naturalHeight;
-        const ovCanvas = document.createElement('canvas');
-        ovCanvas.width = w;
-        ovCanvas.height = h;
-        const ovCtx = ovCanvas.getContext('2d');
+      const ovCanvas = document.createElement('canvas');
+      ovCanvas.width = baseWidth;
+      ovCanvas.height = baseHeight;
+      const ovCtx = ovCanvas.getContext('2d');
 
-        if (combinedOverlayDataUrl) {
-          const prevOvImg = await loadImageWithRotation(combinedOverlayDataUrl, 0);
-          ovCtx.drawImage(prevOvImg, 0, 0, w, h);
-        }
-
-        for (const ov of cropDraftOverlays) {
-          if (!ov) continue;
-          let ovImg = ov.img;
-          if ((!ovImg || !ovImg.complete || !ovImg.naturalWidth) && ov.dataUrl) {
-            ovImg = await loadImageElement(ov.dataUrl);
-          }
-          if (!ovImg || !ovImg.naturalWidth) continue;
-
-          const ow = w * ((Number(ov.wPct) || 35) / 100);
-          const aspect = (ovImg.naturalHeight || 1) / Math.max(1, ovImg.naturalWidth || 1);
-          const oh = ow * aspect;
-          const ox = w * ((Number(ov.xPct) || 25) / 100);
-          const oy = h * ((Number(ov.yPct) || 25) / 100);
-          const cx = ox + ow / 2;
-          const cy = oy + oh / 2;
-          const deg = Number(ov.rotDeg) || 0;
-
-          ovCtx.save();
-          ovCtx.translate(cx, cy);
-          if (deg !== 0) ovCtx.rotate((deg * Math.PI) / 180);
-          ovCtx.drawImage(ovImg, -ow / 2, -oh / 2, ow, oh);
-          ovCtx.restore();
-        }
-
-        combinedOverlayDataUrl = ovCanvas.toDataURL('image/png');
-        ovCanvas.width = 0;
-        ovCanvas.height = 0;
+      if (hasRawDraw) {
+        try {
+          const prevDrawImg = await loadImageWithRotation(rawDrawUrl, 0);
+          ovCtx.drawImage(prevDrawImg, 0, 0, baseWidth, baseHeight);
+        } catch (_) {}
       }
+
+      for (const ov of list) {
+        if (!ov) continue;
+        let ovImg = ov.img;
+        if ((!ovImg || !ovImg.complete || !ovImg.naturalWidth) && ov.dataUrl) {
+          try {
+            ovImg = await loadImageElement(ov.dataUrl);
+            ov.img = ovImg;
+          } catch (_) {}
+        }
+        if (!ovImg || !ovImg.naturalWidth) continue;
+
+        const ow = baseWidth * ((Number(ov.wPct) || 35) / 100);
+        const aspect = (ovImg.naturalHeight || 1) / Math.max(1, ovImg.naturalWidth || 1);
+        const oh = ow * aspect;
+        const ox = baseWidth * ((Number(ov.xPct) || 25) / 100);
+        const oy = baseHeight * ((Number(ov.yPct) || 25) / 100);
+        const cx = ox + ow / 2;
+        const cy = oy + oh / 2;
+        const deg = Number(ov.rotDeg) || 0;
+
+        ovCtx.save();
+        ovCtx.translate(cx, cy);
+        if (deg !== 0) ovCtx.rotate((deg * Math.PI) / 180);
+        ovCtx.drawImage(ovImg, -ow / 2, -oh / 2, ow, oh);
+        ovCtx.restore();
+      }
+
+      const outUrl = ovCanvas.toDataURL('image/png');
+      ovCanvas.width = 0;
+      ovCanvas.height = 0;
+      return outUrl;
+    }
+
+      const savedCropOverlays = Array.isArray(cropDraftOverlays)
+        ? cropDraftOverlays.map((ov) => ({
+            id: ov.id,
+            dataUrl: ov.dataUrl,
+            xPct: ov.xPct,
+            yPct: ov.yPct,
+            wPct: ov.wPct,
+            rotDeg: ov.rotDeg || 0
+          }))
+        : [];
+      const hasPastedOverlays = savedCropOverlays.length > 0;
+
+      // 若頁面原本已有旋轉角度，先將手繪塗鴉層對齊至當前預覽角度
+      const prevRot = ((images[idx].rotation || 0) % 360 + 360) % 360;
+      let rawDrawUrl = images[idx].rawDrawOverlayDataUrl || null;
+      if (rawDrawUrl && prevRot !== 0) {
+        const rotDrawImg = await loadImageWithRotation(rawDrawUrl, prevRot);
+        rawDrawUrl = rotDrawImg.src;
+      }
+
+      const combinedOverlayDataUrl = await buildCombinedOverlayDataUrl(
+        activeCropImg.naturalWidth,
+        activeCropImg.naturalHeight,
+        rawDrawUrl,
+        cropDraftOverlays
+      );
 
       const overlayEl = combinedOverlayDataUrl
         ? await loadImageWithRotation(combinedOverlayDataUrl, 0)
@@ -1033,6 +1128,8 @@
         images[idx].cropRect = rectToUse;
         images[idx].cropQuad = isWarped ? quadToUse : null;
         images[idx].originalDataUrl = activeCropImg.src;
+        images[idx].rawDrawOverlayDataUrl = rawDrawUrl;
+        images[idx].cropOverlays = savedCropOverlays;
         images[idx].drawOverlayDataUrl = combinedOverlayDataUrl;
       }
 
@@ -1193,7 +1290,8 @@
         rot ? null : (item.cropQuad || null)
       );
       drawBaseImg = await loadImageElement(baseProcessed ? baseProcessed.dataUrl : item.dataUrl);
-      drawExistingOverlayImg = item.drawOverlayDataUrl ? await loadImageWithRotation(item.drawOverlayDataUrl, rot) : null;
+      const rawDrawSrc = item.rawDrawOverlayDataUrl !== undefined ? item.rawDrawOverlayDataUrl : (Array.isArray(item.cropOverlays) && item.cropOverlays.length > 0 ? null : item.drawOverlayDataUrl);
+      drawExistingOverlayImg = rawDrawSrc ? await loadImageWithRotation(rawDrawSrc, rot) : null;
 
       drawModal.classList.remove('hidden');
       pushHistoryLayer('draw');
@@ -1545,8 +1643,15 @@
             images[idx].cropQuad = null;
             images[idx].rotation = 0;
           }
-          images[idx].drawOverlayDataUrl = overlayDataUrl;
-          const overlayEl = await loadImageElement(overlayDataUrl);
+          images[idx].rawDrawOverlayDataUrl = overlayDataUrl;
+          const combinedFromDraw = await buildCombinedOverlayDataUrl(
+            origRotImg.naturalWidth,
+            origRotImg.naturalHeight,
+            overlayDataUrl,
+            images[idx].cropOverlays || []
+          );
+          images[idx].drawOverlayDataUrl = combinedFromDraw;
+          const overlayEl = combinedFromDraw ? await loadImageElement(combinedFromDraw) : null;
           const processed = processImageWithRectAndFilter(
             origRotImg,
             images[idx].cropRect,
