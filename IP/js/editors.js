@@ -1362,7 +1362,23 @@
         ctx.font = `bold ${fontSize}px "Noto Sans TC", "Inter", sans-serif`;
         ctx.textBaseline = 'top';
         ctx.lineJoin = 'round';
-        const lines = content.split('\n');
+        const maxTextW = Math.max(20, br.width - 16);
+        const rawLines = content.split('\n');
+        const lines = [];
+        rawLines.forEach((rawLine) => {
+          if (!rawLine) { lines.push(''); return; }
+          let cur = '';
+          for (const ch of rawLine) {
+            const test = cur + ch;
+            if (cur && ctx.measureText(test).width > maxTextW) {
+              lines.push(cur);
+              cur = ch;
+            } else {
+              cur = test;
+            }
+          }
+          if (cur) lines.push(cur);
+        });
         const lineH = fontSize * 1.25;
         lines.forEach((line, i) => {
           const ly = y + i * lineH;
@@ -1446,10 +1462,37 @@
         window.addEventListener('pointerup', onUp);
       });
 
-      // 右下：拖曳縮放字級（像截圖的角落把手）
+      // 右側中點：只調整文字框寬度（不改變字體高度）
+      const widthHandle = document.createElement('div');
+      widthHandle.className = 'draw-text-width-handle';
+      widthHandle.title = '拖曳調整寬度';
+      widthHandle.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5"><path d="M5 12h14M15 8l4 4-4 4M9 8l-4 4 4 4"/></svg>';
+      widthHandle.style.cssText = 'position:absolute;right:-12px;top:50%;transform:translateY(-50%);width:24px;height:24px;border-radius:999px;background:#10b981;border:2px solid #fff;cursor:ew-resize;touch-action:none;z-index:7;display:flex;align-items:center;justify-content:center;';
+      widthHandle.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const startX = e.clientX;
+        const startW = box.getBoundingClientRect().width;
+        const stageRect = drawStage ? drawStage.getBoundingClientRect() : null;
+        const wrapLeft = parseFloat(wrap.style.left) || 0;
+        const maxAllowedW = stageRect ? Math.max(48, stageRect.width - wrapLeft - 4) : Math.max(48, window.innerWidth * 0.85);
+        box.style.maxWidth = 'none';
+        const onMove = (ev) => {
+          const nextW = Math.max(48, Math.min(maxAllowedW, Math.round(startW + (ev.clientX - startX))));
+          box.style.width = `${nextW}px`;
+        };
+        const onUp = () => {
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+      });
+
+      // 右下：拖曳縮放字級（同時調整寬高與字體大小）
       const resizeHandle = document.createElement('div');
       resizeHandle.className = 'draw-text-handle';
-      resizeHandle.title = '拖曳調整大小';
+      resizeHandle.title = '拖曳調整字體大小';
       resizeHandle.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5"><path d="M21 15v6h-6M21 21L14 14M3 9V3h6M3 3l7 7"/></svg>';
       resizeHandle.style.cssText = 'position:absolute;right:-12px;bottom:-12px;width:24px;height:24px;border-radius:999px;background:#3b82f6;border:2px solid #fff;cursor:nwse-resize;touch-action:none;z-index:7;display:flex;align-items:center;justify-content:center;';
       resizeHandle.addEventListener('pointerdown', (e) => {
@@ -1484,6 +1527,7 @@
 
       wrap.appendChild(box);
       wrap.appendChild(moveHandle);
+      wrap.appendChild(widthHandle);
       wrap.appendChild(resizeHandle);
       drawTextOverlay.appendChild(wrap);
       activeTextBox = box;
