@@ -201,7 +201,7 @@
 
     function getCustomSingleTailSuffix(lang, label) {
       const lab = String(label || '').trim().toLowerCase();
-      if ((lang === 'E' && lab === 'workbook') || label === '作業') {
+      if ((lang === 'E' && lab === 'workbook') || label === '作業' || label === '作') {
         return '_p';
       }
       return '';
