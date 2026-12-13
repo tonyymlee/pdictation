@@ -159,12 +159,13 @@
             // 高通局部筆畫對比（細尺度均值 - 當前像素）：整片陰影區為 ~0，真正筆畫（含淡鉛筆）為正值！
             const strokeContrast = (fineMean - curLum) * normScale;
 
-            // 結合局部筆畫對比（抗陰影）與絕對暗度（保實心字/圖），濾除低頻陰影與紙紋雜訊
-            const edgeStroke = strokeContrast <= 5 ? 0 : Math.min(1, (strokeContrast - 5) / 28);
-            const deepSolid = normLum >= 175 ? 0 : Math.min(1, (175 - normLum) / 55);
+            // 提高低頻紙紋雜訊門檻（strokeContrast > 11 才視為筆畫，過濾紙張纖維與陰影邊緣顆粒）
+            const edgeStroke = strokeContrast <= 11 ? 0 : Math.min(1, (strokeContrast - 11) / 26);
+            const deepSolid = normLum >= 165 ? 0 : Math.min(1, (165 - normLum) / 50);
             const rawLumInk = Math.max(edgeStroke, deepSolid);
-            const lumInk = rawLumInk > 0 ? Math.pow(rawLumInk, 0.72) : 0;
-            const satInk = Math.max(0, Math.min(1, (curSat - 16) / 24));
+            const lumInk = rawLumInk > 0 ? Math.pow(rawLumInk, 0.78) : 0;
+            // 陰影偏藍灰（b - r 較高且低飽和）不當成彩色筆跡，僅保留真正高飽和紅/藍/彩筆
+            const satInk = (curSat <= 28) ? 0 : Math.min(1, (curSat - 28) / 28);
             const inkStrength = Math.max(lumInk, satInk);
 
             let r = srcCopy[p] * normScale;
@@ -204,6 +205,43 @@
             data[p]     = Math.max(0, Math.min(255, r));
             data[p + 1] = Math.max(0, Math.min(255, g));
             data[p + 2] = Math.max(0, Math.min(255, b));
+          }
+        }
+
+        // 3. 潔白淨化：清除陰影區殘留的孤立淺灰紙紋雜點（若 2px 內沒有真正深色文字核心 <= 145，直接漂白為 255 純白）
+        const outLum = new Uint8Array(len);
+        for (let i = 0, p = 0; i < len; i++, p += 4) {
+          outLum[i] = (data[p] * 77 + data[p + 1] * 150 + data[p + 2] * 29) >> 8;
+        }
+        for (let y = 0; y < h; y++) {
+          const row = y * w;
+          const y0 = Math.max(0, y - 2);
+          const y1 = Math.min(h - 1, y + 2);
+          for (let x = 0; x < w; x++) {
+            const idx = row + x;
+            const v = outLum[idx];
+            if (v > 145 && v < 255) {
+              const p = idx * 4;
+              const mx = Math.max(data[p], data[p + 1], data[p + 2]);
+              const mn = Math.min(data[p], data[p + 1], data[p + 2]);
+              // 保留彩色螢光/紅藍筆跡
+              if (mx - mn > 26) continue;
+              const x0 = Math.max(0, x - 2);
+              const x1 = Math.min(w - 1, x + 2);
+              let hasDarkCore = false;
+              for (let ny = y0; ny <= y1 && !hasDarkCore; ny++) {
+                const nRow = ny * w;
+                for (let nx = x0; nx <= x1; nx++) {
+                  if (outLum[nRow + nx] <= 145) {
+                    hasDarkCore = true;
+                    break;
+                  }
+                }
+              }
+              if (!hasDarkCore) {
+                data[p] = data[p + 1] = data[p + 2] = 255;
+              }
+            }
           }
         }
         return;
