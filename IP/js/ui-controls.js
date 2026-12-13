@@ -208,6 +208,14 @@
       const lang = normalizeMatchedLang(m[2]);
       const rest = m[3];
 
+    function getCustomSingleTailSuffix(lang, label) {
+      const lab = String(label || '').trim().toLowerCase();
+      if ((lang === 'E' && lab === 'workbook') || label === '作業') {
+        return '_p';
+      }
+      return '';
+    }
+
       const singleMap = DEFAULT_APP_CONFIG.sub_single || {};
       for (const [mapKey, specStr] of Object.entries(singleMap)) {
         const opts = String(specStr || '').split(/[|;、]/).map((s) => s.trim()).filter(Boolean);
@@ -220,12 +228,13 @@
           label = km[2];
         }
         if (targetLang && targetLang !== lang) continue;
-        const re = new RegExp(`^${escapeRegexStr(label)}(?:_?(.+))?$`, 'i');
+        const tailSuffix = getCustomSingleTailSuffix(lang, label);
+        const re = new RegExp(`^${escapeRegexStr(label)}(?:_?(.+?))?(?:${escapeRegexStr(tailSuffix)})?$`, 'i');
         const mm = rest.match(re);
         if (mm) {
           const matchedOpt = mm[1] ? opts.find((o) => o.toLowerCase() === mm[1].toLowerCase()) : null;
           const activeOpt = matchedOpt || opts[0];
-          return { prefix, lang, label, options: opts, activeNum: activeOpt, rowType: 'sub' };
+          return { prefix, lang, label, options: opts, activeNum: activeOpt, rowType: 'sub', tailSuffix };
         }
       }
 
@@ -760,8 +769,9 @@
       if (!info) return;
       const code = filenameLangCode(info.lang);
       const lab = filenameLabelForCode(info.label);
+      const tailSuffix = info.tailSuffix || getCustomSingleTailSuffix(info.lang, info.label);
       const endTag = getActiveEndTag();
-      const base = `${info.prefix}${code}_${lab}${numVal}`;
+      const base = `${info.prefix}${code}_${lab}${numVal}${tailSuffix}`;
       pdfFilenameInput.value = endTag ? `${base}_${endTag}` : base;
       filenameManuallyEdited = true;
       showFilenameShortcuts(info.lang);
@@ -854,12 +864,13 @@
       const customSingleOpts = findCustomSingleSubOptions(lang, label, lab);
       if (customSingleOpts) {
         const firstOpt = customSingleOpts[0];
-        const base = `${prefix}${code}_${lab}${firstOpt}`;
+        const tailSuffix = getCustomSingleTailSuffix(lang, label);
+        const base = `${prefix}${code}_${lab}${firstOpt}${tailSuffix}`;
         pdfFilenameInput.value = endTag ? `${base}_${endTag}` : base;
         filenameManuallyEdited = true;
         showFilenameShortcuts(lang);
         highlightActiveMainShortcut(lang, label);
-        renderNumberedHwShortcuts({ prefix, lang, label, options: customSingleOpts, activeNum: firstOpt, rowType: 'sub' });
+        renderNumberedHwShortcuts({ prefix, lang, label, options: customSingleOpts, activeNum: firstOpt, rowType: 'sub', tailSuffix });
         syncEndTagButtons();
         invalidatePdfCache();
         return;
@@ -2658,4 +2669,3 @@ brightnessSlider.addEventListener('input', () => {
         }
       });
     }
-
