@@ -49,8 +49,8 @@
           satArr[i] = mx - mn;
         }
 
-        // 1. 區塊紙面基準估計（取每個網格區塊內較亮像素的第 80 百分位數，避免被文字與陰影拉低）
-        const gridStep = Math.max(16, Math.round(Math.min(w, h) * 0.035));
+        // 1. 細網格紙面基準估計（取第 72 百分位數，讓陰影交界與邊緣暗帶也能被準確追蹤，不會誤當成筆跡）
+        const gridStep = Math.max(12, Math.round(Math.min(w, h) * 0.022));
         const gw = Math.max(1, Math.ceil(w / gridStep));
         const gh = Math.max(1, Math.ceil(h / gridStep));
         const gridPaper = new Float32Array(gw * gh);
@@ -71,10 +71,10 @@
             }
             if (cellVals.length > 0) {
               cellVals.sort((a, b) => a - b);
-              const qIdx = Math.min(cellVals.length - 1, Math.floor(cellVals.length * 0.80));
-              gridPaper[gy * gw + gx] = Math.max(135, cellVals[qIdx]);
+              const qIdx = Math.min(cellVals.length - 1, Math.floor(cellVals.length * 0.72));
+              gridPaper[gy * gw + gx] = Math.max(115, cellVals[qIdx]);
             } else {
-              gridPaper[gy * gw + gx] = 225;
+              gridPaper[gy * gw + gx] = 220;
             }
           }
         }
@@ -99,8 +99,23 @@
           }
         }
 
+        // 2. 細尺度局部背景積分圖（半徑 ~8px，用來區分「細窄筆畫」與「大面積紙面陰影/紙紋」）
+        const w1 = w + 1;
+        const lumSat = new Int32Array(w1 * (h + 1));
+        for (let y = 0; y < h; y++) {
+          let rowSum = 0;
+          const srcRow = y * w;
+          const prevSatRow = y * w1;
+          const curSatRow = (y + 1) * w1;
+          for (let x = 0; x < w; x++) {
+            rowSum += lum[srcRow + x];
+            lumSat[curSatRow + x + 1] = lumSat[prevSatRow + x + 1] + rowSum;
+          }
+        }
+        const fineR = Math.max(6, Math.round(Math.min(w, h) * 0.009));
+
         const srcCopy = new Uint8ClampedArray(data);
-        const sharpGain = sharpness > 0 ? (sharpness / 100) * 0.65 : 0.25;
+        const sharpGain = sharpness > 0 ? (sharpness / 100) * 0.72 : 0.25;
         const fgBright = brightness + offsetVal;
 
         for (let y = 0; y < h; y++) {
@@ -109,6 +124,11 @@
           const gy0 = Math.floor(fy);
           const gy1 = Math.min(gh - 1, gy0 + 1);
           const wy = fy - gy0;
+
+          const fy0 = Math.max(0, y - fineR);
+          const fy1 = Math.min(h, y + fineR + 1);
+          const fsatY0 = fy0 * w1;
+          const fsatY1 = fy1 * w1;
 
           for (let x = 0; x < w; x++) {
             const idx = row + x;
@@ -124,31 +144,38 @@
             const p11 = smoothPaper[gy1 * gw + gx1];
             const paperRef = (p00 * (1 - wx) + p10 * wx) * (1 - wy) + (p01 * (1 - wx) + p11 * wx) * wy;
 
+            const fx0 = Math.max(0, x - fineR);
+            const fx1 = Math.min(w, x + fineR + 1);
+            const fineArea = Math.max(1, (fx1 - fx0) * (fy1 - fy0));
+            const fineMean = (lumSat[fsatY1 + fx1] - lumSat[fsatY0 + fx1] - lumSat[fsatY1 + fx0] + lumSat[fsatY0 + fx0]) / fineArea;
+
             const curLum = lum[idx];
             const curSat = satArr[idx];
 
-            // 連續白平衡正規化：將局部紙面亮度平滑拉伸至 255，徹底消除灰色陰影斑塊斷層
-            const normScale = 255 / Math.max(120, paperRef);
+            // 連續白平衡正規化：將局部紙面亮度平滑拉伸至 255
+            const normScale = 255 / Math.max(115, paperRef);
             const normLum = curLum * normScale;
 
-            // 計算筆跡強度 inkStrength（同時支援深色印刷字與淡色鉛筆筆跡：normLum 低於 245 即開始強化）
-            const lumDiff = 245 - normLum;
-            const rawLumInk = lumDiff <= 0 ? 0 : Math.min(1, lumDiff / 44);
-            // 提升淡鉛筆筆跡權重（gamma 曲線），讓淺灰筆畫不會被淡化
-            const lumInk = rawLumInk > 0 ? Math.pow(rawLumInk, 0.65) : 0;
-            const satInk = Math.max(0, Math.min(1, (curSat - 14) / 24));
+            // 高通局部筆畫對比（細尺度均值 - 當前像素）：整片陰影區為 ~0，真正筆畫（含淡鉛筆）為正值！
+            const strokeContrast = (fineMean - curLum) * normScale;
+
+            // 結合局部筆畫對比（抗陰影）與絕對暗度（保實心字/圖），濾除低頻陰影與紙紋雜訊
+            const edgeStroke = strokeContrast <= 5 ? 0 : Math.min(1, (strokeContrast - 5) / 28);
+            const deepSolid = normLum >= 175 ? 0 : Math.min(1, (175 - normLum) / 55);
+            const rawLumInk = Math.max(edgeStroke, deepSolid);
+            const lumInk = rawLumInk > 0 ? Math.pow(rawLumInk, 0.72) : 0;
+            const satInk = Math.max(0, Math.min(1, (curSat - 16) / 24));
             const inkStrength = Math.max(lumInk, satInk);
 
             let r = srcCopy[p] * normScale;
             let g = srcCopy[p + 1] * normScale;
             let b = srcCopy[p + 2] * normScale;
 
-            if (inkStrength <= 0.015) {
-              // 純紙底與陰影區平滑過渡為純白
-              const whiteBlend = 1 - (inkStrength / 0.015) * 0.05;
-              r = r * (1 - whiteBlend) + 255 * whiteBlend + brightness * 0.4;
-              g = g * (1 - whiteBlend) + 255 * whiteBlend + brightness * 0.4;
-              b = b * (1 - whiteBlend) + 255 * whiteBlend + brightness * 0.4;
+            if (inkStrength <= 0.02) {
+              // 純紙底與整片陰影區漂白為乾淨純白
+              r = 255;
+              g = 255;
+              b = 255;
             } else {
               // 筆跡與紙底交界處銳利化（對淡鉛筆筆跡亦生效）
               if (x > 0 && x < w - 1 && y > 0 && y < h - 1 && sharpGain > 0 && inkStrength > 0.08) {
@@ -162,13 +189,13 @@
                 b += (b - avgB) * sAmt;
               }
 
-              // 對淡鉛筆筆跡做非線性加深（gamma > 1），讓「文」(-12%) 與「深」(-28%) 明顯深黑清晰
+              // 對淡鉛筆筆跡做非線性加深，讓「文」(-12%) 與「深」(-28%) 明顯深黑清晰
               const depthBoost = offsetVal < 0 ? (1 + (-offsetVal / 28) * 0.95) : 1;
               const pencilDarken = Math.pow(inkStrength, 0.72) * depthBoost;
               const darkPull = Math.min(115, pencilDarken * 68);
 
               const effectiveShift = fgBright * 0.85 * inkStrength + brightness * 0.25 * (1 - inkStrength) - darkPull;
-              const bgLift = Math.pow(1 - inkStrength, 2.35);
+              const bgLift = Math.pow(1 - inkStrength, 2.25);
               r = (r + effectiveShift) * (1 - bgLift) + 255 * bgLift;
               g = (g + effectiveShift) * (1 - bgLift) + 255 * bgLift;
               b = (b + effectiveShift) * (1 - bgLift) + 255 * bgLift;
