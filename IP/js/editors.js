@@ -962,16 +962,57 @@
       const rectToUse = isFullFrame ? null : quadToBoundingRect(activeCropQuad);
 
       const hasPastedOverlays = Array.isArray(cropDraftOverlays) && cropDraftOverlays.length > 0;
-      const composited = hasPastedOverlays
-        ? await compositeCropDraftOverlaysOntoImage(activeCropImg)
-        : { imgEl: activeCropImg, dataUrl: activeCropImg.src };
 
-      const overlayEl = images[idx].drawOverlayDataUrl
-        ? await loadImageWithRotation(images[idx].drawOverlayDataUrl, 0)
+      // 將貼圖／Emoji 合成至透明覆蓋層（與畫筆塗鴉層合併），在套用濾鏡「之後」才疊加，確保 Emoji 永遠保持原彩、不會在黑白／彩黑或匯出 JPG 時變灰！
+      let combinedOverlayDataUrl = images[idx].drawOverlayDataUrl || null;
+      if (hasPastedOverlays) {
+        const w = activeCropImg.naturalWidth;
+        const h = activeCropImg.naturalHeight;
+        const ovCanvas = document.createElement('canvas');
+        ovCanvas.width = w;
+        ovCanvas.height = h;
+        const ovCtx = ovCanvas.getContext('2d');
+
+        if (combinedOverlayDataUrl) {
+          const prevOvImg = await loadImageWithRotation(combinedOverlayDataUrl, 0);
+          ovCtx.drawImage(prevOvImg, 0, 0, w, h);
+        }
+
+        for (const ov of cropDraftOverlays) {
+          if (!ov) continue;
+          let ovImg = ov.img;
+          if ((!ovImg || !ovImg.complete || !ovImg.naturalWidth) && ov.dataUrl) {
+            ovImg = await loadImageElement(ov.dataUrl);
+          }
+          if (!ovImg || !ovImg.naturalWidth) continue;
+
+          const ow = w * ((Number(ov.wPct) || 35) / 100);
+          const aspect = (ovImg.naturalHeight || 1) / Math.max(1, ovImg.naturalWidth || 1);
+          const oh = ow * aspect;
+          const ox = w * ((Number(ov.xPct) || 25) / 100);
+          const oy = h * ((Number(ov.yPct) || 25) / 100);
+          const cx = ox + ow / 2;
+          const cy = oy + oh / 2;
+          const deg = Number(ov.rotDeg) || 0;
+
+          ovCtx.save();
+          ovCtx.translate(cx, cy);
+          if (deg !== 0) ovCtx.rotate((deg * Math.PI) / 180);
+          ovCtx.drawImage(ovImg, -ow / 2, -oh / 2, ow, oh);
+          ovCtx.restore();
+        }
+
+        combinedOverlayDataUrl = ovCanvas.toDataURL('image/png');
+        ovCanvas.width = 0;
+        ovCanvas.height = 0;
+      }
+
+      const overlayEl = combinedOverlayDataUrl
+        ? await loadImageWithRotation(combinedOverlayDataUrl, 0)
         : null;
 
       const processed = processImageWithRectAndFilter(
-        composited.imgEl,
+        activeCropImg,
         rectToUse,
         activeCropFilter,
         globalBrightness + (images[idx].brightnessOffset || 0),
@@ -991,9 +1032,8 @@
         images[idx].rotation = 0;
         images[idx].cropRect = rectToUse;
         images[idx].cropQuad = isWarped ? quadToUse : null;
-        if (composited.dataUrl) {
-          images[idx].originalDataUrl = composited.dataUrl;
-        }
+        images[idx].originalDataUrl = activeCropImg.src;
+        images[idx].drawOverlayDataUrl = combinedOverlayDataUrl;
       }
 
       cropDraftOverlays = [];
@@ -1584,4 +1624,3 @@
         }
       });
     }
-
