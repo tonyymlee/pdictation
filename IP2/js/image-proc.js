@@ -49,8 +49,8 @@
           satArr[i] = mx - mn;
         }
 
-        // 1. 區塊紙面基準估計（取每個網格區塊內較亮像素的第 80 百分位數，避免被文字與陰影拉低）
-        const gridStep = Math.max(16, Math.round(Math.min(w, h) * 0.035));
+        // 1. 細網格紙面基準估計（取第 72 百分位數，讓陰影交界與邊緣暗帶也能被準確追蹤，不會誤當成筆跡）
+        const gridStep = Math.max(12, Math.round(Math.min(w, h) * 0.022));
         const gw = Math.max(1, Math.ceil(w / gridStep));
         const gh = Math.max(1, Math.ceil(h / gridStep));
         const gridPaper = new Float32Array(gw * gh);
@@ -71,10 +71,10 @@
             }
             if (cellVals.length > 0) {
               cellVals.sort((a, b) => a - b);
-              const qIdx = Math.min(cellVals.length - 1, Math.floor(cellVals.length * 0.80));
-              gridPaper[gy * gw + gx] = Math.max(135, cellVals[qIdx]);
+              const qIdx = Math.min(cellVals.length - 1, Math.floor(cellVals.length * 0.72));
+              gridPaper[gy * gw + gx] = Math.max(115, cellVals[qIdx]);
             } else {
-              gridPaper[gy * gw + gx] = 225;
+              gridPaper[gy * gw + gx] = 220;
             }
           }
         }
@@ -99,9 +99,29 @@
           }
         }
 
+        // 2. 細尺度局部背景積分圖（半徑 ~8px，用來區分「細窄筆畫」與「大面積紙面陰影/紙紋」）
+        const w1 = w + 1;
+        const lumSat = new Int32Array(w1 * (h + 1));
+        for (let y = 0; y < h; y++) {
+          let rowSum = 0;
+          const srcRow = y * w;
+          const prevSatRow = y * w1;
+          const curSatRow = (y + 1) * w1;
+          for (let x = 0; x < w; x++) {
+            rowSum += lum[srcRow + x];
+            lumSat[curSatRow + x + 1] = lumSat[prevSatRow + x + 1] + rowSum;
+          }
+        }
+        const fineR = Math.max(6, Math.round(Math.min(w, h) * 0.009));
+
         const srcCopy = new Uint8ClampedArray(data);
-        const sharpGain = sharpness > 0 ? (sharpness / 100) * 0.65 : 0.25;
+        const sharpGain = sharpness > 0 ? (sharpness / 100) * 0.78 : 0.25;
         const fgBright = brightness + offsetVal;
+
+        // 預先計算全圖筆跡強度與水平/垂直連續性，區分「鉛筆/手寫筆畫（多向連續、筆觸略粗或有轉折）」與「單一方向極細印刷橫線」
+        const inkStrengthArr = new Float32Array(len);
+        const normScaleArr = new Float32Array(len);
+        const isPencilLikeArr = new Uint8Array(len);
 
         for (let y = 0; y < h; y++) {
           const row = y * w;
@@ -110,9 +130,13 @@
           const gy1 = Math.min(gh - 1, gy0 + 1);
           const wy = fy - gy0;
 
+          const fy0 = Math.max(0, y - fineR);
+          const fy1 = Math.min(h, y + fineR + 1);
+          const fsatY0 = fy0 * w1;
+          const fsatY1 = fy1 * w1;
+
           for (let x = 0; x < w; x++) {
             const idx = row + x;
-            const p = idx * 4;
             const fx = Math.min(gw - 1, Math.max(0, x / gridStep - 0.5));
             const gx0 = Math.floor(fx);
             const gx1 = Math.min(gw - 1, gx0 + 1);
@@ -124,44 +148,115 @@
             const p11 = smoothPaper[gy1 * gw + gx1];
             const paperRef = (p00 * (1 - wx) + p10 * wx) * (1 - wy) + (p01 * (1 - wx) + p11 * wx) * wy;
 
+            const fx0 = Math.max(0, x - fineR);
+            const fx1 = Math.min(w, x + fineR + 1);
+            const fineArea = Math.max(1, (fx1 - fx0) * (fy1 - fy0));
+            const fineMean = (lumSat[fsatY1 + fx1] - lumSat[fsatY0 + fx1] - lumSat[fsatY1 + fx0] + lumSat[fsatY0 + fx0]) / fineArea;
+
             const curLum = lum[idx];
             const curSat = satArr[idx];
 
-            // 連續白平衡正規化：將局部紙面亮度平滑拉伸至 255，徹底消除灰色陰影斑塊斷層
-            const normScale = 255 / Math.max(120, paperRef);
+            const normScale = 255 / Math.max(115, paperRef);
+            normScaleArr[idx] = normScale;
             const normLum = curLum * normScale;
 
-            // 計算筆跡強度 inkStrength (0 = 純紙底/陰影, 1 = 清晰文字/彩色筆跡)
-            const lumInk = Math.max(0, Math.min(1, (238 - normLum) / 58));
-            const satInk = Math.max(0, Math.min(1, (curSat - 16) / 26));
+            // 高通局部筆畫對比（細尺度均值 - 當前像素）
+            const strokeContrast = (fineMean - curLum) * normScale;
+
+            // 同時比較水平與垂直局部對比，辨識鉛筆筆跡（含淡鉛筆顆粒）與純橫線
+            let hDrop = 0, vDrop = 0;
+            if (x > 2 && x < w - 3 && y > 2 && y < h - 3) {
+              const hAvg = (lum[idx - 3] + lum[idx + 3]) * 0.5;
+              const vAvg = (lum[idx - w * 3] + lum[idx + w * 3]) * 0.5;
+              hDrop = (hAvg - curLum) * normScale;
+              vDrop = (vAvg - curLum) * normScale;
+            }
+
+            // 鉛筆筆跡：水平或斜向/垂直均有對比（hDrop > 6），且非純水平單像素印刷格線
+            const isRuledLineOnly = (hDrop < 5 && vDrop > 10 && normLum > 135);
+            const edgeThresh = isRuledLineOnly ? 13 : 7.5;
+            const edgeStroke = strokeContrast <= edgeThresh ? 0 : Math.min(1, (strokeContrast - edgeThresh) / 24);
+            const deepSolid = normLum >= 165 ? 0 : Math.min(1, (165 - normLum) / 50);
+            const rawLumInk = Math.max(edgeStroke, deepSolid);
+            const lumInk = rawLumInk > 0 ? Math.pow(rawLumInk, 0.72) : 0;
+            const satInk = (curSat <= 28) ? 0 : Math.min(1, (curSat - 28) / 28);
             const inkStrength = Math.max(lumInk, satInk);
+
+            inkStrengthArr[idx] = inkStrength;
+            // 標記鉛筆／手寫筆跡像素（非純橫線、非高飽和紅藍批改）
+            if (inkStrength > 0.04 && !isRuledLineOnly && satInk < 0.35 && normLum > 45) {
+              isPencilLikeArr[idx] = 1;
+            }
+          }
+        }
+
+        // 2b. 鉛筆筆畫連通強化：若鄰近 2px 內有清晰鉛筆筆畫（inkStrength > 0.25），
+        //     將同筆畫中斷開的淺灰石墨顆粒（strokeContrast > 4.5）一併接續並提高權重，讓鉛筆字連貫不碎裂！
+        for (let y = 2; y < h - 2; y++) {
+          const row = y * w;
+          for (let x = 2; x < w - 2; x++) {
+            const idx = row + x;
+            const curInk = inkStrengthArr[idx];
+            if (curInk > 0.02 && curInk < 0.55 && isPencilLikeArr[idx]) {
+              let strongNeighbors = 0;
+              let maxNeighborInk = 0;
+              for (let dy = -2; dy <= 2; dy++) {
+                const nRow = (y + dy) * w;
+                for (let dx = -2; dx <= 2; dx++) {
+                  if (dx === 0 && dy === 0) continue;
+                  const nIdx = nRow + (x + dx);
+                  if (isPencilLikeArr[nIdx] && inkStrengthArr[nIdx] > 0.26) {
+                    strongNeighbors++;
+                    if (inkStrengthArr[nIdx] > maxNeighborInk) maxNeighborInk = inkStrengthArr[nIdx];
+                  }
+                }
+              }
+              if (strongNeighbors >= 2) {
+                inkStrengthArr[idx] = Math.min(1, Math.max(curInk * 1.45, maxNeighborInk * 0.78));
+              }
+            }
+          }
+        }
+
+        for (let y = 0; y < h; y++) {
+          const row = y * w;
+          for (let x = 0; x < w; x++) {
+            const idx = row + x;
+            const p = idx * 4;
+            const normScale = normScaleArr[idx];
+            const inkStrength = inkStrengthArr[idx];
 
             let r = srcCopy[p] * normScale;
             let g = srcCopy[p + 1] * normScale;
             let b = srcCopy[p + 2] * normScale;
 
             if (inkStrength <= 0.02) {
-              // 紙底與陰影區平滑過渡為純白
-              const whiteBlend = 1 - (inkStrength / 0.02) * 0.06;
-              r = r * (1 - whiteBlend) + 255 * whiteBlend + brightness * 0.4;
-              g = g * (1 - whiteBlend) + 255 * whiteBlend + brightness * 0.4;
-              b = b * (1 - whiteBlend) + 255 * whiteBlend + brightness * 0.4;
+              // 純紙底與整片陰影區漂白為乾淨純白
+              r = 255;
+              g = 255;
+              b = 255;
             } else {
-              // 筆跡與紙底交界處使用平滑權重混合，避免灰色鋸齒與斑塊
-              if (x > 0 && x < w - 1 && y > 0 && y < h - 1 && sharpGain > 0 && inkStrength > 0.15) {
+              // 筆跡與紙底交界處銳利化（對鉛筆筆跡加強邊緣收斂）
+              if (x > 0 && x < w - 1 && y > 0 && y < h - 1 && sharpGain > 0 && inkStrength > 0.06) {
                 const pL = (idx - 1) * 4, pR = (idx + 1) * 4, pU = (idx - w) * 4, pD = (idx + w) * 4;
                 const avgR = ((srcCopy[pL] + srcCopy[pR] + srcCopy[pU] + srcCopy[pD]) * 0.25) * normScale;
                 const avgG = ((srcCopy[pL + 1] + srcCopy[pR + 1] + srcCopy[pU + 1] + srcCopy[pD + 1]) * 0.25) * normScale;
                 const avgB = ((srcCopy[pL + 2] + srcCopy[pR + 2] + srcCopy[pU + 2] + srcCopy[pD + 2]) * 0.25) * normScale;
-                const sAmt = sharpGain * inkStrength;
+                const pencilSharpMul = isPencilLikeArr[idx] ? 1.28 : 1.0;
+                const sAmt = sharpGain * pencilSharpMul * (0.48 + 0.78 * inkStrength);
                 r += (r - avgR) * sAmt;
                 g += (g - avgG) * sAmt;
                 b += (b - avgB) * sAmt;
               }
 
-              // 依 inkStrength 漸進套用前景亮度偏移，並與白底平滑融合
-              const effectiveShift = fgBright * 0.75 * inkStrength + brightness * 0.35 * (1 - inkStrength);
-              const bgLift = Math.pow(1 - inkStrength, 1.6);
+              // 專屬鉛筆筆跡加深：只對鉛筆／手寫筆跡額外加深，不加重筆記本橫線與陰影背景
+              const depthBoost = offsetVal < 0 ? (1 + (-offsetVal / 28) * 0.95) : 1;
+              const pencilOnlyBoost = isPencilLikeArr[idx] ? 1.38 : 1.0;
+              const pencilDarken = Math.pow(inkStrength, 0.68) * depthBoost * pencilOnlyBoost;
+              const darkPull = Math.min(138, pencilDarken * 76);
+
+              const effectiveShift = fgBright * 0.85 * inkStrength + brightness * 0.25 * (1 - inkStrength) - darkPull;
+              const bgLift = Math.pow(1 - inkStrength, isPencilLikeArr[idx] ? 2.65 : 2.25);
               r = (r + effectiveShift) * (1 - bgLift) + 255 * bgLift;
               g = (g + effectiveShift) * (1 - bgLift) + 255 * bgLift;
               b = (b + effectiveShift) * (1 - bgLift) + 255 * bgLift;
@@ -170,6 +265,43 @@
             data[p]     = Math.max(0, Math.min(255, r));
             data[p + 1] = Math.max(0, Math.min(255, g));
             data[p + 2] = Math.max(0, Math.min(255, b));
+          }
+        }
+
+        // 3. 潔白淨化：清除陰影區殘留的孤立淺灰紙紋雜點（若 2px 內沒有真正深色文字核心 <= 145，直接漂白為 255 純白）
+        const outLum = new Uint8Array(len);
+        for (let i = 0, p = 0; i < len; i++, p += 4) {
+          outLum[i] = (data[p] * 77 + data[p + 1] * 150 + data[p + 2] * 29) >> 8;
+        }
+        for (let y = 0; y < h; y++) {
+          const row = y * w;
+          const y0 = Math.max(0, y - 2);
+          const y1 = Math.min(h - 1, y + 2);
+          for (let x = 0; x < w; x++) {
+            const idx = row + x;
+            const v = outLum[idx];
+            if (v > 145 && v < 255) {
+              const p = idx * 4;
+              const mx = Math.max(data[p], data[p + 1], data[p + 2]);
+              const mn = Math.min(data[p], data[p + 1], data[p + 2]);
+              // 保留彩色螢光/紅藍筆跡
+              if (mx - mn > 26) continue;
+              const x0 = Math.max(0, x - 2);
+              const x1 = Math.min(w - 1, x + 2);
+              let hasDarkCore = false;
+              for (let ny = y0; ny <= y1 && !hasDarkCore; ny++) {
+                const nRow = ny * w;
+                for (let nx = x0; nx <= x1; nx++) {
+                  if (outLum[nRow + nx] <= 145) {
+                    hasDarkCore = true;
+                    break;
+                  }
+                }
+              }
+              if (!hasDarkCore) {
+                data[p] = data[p + 1] = data[p + 2] = 255;
+              }
+            }
           }
         }
         return;
@@ -1006,7 +1138,27 @@
       }
 
       if (hasOverlay) {
-        ctx.drawImage(overlayImg, 0, 0, outW, outH);
+        const effRectOv = cropQuad ? quadToBoundingRect(cropQuad) : cropRect;
+        if (usePerspective && cropQuad && overlayImg.naturalWidth && overlayImg.naturalHeight) {
+          // 透視校正時，先將完整尺寸 overlay 依相同四邊形裁切／拉正再疊加，避免整張壓縮進裁切框造成變形
+          const warpedOv = warpPerspectiveToCanvas(overlayImg, cropQuad, maxWorkDim);
+          if (warpedOv) {
+            ctx.drawImage(warpedOv, 0, 0, outW, outH);
+            warpedOv.width = 0;
+            warpedOv.height = 0;
+          } else {
+            ctx.drawImage(overlayImg, 0, 0, outW, outH);
+          }
+        } else if (effRectOv && overlayImg.naturalWidth && overlayImg.naturalHeight) {
+          // 矩形裁切時，僅取 overlay 對應裁切區域繪製到輸出畫布，保持貼圖／Emoji 原始 1:1 比例不拉伸
+          const osX = Math.max(0, Math.round(effRectOv.left * overlayImg.naturalWidth));
+          const osY = Math.max(0, Math.round(effRectOv.top * overlayImg.naturalHeight));
+          const osW = Math.max(1, Math.min(overlayImg.naturalWidth - osX, Math.round((effRectOv.right - effRectOv.left) * overlayImg.naturalWidth)));
+          const osH = Math.max(1, Math.min(overlayImg.naturalHeight - osY, Math.round((effRectOv.bottom - effRectOv.top) * overlayImg.naturalHeight)));
+          ctx.drawImage(overlayImg, osX, osY, osW, osH, 0, 0, outW, outH);
+        } else {
+          ctx.drawImage(overlayImg, 0, 0, outW, outH);
+        }
       }
 
       const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
