@@ -933,14 +933,14 @@
       </button>
 
       <button class="btn-hdr-opt btn-lang-opt" id="langSwitchBtn" onclick="toggleLanguage()" title="切換朗讀語言">普</button>
-      <button class="btn-hdr-opt btn-mode-opt" id="displayModeBtn" onclick="toggleDisplayMode()" title="切換顯示模式">漢+拼</button>
+      <button class="btn-hdr-opt btn-mode-opt" id="displayModeBtn" onclick="toggleDisplayMode()" title="切換顯示模式">拼</button>
       
       <!-- ⏱ 動態圖形倒數時鐘與數位計時器 -->
       <div class="timer-container" style="display: flex;">
         <div class="timer-clock-box" title="剩餘時間倒數">
-          <div class="timer-pie" id="timerPie" style="background: conic-gradient(rgb(59, 130, 246) 43.75%, rgb(229, 231, 235) 43.75%);"></div>
+          <div class="timer-pie" id="timerPie" style="background: conic-gradient(rgb(59, 130, 246) 80%, rgb(229, 231, 235) 80%);"></div>
         </div>
-        <div class="digital-timer-box" id="digitalTimerDisplay" title="數位剩餘時間" style="display: block;">0:07</div>
+        <div class="digital-timer-box" id="digitalTimerDisplay" title="數位剩餘時間" style="display: block;">0:28</div>
       </div>
     </div>
   </header>
@@ -1025,10 +1025,10 @@
       </div>
     </aside>
 
-    <main id="mainContent" class="mode-hanPinyin">
+    <main id="mainContent" class="mode-pinyin">
       <div class="toolbar-card hidden is-scrolled" id="vocabToolbar">
         <div style="display: flex; align-items: center; gap: 8px;">
-          <button class="btn-tag-icon" id="vocabTagBtn" onclick="scrollToTop()" title="返回頁面頂部">詞語</button>
+          <button class="btn-tag-icon" id="vocabTagBtn" onclick="scrollToTop()" title="返回頁面頂部">挑戰題</button>
           <span class="toolbar-options">
             <label>間：<input type="number" id="vocabDelayInput" value="15" min="1"> 秒</label>
             <label class="speed-control-label"><select id="vocabSpeedSelect" onchange="onSpeedChange()">
@@ -1063,7 +1063,7 @@
             </select></label>
           </span>
         </div>
-        <button class="btn-copy-icon" onclick="copyCurrentContent(this)" title="複製當前顯示文字" style="font-size: 1.15rem;">抄</button>
+        <button class="btn-copy-icon" onclick="copyCurrentContent(this)" title="複製當前顯示文字">抄</button>
       </div>
 
       <div id="contentArea"><div class="dictation-list" id="dictationList"><h2 style="font-size:1.2rem; color:#ffffff; margin: 8px 0 4px;">課 13《桂林山水》第 2、3 段</h2>
@@ -1115,7 +1115,7 @@
               <div class="sentence-pinyin">lí jiāng ⭕ ⭕ ⭕ ⭕ ⭕</div>
             </div>
           
-            <div class="dictation-row" id="rcard_9" onclick="clickPlayRecite(9)">
+            <div class="dictation-row active-reading" id="rcard_9" onclick="clickPlayRecite(9)">
               <div class="sentence-index">#9</div>
               <div class="sentence-text">綠得⭕⭕⭕⭕⭕⭕⭕⭕⭕⭕⭕⭕⭕⭕</div>
               <div class="sentence-pinyin">lǜ de ⭕ ⭕ ⭕ ⭕ ⭕ ⭕ ⭕ ⭕ ⭕ ⭕ ⭕ ⭕ ⭕</div>
@@ -1169,7 +1169,7 @@
               <div class="sentence-pinyin">guì lín ⭕ ⭕ ⭕ ⭕ ⭕</div>
             </div>
           
-            <div class="dictation-row active-reading" id="rcard_18" onclick="clickPlayRecite(18)">
+            <div class="dictation-row" id="rcard_18" onclick="clickPlayRecite(18)">
               <div class="sentence-index">#18</div>
               <div class="sentence-text">一座⭕⭕⭕⭕⭕⭕</div>
               <div class="sentence-pinyin">yí zuò ⭕ ⭕ ⭕ ⭕ ⭕</div>
@@ -4029,35 +4029,15 @@ function getDynamicPinyin(text) {
 
 <div style="display: none;"><textarea id="rawTextEditor" placeholder="在此粘貼全文或點擊選擇檔案上傳...">Title:  開心小學 (26/27)  四年級中默 (5)
 
-課文詞語：課 6《珍珠鳥》、課 13《桂林山水》
+課文詞語：《九寨溝》課文及補充資料、課 13《桂林山水》
 
-啄、細膩、繁茂、挨近、蓬鬆、神氣十足、瞧、鳴叫、流瀉、俯下、趴在、蹦來蹦去、不動聲色、兀立、擴散、峯巒、羅列、圍繞、嶙峋、翡翠、連綿、波瀾壯闊、完整無瑕、攀登、屏障、翠綠、迷濛、倒映
+窺視、竄過、清澈、敏捷、鮮嫩、詩情畫意、咀嚼、旁若無人、美滋滋、散佈、輕盈、憨態可掬、眨眼、直插、五彩繽紛、高低錯落、形態、雄偉、栽倒、連綿不斷、拔地而起、激起、擴散、峯巒、竹筏、畫卷、盪舟、觀賞
 
-漢語拼音: 課 13《桂林山水》詞庫
-無瑕、擴散、峯巒、羅列、形態、兀立、嶙峋,波瀾壯闊 完整 雄偉 翠綠
-屏障 明麗 倒映 圍繞
-迷濛 連綿不斷  
+漢語拼音: 《九寨溝》詞庫(見補充資料)
+散佈、雲霄、鑲嵌、清澈、台階、窺視、竄過、咀嚼、敏捷、攀、吊、叢林、鮮嫩、詩情畫意、色彩斑斕、高低錯落、憨態可掬。
 
-挑戰題: 成語:單元3
-出爾反爾
-一針見血 津津樂道
-甜言蜜語 讚不絕口
-口是心非
-口若懸河
-異口同聲 娓娓動聽
-一語雙關 暢所欲言
-心直口快
-
-
-聽寫課文段落:
-課 6《珍珠鳥》第 3、4 段
-
-起先，這小傢伙只在籠子四周活動，隨後就在屋裏飛來飛去，一會兒落在櫃頂上，一會兒神氣十足地站在書架上，一會兒把燈繩撞得來回搖動，跟着逃到畫框上去了。只要大鳥在籠裏生氣地叫一聲，牠就立即飛回籠裏去。
-
-漸漸牠膽子大了，就落在我的書桌上。牠先是離我較遠，見我不去傷害牠，便一點點挨近，然後蹦到我的杯子上，俯下頭來喝茶，再偏過臉瞧瞧我的反應。我只是微微一笑，依舊寫東西。牠就放開膽子跑到稿紙上，繞着我的筆尖蹦來蹦去，跳動的小紅爪子
-在紙上發出
-嚓嚓的響聲。
-	
+挑戰題: 成語:單元4
+千里鵝毛、不屈不撓、自知之明、以勤補拙、翻天覆地、雪中送炭、同舟共濟、言行一致、自告奮勇、開卷有益、賓至如歸、熟能生巧
 
 其他詞語:
 地上 母子 巨人 落在 神氣十足地 畫框 飛回 我的 瞧瞧 紙上 筆尖 畫框上
@@ -4067,7 +4047,6 @@ function getDynamicPinyin(text) {
 頂 飛 漸 膽 傷 喝茶 舊 響 爾 若懸 異 暢 欲
 
 高亮拼音:
-翡翠(翠) 波瀾壯闊(瀾) 峯(巒) 完(整) (翠綠) 圍(繞)
 
 拼音修正
 盛滿＝chéng mǎn,動彈＝dòng tan,康弟=kāngdì,伙=huo,只=zhǐ,子=zǐ
@@ -4080,7 +4059,4 @@ function getDynamicPinyin(text) {
 課 13《桂林山水》第 2、3 段
 我看見過波瀾壯闊的大海，欣賞過水平如鏡的西湖，卻從沒看見過漓江這樣的水。漓江的水真靜啊，靜得讓你感覺不到它在流動；漓江的水真清啊，清得可以看見江底的沙石；漓江的水真綠啊，綠得彷彿那是一塊完整無瑕的翡翠。只有船槳激起的微波，擴散出一道道水紋，才讓你感覺到船在前進，岸在後移。
 
-我攀登過峰巒雄偉的泰山，遊覽過紅葉似火的香山，卻從沒看見過桂林這一帶的山。桂林的山真奇啊，一座座拔地而起，各不相連，像老人，像巨象，像駱駝，奇峰羅列，形態萬千；桂林的山真秀啊，像翠綠的屏障，像新生的竹筍，色彩明麗，倒映水中；桂林的山真險啊，危峰兀立，怪石嶙峋，好像一不小心就會栽倒下來。
-
-
-</textarea></div><script id="embeddedPinyinData" type="application/json">{"啄":"zhuó","細膩":"xì nì","繁茂":"fán mào","挨近":"āi jìn","蓬鬆":"péng sōng","神氣十足":"shén qì shí zú","瞧":"qiáo","鳴叫":"míng jiào","流瀉":"liú xiè","俯下":"fǔ xià","趴在":"pā zài","蹦來蹦去":"bèng lái bèng qù","不動聲色":"bù dòng shēng sè","兀立":"wù lì","擴散":"kuò sàn","峯巒":"fēng luán","羅列":"luó liè","圍繞":"wéi rào","嶙峋":"lín xún","翡翠":"fěi cuì","連綿":"lián mián","波瀾壯闊":"bō lán zhuàng kuò","完整無瑕":"wán zhěng wú xiá","攀登":"pān dēng","屏障":"píng zhàng","翠綠":"cuì lǜ","迷濛":"mí méng","倒映":"dào yìng","無瑕":"wú xiá","形態":"xíng tài","完整":"wán zhěng","雄偉":"xióng wěi","明麗":"míng lì","連綿不斷":"lián mián bù duàn","出爾反爾":"chū ěr fǎn ěr","一針見血":"yí zhēn jiàn xuè","津津樂道":"jīn jīn lè dào","甜言蜜語":"tián yán mì yǔ","讚不絕口":"zàn bù jué kǒu","口是心非":"kǒu shì xīn fēi","口若懸河":"kǒu ruò xuán hé","異口同聲":"yì kǒu tóng shēng","娓娓動聽":"wěi wěi dòng tīng","一語雙關":"yí yǔ shuāng guān","暢所欲言":"chàng suǒ yù yán","心直口快":"xīn zhí kǒu kuài","地上":"de shang","母子":"mǔ zi","巨人":"jù rén","落在":"luò zài","神氣十足地":"shén qì shí zú de","畫框":"huà kuàng","飛回":"fēi huí","我的":"wǒ de","瞧瞧":"qiáo qiáo","紙上":"zhǐ shang","筆尖":"bǐ jiān","畫框上":"huà kuàng shang","起先，":"qǐ xiān","這小傢伙只在":"zhè xiǎo jiā huo zhǐ zài","籠子四周活動，":"lóng zi sì zhōu huó dòng","隨後就在屋裏":"suí hòu jiù zài wū li","飛來飛去，":"fēi lái fēi qù","一會兒落在":"yí huìr luò zài","櫃頂上，":"guì dǐng shang","一會兒神氣十足地":"yí huìr shén qì shí zú de","站在書架上，":"zhàn zài shū jià shang","一會兒把燈繩":"yí huìr bǎ dēng shéng","撞得來回搖動，":"zhuàng de lái huí yáo dòng","跟着逃到畫框上":"gēn zhe táo dào huà kuàng shang","去了。":"qù le","只要大鳥在籠裏":"zhǐ yào dà niǎo zài lóng li","生氣地叫一聲，":"shēng qì de jiào yì sheng","牠就立即飛回":"tā jiù lì jí fēi huí","籠裏去。":"lóng li qù","漸漸牠膽子大了，":"jiàn jiàn tā dǎn zi dà le","就落在我的":"jiù luò zài wǒ de","書桌上。":"shū zhuō shang","牠先是離我較遠，":"tā xiān shì lí wǒ jiào yuan","見我不去傷害牠，":"jiàn wǒ bú qù shāng hài tā","便一點點挨近，":"biàn yì diǎn diǎn āi jìn","然後蹦到我的":"rán hòu bèng dào wǒ de","杯子上，":"bēi zi shang","俯下頭來喝茶，":"fǔ xià tóu lái hē chá","再偏過臉瞧瞧":"zài piān guò liǎn qiáo qiáo","我的反應。":"wǒ de fǎn yìng","我只是微微一笑，":"wǒ zhǐ shì wēi wēi yí xiào","依舊寫東西。":"yī jiù xiě dōng xi","牠就放開膽子":"tā jiù fàng kāi dǎn zi","跑到稿紙上，":"pǎo dào gǎo zhǐ shang","繞着我的筆尖":"rào zhe wǒ de bǐ jiān","蹦來蹦去，":"bèng lái bèng qù","跳動的小紅爪子":"tiào dòng de xiǎo hóng zhuǎ zi","在紙上發出":"zài zhǐ shang fā chū","嚓嚓的響聲。":"cā cā de xiǎng shēng","我看見過波瀾壯闊的大海，":"wǒ kàn jiàn guò bō lán zhuàng kuò de dà hǎi","欣賞過水平如鏡的西湖，":"xīn shǎng guò shuǐ píng rú jìng de xi hú","卻從沒看見過漓江這樣的水。":"què cóng méi kàn jiàn guò lí jiāng zhè yàng de shuǐ","漓江的水真靜啊，":"lí jiāng de shuǐ zhēn jìng a","靜得讓你感覺不到它在流動；":"jìng de ràng nǐ gǎn jué bù dào tā zài liú dòng","漓江的水真清啊，":"lí jiāng de shuǐ zhēn qīng a","清得可以看見江底的沙石；":"qīng de kě yǐ kàn jiàn jiāng dǐ de shā shí","漓江的水真綠啊，":"lí jiāng de shuǐ zhēn lǜ a","綠得彷彿那是一塊完整無瑕的翡翠。":"lǜ de páng fú nà shì yí kuài wán zhěng wú xiá de fěi cuì","只有船槳激起的微波，":"zhǐ yǒu chuán jiǎng jī qǐ de wēi bō","擴散出一道道水紋，":"kuò sàn chū yí dào dào shuǐ wén","才讓你感覺到船在前進，":"cái ràng nǐ gǎn jué dào chuán zài qián jìn","岸在後移。":"àn zài hòu yí","我攀登過峰巒雄偉的泰山，":"wǒ pān dēng guò fēng luán xióng wěi de tài shān","遊覽過紅葉似火的香山，":"yóu lǎn guò hóng yè sì huǒ de xiāng shān","卻從沒看見過桂林這一帶的山。":"què cóng méi kàn jiàn guò guì lín zhè yí dài de shān","桂林的山真奇啊，":"guì lín de shān zhēn qí a","一座座拔地而起，":"yí zuò zuò bá de ér qǐ","各不相連，":"gè bù xiāng lián","像老人，":"xiàng lǎo rén","像巨象，":"xiàng jù xiàng","像駱駝，":"xiàng luò tuó","奇峰羅列，":"qí fēng luó liè","形態萬千；":"xíng tài wàn qiān","桂林的山真秀啊，":"guì lín de shān zhēn xiù a","像翠綠的屏障，":"xiàng cuì lǜ de píng zhàng","像新生的竹筍，":"xiàng xīn shēng de zhú sǔn","色彩明麗，":"sè cǎi míng lì","倒映水中；":"dào yìng shuǐ zhōng","桂林的山真險啊，":"guì lín de shān zhēn xiǎn a","危峰兀立，":"wēi fēng wù lì","怪石嶙峋，":"guài shí lín xún","好像一不小心就會栽倒下來。":"hǎo xiàng yí bù xiǎo xīn jiù huì zāi dào xià lái"}</script></body></html>
+我攀登過峰巒雄偉的泰山，遊覽過紅葉似火的香山，卻從沒看見過桂林這一帶的山。桂林的山真奇啊，一座座拔地而起，各不相連，像老人，像巨象，像駱駝，奇峰羅列，形態萬千；桂林的山真秀啊，像翠綠的屏障，像新生的竹筍，色彩明麗，倒映水中；桂林的山真險啊，危峰兀立，怪石嶙峋，好像一不小心就會栽倒下來。</textarea></div><script id="embeddedPinyinData" type="application/json">{"窺視":"kuī shì","竄過":"cuàn guò","清澈":"qīng chè","敏捷":"mǐn jié","鮮嫩":"xiān nèn","詩情畫意":"shī qíng huà yì","咀嚼":"jǔ jué","旁若無人":"páng ruò wú rén","美滋滋":"měi zī zī","散佈":"sàn bù","輕盈":"qīng yíng","憨態可掬":"hān tài kě jū","眨眼":"zhǎ yǎn","直插":"zhí chā","五彩繽紛":"wǔ cǎi bīn fēn","高低錯落":"gāo dī cuò luò","形態":"xíng tài","雄偉":"xióng wěi","栽倒":"zāi dào","連綿不斷":"lián mián bù duàn","拔地而起":"bá de ér qǐ","激起":"jī qǐ","擴散":"kuò sàn","峯巒":"fēng luán","竹筏":"zhú fá","畫卷":"huà juàn","盪舟":"dàng zhōu","觀賞":"guān shǎng","雲霄":"yún xiāo","鑲嵌":"xiāng qiàn","台階":"tái jiē","攀":"pān","吊":"diào","叢林":"cóng lín","色彩斑斕":"sè cǎi bān lán","千里鵝毛":"qiān lǐ é máo","不屈不撓":"bù qū bù náo","自知之明":"zì zhī zhī míng","以勤補拙":"yǐ qín bǔ zhuō","翻天覆地":"fān tiān fù de","雪中送炭":"xuě zhōng sòng tàn","同舟共濟":"tóng zhōu gòng jì","言行一致":"yán xíng yí zhì","自告奮勇":"zì gào fèn yǒng","開卷有益":"kāi juàn yǒu yì","賓至如歸":"bīn zhì rú guī","熟能生巧":"shú néng shēng qiǎo","地上":"de shang","母子":"mǔ zi","巨人":"jù rén","落在":"luò zài","神氣十足地":"shén qì shí zú de","畫框":"huà kuàng","飛回":"fēi huí","我的":"wǒ de","瞧瞧":"qiáo qiáo","紙上":"zhǐ shang","筆尖":"bǐ jiān","畫框上":"huà kuàng shang","我看見過波瀾壯闊的大海，":"wǒ kàn jiàn guò bō lán zhuàng kuò de dà hǎi","欣賞過水平如鏡的西湖，":"xīn shǎng guò shuǐ píng rú jìng de xi hú","卻從沒看見過漓江這樣的水。":"què cóng méi kàn jiàn guò lí jiāng zhè yàng de shuǐ","漓江的水真靜啊，":"lí jiāng de shuǐ zhēn jìng a","靜得讓你感覺不到它在流動；":"jìng de ràng nǐ gǎn jué bù dào tā zài liú dòng","漓江的水真清啊，":"lí jiāng de shuǐ zhēn qīng a","清得可以看見江底的沙石；":"qīng de kě yǐ kàn jiàn jiāng dǐ de shā shí","漓江的水真綠啊，":"lí jiāng de shuǐ zhēn lǜ a","綠得彷彿那是一塊完整無瑕的翡翠。":"lǜ de páng fú nà shì yí kuài wán zhěng wú xiá de fěi cuì","只有船槳激起的微波，":"zhǐ yǒu chuán jiǎng jī qǐ de wēi bō","擴散出一道道水紋，":"kuò sàn chū yí dào dào shuǐ wén","才讓你感覺到船在前進，":"cái ràng nǐ gǎn jué dào chuán zài qián jìn","岸在後移。":"àn zài hòu yí","我攀登過峰巒雄偉的泰山，":"wǒ pān dēng guò fēng luán xióng wěi de tài shān","遊覽過紅葉似火的香山，":"yóu lǎn guò hóng yè sì huǒ de xiāng shān","卻從沒看見過桂林這一帶的山。":"què cóng méi kàn jiàn guò guì lín zhè yí dài de shān","桂林的山真奇啊，":"guì lín de shān zhēn qí a","一座座拔地而起，":"yí zuò zuò bá de ér qǐ","各不相連，":"gè bù xiāng lián","像老人，":"xiàng lǎo rén","像巨象，":"xiàng jù xiàng","像駱駝，":"xiàng luò tuó","奇峰羅列，":"qí fēng luó liè","形態萬千；":"xíng tài wàn qiān","桂林的山真秀啊，":"guì lín de shān zhēn xiù a","像翠綠的屏障，":"xiàng cuì lǜ de píng zhàng","像新生的竹筍，":"xiàng xīn shēng de zhú sǔn","色彩明麗，":"sè cǎi míng lì","倒映水中；":"dào yìng shuǐ zhōng","桂林的山真險啊，":"guì lín de shān zhēn xiǎn a","危峰兀立，":"wēi fēng wù lì","怪石嶙峋，":"guài shí lín xún","好像一不小心就會栽倒下來。":"hǎo xiàng yí bù xiǎo xīn jiù huì zāi dào xià lái"}</script></body></html>
