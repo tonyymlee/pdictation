@@ -115,8 +115,13 @@
         const fineR = Math.max(6, Math.round(Math.min(w, h) * 0.009));
 
         const srcCopy = new Uint8ClampedArray(data);
-        const sharpGain = sharpness > 0 ? (sharpness / 100) * 0.72 : 0.25;
+        const sharpGain = sharpness > 0 ? (sharpness / 100) * 0.78 : 0.25;
         const fgBright = brightness + offsetVal;
+
+        // 預先計算全圖筆跡強度與水平/垂直連續性，區分「鉛筆/手寫筆畫（多向連續、筆觸略粗或有轉折）」與「單一方向極細印刷橫線」
+        const inkStrengthArr = new Float32Array(len);
+        const normScaleArr = new Float32Array(len);
+        const isPencilLikeArr = new Uint8Array(len);
 
         for (let y = 0; y < h; y++) {
           const row = y * w;
@@ -132,7 +137,6 @@
 
           for (let x = 0; x < w; x++) {
             const idx = row + x;
-            const p = idx * 4;
             const fx = Math.min(gw - 1, Math.max(0, x / gridStep - 0.5));
             const gx0 = Math.floor(fx);
             const gx1 = Math.min(gw - 1, gx0 + 1);
@@ -152,21 +156,75 @@
             const curLum = lum[idx];
             const curSat = satArr[idx];
 
-            // 連續白平衡正規化：將局部紙面亮度平滑拉伸至 255
             const normScale = 255 / Math.max(115, paperRef);
+            normScaleArr[idx] = normScale;
             const normLum = curLum * normScale;
 
-            // 高通局部筆畫對比（細尺度均值 - 當前像素）：整片陰影區為 ~0，真正筆畫（含淡鉛筆）為正值！
+            // 高通局部筆畫對比（細尺度均值 - 當前像素）
             const strokeContrast = (fineMean - curLum) * normScale;
 
-            // 提高低頻紙紋雜訊門檻（strokeContrast > 11 才視為筆畫，過濾紙張纖維與陰影邊緣顆粒）
-            const edgeStroke = strokeContrast <= 11 ? 0 : Math.min(1, (strokeContrast - 11) / 26);
+            // 同時比較水平與垂直局部對比，辨識鉛筆筆跡（含淡鉛筆顆粒）與純橫線
+            let hDrop = 0, vDrop = 0;
+            if (x > 2 && x < w - 3 && y > 2 && y < h - 3) {
+              const hAvg = (lum[idx - 3] + lum[idx + 3]) * 0.5;
+              const vAvg = (lum[idx - w * 3] + lum[idx + w * 3]) * 0.5;
+              hDrop = (hAvg - curLum) * normScale;
+              vDrop = (vAvg - curLum) * normScale;
+            }
+
+            // 鉛筆筆跡：水平或斜向/垂直均有對比（hDrop > 6），且非純水平單像素印刷格線
+            const isRuledLineOnly = (hDrop < 5 && vDrop > 10 && normLum > 135);
+            const edgeThresh = isRuledLineOnly ? 13 : 7.5;
+            const edgeStroke = strokeContrast <= edgeThresh ? 0 : Math.min(1, (strokeContrast - edgeThresh) / 24);
             const deepSolid = normLum >= 165 ? 0 : Math.min(1, (165 - normLum) / 50);
             const rawLumInk = Math.max(edgeStroke, deepSolid);
-            const lumInk = rawLumInk > 0 ? Math.pow(rawLumInk, 0.78) : 0;
-            // 陰影偏藍灰（b - r 較高且低飽和）不當成彩色筆跡，僅保留真正高飽和紅/藍/彩筆
+            const lumInk = rawLumInk > 0 ? Math.pow(rawLumInk, 0.72) : 0;
             const satInk = (curSat <= 28) ? 0 : Math.min(1, (curSat - 28) / 28);
             const inkStrength = Math.max(lumInk, satInk);
+
+            inkStrengthArr[idx] = inkStrength;
+            // 標記鉛筆／手寫筆跡像素（非純橫線、非高飽和紅藍批改）
+            if (inkStrength > 0.04 && !isRuledLineOnly && satInk < 0.35 && normLum > 45) {
+              isPencilLikeArr[idx] = 1;
+            }
+          }
+        }
+
+        // 2b. 鉛筆筆畫連通強化：若鄰近 2px 內有清晰鉛筆筆畫（inkStrength > 0.25），
+        //     將同筆畫中斷開的淺灰石墨顆粒（strokeContrast > 4.5）一併接續並提高權重，讓鉛筆字連貫不碎裂！
+        for (let y = 2; y < h - 2; y++) {
+          const row = y * w;
+          for (let x = 2; x < w - 2; x++) {
+            const idx = row + x;
+            const curInk = inkStrengthArr[idx];
+            if (curInk > 0.02 && curInk < 0.55 && isPencilLikeArr[idx]) {
+              let strongNeighbors = 0;
+              let maxNeighborInk = 0;
+              for (let dy = -2; dy <= 2; dy++) {
+                const nRow = (y + dy) * w;
+                for (let dx = -2; dx <= 2; dx++) {
+                  if (dx === 0 && dy === 0) continue;
+                  const nIdx = nRow + (x + dx);
+                  if (isPencilLikeArr[nIdx] && inkStrengthArr[nIdx] > 0.26) {
+                    strongNeighbors++;
+                    if (inkStrengthArr[nIdx] > maxNeighborInk) maxNeighborInk = inkStrengthArr[nIdx];
+                  }
+                }
+              }
+              if (strongNeighbors >= 2) {
+                inkStrengthArr[idx] = Math.min(1, Math.max(curInk * 1.45, maxNeighborInk * 0.78));
+              }
+            }
+          }
+        }
+
+        for (let y = 0; y < h; y++) {
+          const row = y * w;
+          for (let x = 0; x < w; x++) {
+            const idx = row + x;
+            const p = idx * 4;
+            const normScale = normScaleArr[idx];
+            const inkStrength = inkStrengthArr[idx];
 
             let r = srcCopy[p] * normScale;
             let g = srcCopy[p + 1] * normScale;
@@ -178,25 +236,27 @@
               g = 255;
               b = 255;
             } else {
-              // 筆跡與紙底交界處銳利化（對淡鉛筆筆跡亦生效）
-              if (x > 0 && x < w - 1 && y > 0 && y < h - 1 && sharpGain > 0 && inkStrength > 0.08) {
+              // 筆跡與紙底交界處銳利化（對鉛筆筆跡加強邊緣收斂）
+              if (x > 0 && x < w - 1 && y > 0 && y < h - 1 && sharpGain > 0 && inkStrength > 0.06) {
                 const pL = (idx - 1) * 4, pR = (idx + 1) * 4, pU = (idx - w) * 4, pD = (idx + w) * 4;
                 const avgR = ((srcCopy[pL] + srcCopy[pR] + srcCopy[pU] + srcCopy[pD]) * 0.25) * normScale;
                 const avgG = ((srcCopy[pL + 1] + srcCopy[pR + 1] + srcCopy[pU + 1] + srcCopy[pD + 1]) * 0.25) * normScale;
                 const avgB = ((srcCopy[pL + 2] + srcCopy[pR + 2] + srcCopy[pU + 2] + srcCopy[pD + 2]) * 0.25) * normScale;
-                const sAmt = sharpGain * (0.45 + 0.75 * inkStrength);
+                const pencilSharpMul = isPencilLikeArr[idx] ? 1.28 : 1.0;
+                const sAmt = sharpGain * pencilSharpMul * (0.48 + 0.78 * inkStrength);
                 r += (r - avgR) * sAmt;
                 g += (g - avgG) * sAmt;
                 b += (b - avgB) * sAmt;
               }
 
-              // 對淡鉛筆筆跡做非線性加深，讓「文」(-12%) 與「深」(-28%) 明顯深黑清晰
+              // 專屬鉛筆筆跡加深：只對鉛筆／手寫筆跡額外加深，不加重筆記本橫線與陰影背景
               const depthBoost = offsetVal < 0 ? (1 + (-offsetVal / 28) * 0.95) : 1;
-              const pencilDarken = Math.pow(inkStrength, 0.72) * depthBoost;
-              const darkPull = Math.min(115, pencilDarken * 68);
+              const pencilOnlyBoost = isPencilLikeArr[idx] ? 1.38 : 1.0;
+              const pencilDarken = Math.pow(inkStrength, 0.68) * depthBoost * pencilOnlyBoost;
+              const darkPull = Math.min(138, pencilDarken * 76);
 
               const effectiveShift = fgBright * 0.85 * inkStrength + brightness * 0.25 * (1 - inkStrength) - darkPull;
-              const bgLift = Math.pow(1 - inkStrength, 2.25);
+              const bgLift = Math.pow(1 - inkStrength, isPencilLikeArr[idx] ? 2.65 : 2.25);
               r = (r + effectiveShift) * (1 - bgLift) + 255 * bgLift;
               g = (g + effectiveShift) * (1 - bgLift) + 255 * bgLift;
               b = (b + effectiveShift) * (1 - bgLift) + 255 * bgLift;
