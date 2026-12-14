@@ -318,10 +318,17 @@
       const list = Array.isArray(overlaysArr) ? overlaysArr : [];
       if (!hasRawDraw && list.length === 0) return null;
 
+      const maxDim = 2200;
+      const scale = Math.min(1, maxDim / Math.max(1, baseWidth, baseHeight));
+      const w = Math.max(1, Math.round(baseWidth * scale));
+      const h = Math.max(1, Math.round(baseHeight * scale));
+
       const ovCanvas = document.createElement('canvas');
-      ovCanvas.width = baseWidth;
-      ovCanvas.height = baseHeight;
+      ovCanvas.width = w;
+      ovCanvas.height = h;
       const ovCtx = ovCanvas.getContext('2d');
+      baseWidth = w;
+      baseHeight = h;
 
       if (hasRawDraw) {
         try {
@@ -1319,6 +1326,27 @@
       requestAnimationFrame(() => {
         fitDrawCanvas(false);
         pushDrawUndo();
+        if (Array.isArray(item.drawTextBoxes) && item.drawTextBoxes.length > 0 && drawCanvas) {
+          const cRect = drawCanvas.getBoundingClientRect();
+          const cw = cRect.width || drawLastCanvasSize.w || 300;
+          const ch = cRect.height || drawLastCanvasSize.h || 300;
+          item.drawTextBoxes.forEach((tb) => {
+            if (!tb || !tb.text) return;
+            const bx = (Number(tb.xPct) || 0) * cw;
+            const by = (Number(tb.yPct) || 0) * ch;
+            const bw = tb.wPct ? Math.max(48, Number(tb.wPct) * cw) : null;
+            const fz = tb.fontSizePct ? Math.max(12, Math.round(Number(tb.fontSizePct) * ch)) : Math.max(14, Math.round(drawBrush * 1.5));
+            createTextBoxAt(bx, by, {
+              text: tb.text,
+              color: tb.color || '#000000',
+              fontSize: fz,
+              widthPx: bw,
+              skipFocus: true
+            });
+          });
+          const allBoxes = drawTextOverlay ? drawTextOverlay.querySelectorAll('.draw-text-box') : [];
+          setActiveTextBox(allBoxes.length > 0 ? allBoxes[allBoxes.length - 1] : null);
+        }
       });
     }
 
@@ -1435,7 +1463,7 @@
       clearDrawTextOverlays();
     }
 
-    function createTextBoxAt(x, y) {
+    function createTextBoxAt(x, y, preset = null) {
       if (!drawTextOverlay) return;
       // 移除先前空白未輸入任何字的框，但保留已輸入文字的所有文字框讓使用者可隨時點回去修改！
       Array.from(drawTextOverlay.querySelectorAll('.draw-text-wrap')).forEach((oldWrap) => {
@@ -1444,7 +1472,8 @@
         if (!oldTxt) oldWrap.remove();
       });
 
-      let fontSize = Math.max(14, Math.round(drawBrush * 1.5));
+      let fontSize = (preset && preset.fontSize) ? preset.fontSize : Math.max(14, Math.round(drawBrush * 1.5));
+      const boxColor = (preset && preset.color) ? preset.color : (drawColor || '#000000');
       const wrap = document.createElement('div');
       wrap.className = 'draw-text-wrap';
       wrap.style.cssText = [
@@ -1460,15 +1489,19 @@
       box.contentEditable = 'true';
       box.spellcheck = false;
       box.setAttribute('data-placeholder', '輸入文字');
+      if (preset && preset.text) {
+        box.innerText = preset.text;
+      }
       box.style.cssText = [
         `font-size:${fontSize}px`,
         'font-weight:700',
         'font-family:"Noto Sans TC",Inter,sans-serif',
-        `color:${drawColor || '#000000'}`,
+        `color:${boxColor}`,
         'line-height:1.25',
         'min-width:3em',
         'min-height:1.2em',
-        'max-width:70vw',
+        (preset && preset.widthPx) ? `width:${Math.round(preset.widthPx)}px` : '',
+        (preset && preset.widthPx) ? 'max-width:none' : 'max-width:70vw',
         'padding:6px 8px',
         'margin:0',
         'border:2px solid #3b82f6',
@@ -1602,15 +1635,17 @@
       drawTextOverlay.appendChild(wrap);
       setActiveTextBox(box);
 
-      setTimeout(() => {
-        box.focus();
-        const sel = window.getSelection();
-        const range = document.createRange();
-        range.selectNodeContents(box);
-        range.collapse(false);
-        sel.removeAllRanges();
-        sel.addRange(range);
-      }, 40);
+      if (!preset || !preset.skipFocus) {
+        setTimeout(() => {
+          box.focus();
+          const sel = window.getSelection();
+          const range = document.createRange();
+          range.selectNodeContents(box);
+          range.collapse(false);
+          sel.removeAllRanges();
+          sel.addRange(range);
+        }, 40);
+      }
     }
 
     function onDrawStart(e) {
@@ -1733,6 +1768,8 @@
         if (!drawBaseImg) return;
         clearDrawTextOverlays();
         drawExistingOverlayImg = null;
+        const idx = images.findIndex((i) => i.id === drawActiveId);
+        if (idx !== -1) images[idx].drawTextBoxes = [];
         pushDrawUndo();
         fitDrawCanvas(true);
       });
@@ -1747,8 +1784,35 @@
         const idx = images.findIndex((i) => i.id === drawActiveId);
         if (idx === -1) return;
         try {
+          // 1. 先保存純手繪塗鴉層（不含文字框），並將浮動文字框存成可重新編輯的結構資料 `drawTextBoxes`
+          const freehandOnlyUrl = drawCanvas.toDataURL('image/png');
+          const cRect = drawCanvas.getBoundingClientRect();
+          const cw = cRect.width || drawLastCanvasSize.w || 1;
+          const ch = cRect.height || drawLastCanvasSize.h || 1;
+          const savedBoxes = [];
+          if (drawTextOverlay) {
+            drawTextOverlay.querySelectorAll('.draw-text-wrap').forEach((wrap) => {
+              const box = wrap.querySelector('.draw-text-box');
+              if (!box) return;
+              const txt = (box.innerText || '').replace(/\u00a0/g, ' ').trim();
+              if (!txt) return;
+              const br = box.getBoundingClientRect();
+              const fontSize = parseFloat(box.style.fontSize) || Math.max(14, Math.round(drawBrush * 1.5));
+              savedBoxes.push({
+                text: txt,
+                color: box.style.color || drawColor || '#000000',
+                xPct: Math.max(0, (br.left - cRect.left) / cw),
+                yPct: Math.max(0, (br.top - cRect.top) / ch),
+                wPct: box.style.width ? Math.max(0.05, br.width / cw) : null,
+                fontSizePct: Math.max(0.01, fontSize / ch)
+              });
+            });
+          }
+
+          // 2. 將文字框燒錄至畫布以產生完整含文字的覆蓋層
           commitAllTextBoxesToCanvas();
-          const overlayDataUrl = drawCanvas.toDataURL('image/png');
+          const overlayWithTextUrl = drawCanvas.toDataURL('image/png');
+
           const rot = images[idx].rotation || 0;
           const origRotImg = await loadImageWithRotation(images[idx].originalDataUrl, rot);
           if (rot) {
@@ -1757,28 +1821,42 @@
             images[idx].cropQuad = null;
             images[idx].rotation = 0;
           }
-          let alignedDrawOverlayUrl = overlayDataUrl;
-          const effCropForDraw = images[idx].cropQuad ? quadToBoundingRect(images[idx].cropQuad) : images[idx].cropRect;
-          if (effCropForDraw && origRotImg.naturalWidth && origRotImg.naturalHeight) {
+
+          const alignLayerToFullFrame = async (layerUrl) => {
+            const effCrop = images[idx].cropQuad ? quadToBoundingRect(images[idx].cropQuad) : images[idx].cropRect;
+            if (!effCrop || !origRotImg.naturalWidth || !origRotImg.naturalHeight) return layerUrl;
+            const maxDim = 2200;
+            const scale = Math.min(1, maxDim / Math.max(1, origRotImg.naturalWidth, origRotImg.naturalHeight));
+            const fw = Math.max(1, Math.round(origRotImg.naturalWidth * scale));
+            const fh = Math.max(1, Math.round(origRotImg.naturalHeight * scale));
             const fullDrawCanvas = document.createElement('canvas');
-            fullDrawCanvas.width = origRotImg.naturalWidth;
-            fullDrawCanvas.height = origRotImg.naturalHeight;
+            fullDrawCanvas.width = fw;
+            fullDrawCanvas.height = fh;
             const fullDrawCtx = fullDrawCanvas.getContext('2d');
-            const dx = Math.max(0, Math.round(effCropForDraw.left * origRotImg.naturalWidth));
-            const dy = Math.max(0, Math.round(effCropForDraw.top * origRotImg.naturalHeight));
-            const dw = Math.max(1, Math.min(origRotImg.naturalWidth - dx, Math.round((effCropForDraw.right - effCropForDraw.left) * origRotImg.naturalWidth)));
-            const dh = Math.max(1, Math.min(origRotImg.naturalHeight - dy, Math.round((effCropForDraw.bottom - effCropForDraw.top) * origRotImg.naturalHeight)));
-            const drawnStrokeImg = await loadImageElement(overlayDataUrl);
+            const dx = Math.max(0, Math.round(effCrop.left * fw));
+            const dy = Math.max(0, Math.round(effCrop.top * fh));
+            const dw = Math.max(1, Math.min(fw - dx, Math.round((effCrop.right - effCrop.left) * fw)));
+            const dh = Math.max(1, Math.min(fh - dy, Math.round((effCrop.bottom - effCrop.top) * fh)));
+            const drawnStrokeImg = await loadImageElement(layerUrl);
             fullDrawCtx.drawImage(drawnStrokeImg, dx, dy, dw, dh);
-            alignedDrawOverlayUrl = fullDrawCanvas.toDataURL('image/png');
+            const resUrl = fullDrawCanvas.toDataURL('image/png');
             fullDrawCanvas.width = 0;
             fullDrawCanvas.height = 0;
-          }
-          images[idx].rawDrawOverlayDataUrl = alignedDrawOverlayUrl;
+            return resUrl;
+          };
+
+          const alignedFreehandUrl = await alignLayerToFullFrame(freehandOnlyUrl);
+          const alignedWithTextUrl = savedBoxes.length > 0
+            ? await alignLayerToFullFrame(overlayWithTextUrl)
+            : alignedFreehandUrl;
+
+          images[idx].rawDrawOverlayDataUrl = alignedFreehandUrl;
+          images[idx].drawTextBoxes = savedBoxes;
+
           const combinedFromDraw = await buildCombinedOverlayDataUrl(
             origRotImg.naturalWidth,
             origRotImg.naturalHeight,
-            alignedDrawOverlayUrl,
+            alignedWithTextUrl,
             images[idx].cropOverlays || []
           );
           images[idx].drawOverlayDataUrl = combinedFromDraw;
@@ -1804,7 +1882,7 @@
           showStatus('已套用畫筆／橡皮擦到此頁。', 'success');
         } catch (err) {
           console.error(err);
-          showStatus('套用失敗，請再試一次。', 'error');
+          showStatus('套用失敗：' + ((err && err.message) ? err.message : '請再試一次。'), 'error');
         }
       });
     }
