@@ -9,7 +9,7 @@
   <meta http-equiv="Expires" content="0" />
   <script>
     (function () {
-      var APP_VERSION = '2026.12.05.168'; // 每次更新修改此版本號
+      var APP_VERSION = '2026.12.05.169'; // 每次更新修改此版本號
       var STORAGE_KEY = 'pdfmerge_app_version';
       var saved = null;
       try { saved = localStorage.getItem(STORAGE_KEY); } catch (_) {}
@@ -658,7 +658,7 @@
       <div id="drawStage" class="relative inline-block max-w-full max-h-full">
         <canvas id="drawBgCanvas" class="block max-w-full max-h-full rounded-lg shadow-2xl pointer-events-none"></canvas>
         <canvas id="drawCanvas" class="absolute inset-0 w-full h-full rounded-lg touch-none" style="touch-action:none;cursor:crosshair;"></canvas>
-        <div id="drawTextOverlay" class="absolute inset-0 overflow-hidden pointer-events-none"></div>
+        <div id="drawTextOverlay" class="absolute inset-0 overflow-visible pointer-events-none"></div>
       </div>
     </div>
 
