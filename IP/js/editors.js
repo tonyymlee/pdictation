@@ -313,6 +313,56 @@
       }
     }
 
+    async function buildCombinedOverlayDataUrl(baseWidth, baseHeight, rawDrawUrl, overlaysArr) {
+      const hasRawDraw = !!rawDrawUrl;
+      const list = Array.isArray(overlaysArr) ? overlaysArr : [];
+      if (!hasRawDraw && list.length === 0) return null;
+
+      const ovCanvas = document.createElement('canvas');
+      ovCanvas.width = baseWidth;
+      ovCanvas.height = baseHeight;
+      const ovCtx = ovCanvas.getContext('2d');
+
+      if (hasRawDraw) {
+        try {
+          const prevDrawImg = await loadImageWithRotation(rawDrawUrl, 0);
+          ovCtx.drawImage(prevDrawImg, 0, 0, baseWidth, baseHeight);
+        } catch (_) {}
+      }
+
+      for (const ov of list) {
+        if (!ov) continue;
+        let ovImg = ov.img;
+        if ((!ovImg || !ovImg.complete || !ovImg.naturalWidth) && ov.dataUrl) {
+          try {
+            ovImg = await loadImageElement(ov.dataUrl);
+            ov.img = ovImg;
+          } catch (_) {}
+        }
+        if (!ovImg || !ovImg.naturalWidth) continue;
+
+        const ow = baseWidth * ((Number(ov.wPct) || 35) / 100);
+        const aspect = (ovImg.naturalHeight || 1) / Math.max(1, ovImg.naturalWidth || 1);
+        const oh = ow * aspect;
+        const ox = baseWidth * ((Number(ov.xPct) || 25) / 100);
+        const oy = baseHeight * ((Number(ov.yPct) || 25) / 100);
+        const cx = ox + ow / 2;
+        const cy = oy + oh / 2;
+        const deg = Number(ov.rotDeg) || 0;
+
+        ovCtx.save();
+        ovCtx.translate(cx, cy);
+        if (deg !== 0) ovCtx.rotate((deg * Math.PI) / 180);
+        ovCtx.drawImage(ovImg, -ow / 2, -oh / 2, ow, oh);
+        ovCtx.restore();
+      }
+
+      const outUrl = ovCanvas.toDataURL('image/png');
+      ovCanvas.width = 0;
+      ovCanvas.height = 0;
+      return outUrl;
+    }
+
     async function openCropModal(itemId) {
       const item = images.find((i) => i.id === itemId);
       if (!item) return;
@@ -1025,56 +1075,6 @@
       const quadToUse = isFullFrame ? null : cloneQuad(activeCropQuad);
       const rectToUse = isFullFrame ? null : quadToBoundingRect(activeCropQuad);
 
-    async function buildCombinedOverlayDataUrl(baseWidth, baseHeight, rawDrawUrl, overlaysArr) {
-      const hasRawDraw = !!rawDrawUrl;
-      const list = Array.isArray(overlaysArr) ? overlaysArr : [];
-      if (!hasRawDraw && list.length === 0) return null;
-
-      const ovCanvas = document.createElement('canvas');
-      ovCanvas.width = baseWidth;
-      ovCanvas.height = baseHeight;
-      const ovCtx = ovCanvas.getContext('2d');
-
-      if (hasRawDraw) {
-        try {
-          const prevDrawImg = await loadImageWithRotation(rawDrawUrl, 0);
-          ovCtx.drawImage(prevDrawImg, 0, 0, baseWidth, baseHeight);
-        } catch (_) {}
-      }
-
-      for (const ov of list) {
-        if (!ov) continue;
-        let ovImg = ov.img;
-        if ((!ovImg || !ovImg.complete || !ovImg.naturalWidth) && ov.dataUrl) {
-          try {
-            ovImg = await loadImageElement(ov.dataUrl);
-            ov.img = ovImg;
-          } catch (_) {}
-        }
-        if (!ovImg || !ovImg.naturalWidth) continue;
-
-        const ow = baseWidth * ((Number(ov.wPct) || 35) / 100);
-        const aspect = (ovImg.naturalHeight || 1) / Math.max(1, ovImg.naturalWidth || 1);
-        const oh = ow * aspect;
-        const ox = baseWidth * ((Number(ov.xPct) || 25) / 100);
-        const oy = baseHeight * ((Number(ov.yPct) || 25) / 100);
-        const cx = ox + ow / 2;
-        const cy = oy + oh / 2;
-        const deg = Number(ov.rotDeg) || 0;
-
-        ovCtx.save();
-        ovCtx.translate(cx, cy);
-        if (deg !== 0) ovCtx.rotate((deg * Math.PI) / 180);
-        ovCtx.drawImage(ovImg, -ow / 2, -oh / 2, ow, oh);
-        ovCtx.restore();
-      }
-
-      const outUrl = ovCanvas.toDataURL('image/png');
-      ovCanvas.width = 0;
-      ovCanvas.height = 0;
-      return outUrl;
-    }
-
       const savedCropOverlays = Array.isArray(cropDraftOverlays)
         ? cropDraftOverlays.map((ov) => ({
             id: ov.id,
@@ -1292,7 +1292,27 @@
       );
       drawBaseImg = await loadImageElement(baseProcessed ? baseProcessed.dataUrl : item.dataUrl);
       const rawDrawSrc = item.rawDrawOverlayDataUrl !== undefined ? item.rawDrawOverlayDataUrl : (Array.isArray(item.cropOverlays) && item.cropOverlays.length > 0 ? null : item.drawOverlayDataUrl);
-      drawExistingOverlayImg = rawDrawSrc ? await loadImageWithRotation(rawDrawSrc, rot) : null;
+      if (rawDrawSrc) {
+        const fullOvImg = await loadImageWithRotation(rawDrawSrc, rot);
+        const effCropOpen = (!rot && item.cropQuad) ? quadToBoundingRect(item.cropQuad) : (!rot ? item.cropRect : null);
+        if (effCropOpen && fullOvImg.naturalWidth && fullOvImg.naturalHeight) {
+          const sx = Math.max(0, Math.round(effCropOpen.left * fullOvImg.naturalWidth));
+          const sy = Math.max(0, Math.round(effCropOpen.top * fullOvImg.naturalHeight));
+          const sw = Math.max(1, Math.min(fullOvImg.naturalWidth - sx, Math.round((effCropOpen.right - effCropOpen.left) * fullOvImg.naturalWidth)));
+          const sh = Math.max(1, Math.min(fullOvImg.naturalHeight - sy, Math.round((effCropOpen.bottom - effCropOpen.top) * fullOvImg.naturalHeight)));
+          const subC = document.createElement('canvas');
+          subC.width = sw;
+          subC.height = sh;
+          subC.getContext('2d').drawImage(fullOvImg, sx, sy, sw, sh, 0, 0, sw, sh);
+          drawExistingOverlayImg = await loadImageElement(subC.toDataURL('image/png'));
+          subC.width = 0;
+          subC.height = 0;
+        } else {
+          drawExistingOverlayImg = fullOvImg;
+        }
+      } else {
+        drawExistingOverlayImg = null;
+      }
 
       drawModal.classList.remove('hidden');
       pushHistoryLayer('draw');
@@ -1338,6 +1358,23 @@
     const drawStage = document.getElementById('drawStage');
     let activeTextBox = null;
 
+    function setActiveTextBox(box) {
+      activeTextBox = box || null;
+      if (!drawTextOverlay) return;
+      drawTextOverlay.querySelectorAll('.draw-text-wrap').forEach((w) => {
+        const b = w.querySelector('.draw-text-box');
+        const isSel = b && b === activeTextBox;
+        if (b) {
+          b.style.border = isSel ? '2px solid #3b82f6' : '1.5px dashed rgba(59,130,246,0.55)';
+          b.style.background = isSel ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.06)';
+        }
+        w.style.zIndex = isSel ? '6' : '5';
+        w.querySelectorAll('.draw-text-move, .draw-text-width-handle, .draw-text-handle, .draw-text-del').forEach((h) => {
+          h.style.display = isSel ? 'flex' : 'none';
+        });
+      });
+    }
+
     function clearDrawTextOverlays() {
       if (drawTextOverlay) drawTextOverlay.innerHTML = '';
       activeTextBox = null;
@@ -1347,12 +1384,16 @@
       if (!drawCanvas || !drawTextOverlay) return;
       const boxes = Array.from(drawTextOverlay.querySelectorAll('.draw-text-box'));
       if (boxes.length === 0) return;
+      const nonEmpty = boxes.filter((b) => (b.innerText || '').replace(/\u00a0/g, ' ').trim().length > 0);
+      if (nonEmpty.length === 0) {
+        clearDrawTextOverlays();
+        return;
+      }
       pushDrawUndo();
       const canvasRect = drawCanvas.getBoundingClientRect();
       const ctx = drawCanvas.getContext('2d');
-      boxes.forEach((box) => {
+      nonEmpty.forEach((box) => {
         const content = (box.innerText || '').replace(/\u00a0/g, ' ').trim();
-        if (!content) return;
         const br = box.getBoundingClientRect();
         const x = br.left - canvasRect.left + 8; // padding
         const y = br.top - canvasRect.top + 6;
@@ -1396,10 +1437,12 @@
 
     function createTextBoxAt(x, y) {
       if (!drawTextOverlay) return;
-      // 先提交上一個未完成的文字框
-      if (drawTextOverlay.querySelector('.draw-text-wrap')) {
-        commitAllTextBoxesToCanvas();
-      }
+      // 移除先前空白未輸入任何字的框，但保留已輸入文字的所有文字框讓使用者可隨時點回去修改！
+      Array.from(drawTextOverlay.querySelectorAll('.draw-text-wrap')).forEach((oldWrap) => {
+        const oldBox = oldWrap.querySelector('.draw-text-box');
+        const oldTxt = oldBox ? (oldBox.innerText || '').replace(/\u00a0/g, ' ').trim() : '';
+        if (!oldTxt) oldWrap.remove();
+      });
 
       let fontSize = Math.max(14, Math.round(drawBrush * 1.5));
       const wrap = document.createElement('div');
@@ -1409,7 +1452,7 @@
         `left:${Math.max(0, x)}px`,
         `top:${Math.max(0, y)}px`,
         'pointer-events:auto',
-        'z-index:5'
+        'z-index:6'
       ].join(';');
 
       const box = document.createElement('div');
@@ -1430,7 +1473,7 @@
         'margin:0',
         'border:2px solid #3b82f6',
         'border-radius:4px',
-        'background:rgba(255,255,255,0.2)',
+        'background:rgba(255,255,255,0.22)',
         'outline:none',
         'white-space:pre-wrap',
         'word-break:break-word',
@@ -1439,14 +1482,23 @@
         '-webkit-user-select:text'
       ].join(';');
 
+      box.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        setActiveTextBox(box);
+      });
+      box.addEventListener('focus', () => {
+        setActiveTextBox(box);
+      });
+
       // 左上：拖曳移動
       const moveHandle = document.createElement('div');
       moveHandle.className = 'draw-text-move';
       moveHandle.title = '拖曳移動';
-      moveHandle.style.cssText = 'position:absolute;left:-10px;top:-10px;width:20px;height:20px;border-radius:999px;background:#3b82f6;border:2px solid #fff;cursor:grab;touch-action:none;z-index:7;';
+      moveHandle.style.cssText = 'position:absolute;left:-10px;top:-10px;width:20px;height:20px;border-radius:999px;background:#3b82f6;border:2px solid #fff;cursor:grab;touch-action:none;z-index:7;display:flex;align-items:center;justify-content:center;';
       moveHandle.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         e.stopPropagation();
+        setActiveTextBox(box);
         const startX = e.clientX;
         const startY = e.clientY;
         const origL = parseFloat(wrap.style.left) || 0;
@@ -1463,6 +1515,20 @@
         window.addEventListener('pointerup', onUp);
       });
 
+      // 右上：刪除此文字框
+      const delHandle = document.createElement('div');
+      delHandle.className = 'draw-text-del';
+      delHandle.title = '刪除此文字框';
+      delHandle.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.8"><path d="M18 6L6 18M6 6l12 12"/></svg>';
+      delHandle.style.cssText = 'position:absolute;right:-10px;top:-10px;width:20px;height:20px;border-radius:999px;background:#ef4444;border:2px solid #fff;cursor:pointer;touch-action:none;z-index:7;display:flex;align-items:center;justify-content:center;';
+      delHandle.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        wrap.remove();
+        const remaining = drawTextOverlay.querySelectorAll('.draw-text-box');
+        setActiveTextBox(remaining.length > 0 ? remaining[remaining.length - 1] : null);
+      });
+
       // 右側中點：只調整文字框寬度（不改變字體高度）
       const widthHandle = document.createElement('div');
       widthHandle.className = 'draw-text-width-handle';
@@ -1472,6 +1538,7 @@
       widthHandle.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         e.stopPropagation();
+        setActiveTextBox(box);
         const startX = e.clientX;
         const startW = box.getBoundingClientRect().width;
         const stageRect = drawStage ? drawStage.getBoundingClientRect() : null;
@@ -1499,6 +1566,7 @@
       resizeHandle.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         e.stopPropagation();
+        setActiveTextBox(box);
         const startX = e.clientX;
         const startY = e.clientY;
         const startSize = parseFloat(box.style.fontSize) || fontSize;
@@ -1528,10 +1596,11 @@
 
       wrap.appendChild(box);
       wrap.appendChild(moveHandle);
+      wrap.appendChild(delHandle);
       wrap.appendChild(widthHandle);
       wrap.appendChild(resizeHandle);
       drawTextOverlay.appendChild(wrap);
-      activeTextBox = box;
+      setActiveTextBox(box);
 
       setTimeout(() => {
         box.focus();
@@ -1688,11 +1757,28 @@
             images[idx].cropQuad = null;
             images[idx].rotation = 0;
           }
-          images[idx].rawDrawOverlayDataUrl = overlayDataUrl;
+          let alignedDrawOverlayUrl = overlayDataUrl;
+          const effCropForDraw = images[idx].cropQuad ? quadToBoundingRect(images[idx].cropQuad) : images[idx].cropRect;
+          if (effCropForDraw && origRotImg.naturalWidth && origRotImg.naturalHeight) {
+            const fullDrawCanvas = document.createElement('canvas');
+            fullDrawCanvas.width = origRotImg.naturalWidth;
+            fullDrawCanvas.height = origRotImg.naturalHeight;
+            const fullDrawCtx = fullDrawCanvas.getContext('2d');
+            const dx = Math.max(0, Math.round(effCropForDraw.left * origRotImg.naturalWidth));
+            const dy = Math.max(0, Math.round(effCropForDraw.top * origRotImg.naturalHeight));
+            const dw = Math.max(1, Math.min(origRotImg.naturalWidth - dx, Math.round((effCropForDraw.right - effCropForDraw.left) * origRotImg.naturalWidth)));
+            const dh = Math.max(1, Math.min(origRotImg.naturalHeight - dy, Math.round((effCropForDraw.bottom - effCropForDraw.top) * origRotImg.naturalHeight)));
+            const drawnStrokeImg = await loadImageElement(overlayDataUrl);
+            fullDrawCtx.drawImage(drawnStrokeImg, dx, dy, dw, dh);
+            alignedDrawOverlayUrl = fullDrawCanvas.toDataURL('image/png');
+            fullDrawCanvas.width = 0;
+            fullDrawCanvas.height = 0;
+          }
+          images[idx].rawDrawOverlayDataUrl = alignedDrawOverlayUrl;
           const combinedFromDraw = await buildCombinedOverlayDataUrl(
             origRotImg.naturalWidth,
             origRotImg.naturalHeight,
-            overlayDataUrl,
+            alignedDrawOverlayUrl,
             images[idx].cropOverlays || []
           );
           images[idx].drawOverlayDataUrl = combinedFromDraw;
