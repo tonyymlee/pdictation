@@ -1102,10 +1102,75 @@
         rawDrawUrl = rotDrawImg.src;
       }
 
+      // 若此頁先前已套用文字批註（drawTextBoxes），在重新裁切或貼圖時一併保留文字層
+      let drawPlusTextUrl = rawDrawUrl;
+      if (Array.isArray(images[idx].drawTextBoxes) && images[idx].drawTextBoxes.length > 0 && activeCropImg.naturalWidth && activeCropImg.naturalHeight) {
+        try {
+          const maxDim = 2200;
+          const sc = Math.min(1, maxDim / Math.max(1, activeCropImg.naturalWidth, activeCropImg.naturalHeight));
+          const fw = Math.max(1, Math.round(activeCropImg.naturalWidth * sc));
+          const fh = Math.max(1, Math.round(activeCropImg.naturalHeight * sc));
+          const prevCrop = (!prevRot && images[idx].cropQuad) ? quadToBoundingRect(images[idx].cropQuad) : (!prevRot ? images[idx].cropRect : null);
+          const rx = prevCrop ? Math.round(prevCrop.left * fw) : 0;
+          const ry = prevCrop ? Math.round(prevCrop.top * fh) : 0;
+          const rw = prevCrop ? Math.max(1, Math.round((prevCrop.right - prevCrop.left) * fw)) : fw;
+          const rh = prevCrop ? Math.max(1, Math.round((prevCrop.bottom - prevCrop.top) * fh)) : fh;
+
+          const tc = document.createElement('canvas');
+          tc.width = fw;
+          tc.height = fh;
+          const tctx = tc.getContext('2d');
+          if (rawDrawUrl) {
+            const baseDrawImg = await loadImageWithRotation(rawDrawUrl, 0);
+            tctx.drawImage(baseDrawImg, 0, 0, fw, fh);
+          }
+          images[idx].drawTextBoxes.forEach((tb) => {
+            if (!tb || !tb.text) return;
+            const tx = rx + (Number(tb.xPct) || 0) * rw + 8;
+            const ty = ry + (Number(tb.yPct) || 0) * rh + 6;
+            const fontSize = Math.max(12, Math.round((Number(tb.fontSizePct) || 0.04) * rh));
+            const maxTextW = tb.wPct ? Math.max(20, Number(tb.wPct) * rw - 16) : Math.max(20, rw - (tx - rx) - 8);
+            tctx.save();
+            tctx.font = `bold ${fontSize}px "Noto Sans TC", "Inter", sans-serif`;
+            tctx.textBaseline = 'top';
+            tctx.lineJoin = 'round';
+            const rawLines = String(tb.text).split('\n');
+            const lines = [];
+            rawLines.forEach((rawLine) => {
+              if (!rawLine) { lines.push(''); return; }
+              let cur = '';
+              for (const ch of rawLine) {
+                const test = cur + ch;
+                if (cur && tctx.measureText(test).width > maxTextW) {
+                  lines.push(cur);
+                  cur = ch;
+                } else {
+                  cur = test;
+                }
+              }
+              if (cur) lines.push(cur);
+            });
+            const lineH = fontSize * 1.25;
+            lines.forEach((line, li) => {
+              const ly = ty + li * lineH;
+              tctx.lineWidth = Math.max(2, fontSize * 0.12);
+              tctx.strokeStyle = 'rgba(255,255,255,0.9)';
+              tctx.strokeText(line, tx, ly);
+              tctx.fillStyle = tb.color || '#000000';
+              tctx.fillText(line, tx, ly);
+            });
+            tctx.restore();
+          });
+          drawPlusTextUrl = tc.toDataURL('image/png');
+          tc.width = 0;
+          tc.height = 0;
+        } catch (_) {}
+      }
+
       const combinedOverlayDataUrl = await buildCombinedOverlayDataUrl(
         activeCropImg.naturalWidth,
         activeCropImg.naturalHeight,
-        rawDrawUrl,
+        drawPlusTextUrl,
         cropDraftOverlays
       );
 
@@ -1233,6 +1298,7 @@
       } catch (_) {}
     }
 
+    let drawCropStickersOverlayImg = null;
     function fitDrawCanvas(clearInk = false) {
       if (!drawBaseImg || !drawCanvas || !drawCanvasWrap) return;
       const wrap = drawCanvasWrap.getBoundingClientRect();
@@ -1256,6 +1322,9 @@
         bgCtx.fillStyle = '#ffffff';
         bgCtx.fillRect(0, 0, w, h);
         bgCtx.drawImage(drawBaseImg, 0, 0, w, h);
+        if (drawCropStickersOverlayImg) {
+          bgCtx.drawImage(drawCropStickersOverlayImg, 0, 0, w, h);
+        }
       }
 
       drawCanvas.style.width = `${Math.round(w)}px`;
@@ -1276,9 +1345,11 @@
       if (!item || !drawModal) return;
       setPhotoEditInfo('drawPageInfo', 'drawFileInfo', itemId);
       drawActiveId = itemId;
-      drawTool = 'eraser';
+      const hasSavedTextBoxes = Array.isArray(item.drawTextBoxes) && item.drawTextBoxes.length > 0;
+      drawTool = hasSavedTextBoxes ? 'text' : 'eraser';
       drawBrush = Number(drawBrushSize && drawBrushSize.value) || 16;
       drawUndoStack = [];
+      drawCropStickersOverlayImg = null;
       clearDrawTextOverlays();
       syncDrawToolUI();
       syncDrawColorUI();
@@ -1287,6 +1358,7 @@
       // 載入未含塗鴉的底圖 + 既有塗鴉透明層（若有）
       const rot = item.rotation || 0;
       const origRotImg = await loadImageWithRotation(item.originalDataUrl, rot);
+      const effCropOpen = (!rot && item.cropQuad) ? quadToBoundingRect(item.cropQuad) : (!rot ? item.cropRect : null);
       const baseProcessed = processImageWithRectAndFilter(
         origRotImg,
         rot ? null : item.cropRect,
@@ -1298,10 +1370,40 @@
         rot ? null : (item.cropQuad || null)
       );
       drawBaseImg = await loadImageElement(baseProcessed ? baseProcessed.dataUrl : item.dataUrl);
+
+      // 若此頁有貼圖／Emoji，將其渲染到背景預覽層，方便對齊文字位置
+      if (Array.isArray(item.cropOverlays) && item.cropOverlays.length > 0 && origRotImg.naturalWidth && origRotImg.naturalHeight) {
+        try {
+          const stickersFullUrl = await buildCombinedOverlayDataUrl(
+            origRotImg.naturalWidth,
+            origRotImg.naturalHeight,
+            null,
+            item.cropOverlays
+          );
+          if (stickersFullUrl) {
+            const fullStickerImg = await loadImageWithRotation(stickersFullUrl, rot);
+            if (effCropOpen && fullStickerImg.naturalWidth && fullStickerImg.naturalHeight) {
+              const sx = Math.max(0, Math.round(effCropOpen.left * fullStickerImg.naturalWidth));
+              const sy = Math.max(0, Math.round(effCropOpen.top * fullStickerImg.naturalHeight));
+              const sw = Math.max(1, Math.min(fullStickerImg.naturalWidth - sx, Math.round((effCropOpen.right - effCropOpen.left) * fullStickerImg.naturalWidth)));
+              const sh = Math.max(1, Math.min(fullStickerImg.naturalHeight - sy, Math.round((effCropOpen.bottom - effCropOpen.top) * fullStickerImg.naturalHeight)));
+              const subS = document.createElement('canvas');
+              subS.width = sw;
+              subS.height = sh;
+              subS.getContext('2d').drawImage(fullStickerImg, sx, sy, sw, sh, 0, 0, sw, sh);
+              drawCropStickersOverlayImg = await loadImageElement(subS.toDataURL('image/png'));
+              subS.width = 0;
+              subS.height = 0;
+            } else {
+              drawCropStickersOverlayImg = fullStickerImg;
+            }
+          }
+        } catch (_) {}
+      }
+
       const rawDrawSrc = item.rawDrawOverlayDataUrl !== undefined ? item.rawDrawOverlayDataUrl : (Array.isArray(item.cropOverlays) && item.cropOverlays.length > 0 ? null : item.drawOverlayDataUrl);
       if (rawDrawSrc) {
         const fullOvImg = await loadImageWithRotation(rawDrawSrc, rot);
-        const effCropOpen = (!rot && item.cropQuad) ? quadToBoundingRect(item.cropQuad) : (!rot ? item.cropRect : null);
         if (effCropOpen && fullOvImg.naturalWidth && fullOvImg.naturalHeight) {
           const sx = Math.max(0, Math.round(effCropOpen.left * fullOvImg.naturalWidth));
           const sy = Math.max(0, Math.round(effCropOpen.top * fullOvImg.naturalHeight));
@@ -1323,30 +1425,47 @@
 
       drawModal.classList.remove('hidden');
       pushHistoryLayer('draw');
+
+      const renderSavedBoxesOnStage = () => {
+        if (!hasSavedTextBoxes || !drawCanvas) return;
+        clearDrawTextOverlays();
+        const cw = drawLastCanvasSize.w || drawCanvas.getBoundingClientRect().width || 300;
+        const ch = drawLastCanvasSize.h || drawCanvas.getBoundingClientRect().height || 300;
+        item.drawTextBoxes.forEach((tb) => {
+          if (!tb || !tb.text) return;
+          const bx = Math.max(0, Math.min(cw - 36, (Number(tb.xPct) || 0) * cw));
+          const by = Math.max(0, Math.min(ch - 24, (Number(tb.yPct) || 0) * ch));
+          const bw = tb.wPct ? Math.max(48, Math.min(cw - bx, Number(tb.wPct) * cw)) : null;
+          const fz = tb.fontSizePct ? Math.max(12, Math.round(Number(tb.fontSizePct) * ch)) : Math.max(14, Math.round(drawBrush * 1.5));
+          createTextBoxAt(bx, by, {
+            text: tb.text,
+            color: tb.color || '#000000',
+            fontSize: fz,
+            widthPx: bw,
+            skipFocus: true
+          });
+        });
+        const allBoxes = drawTextOverlay ? drawTextOverlay.querySelectorAll('.draw-text-box') : [];
+        setActiveTextBox(allBoxes.length > 0 ? allBoxes[allBoxes.length - 1] : null);
+      };
+
       requestAnimationFrame(() => {
         fitDrawCanvas(false);
         pushDrawUndo();
-        if (Array.isArray(item.drawTextBoxes) && item.drawTextBoxes.length > 0 && drawCanvas) {
-          const cRect = drawCanvas.getBoundingClientRect();
-          const cw = cRect.width || drawLastCanvasSize.w || 300;
-          const ch = cRect.height || drawLastCanvasSize.h || 300;
-          item.drawTextBoxes.forEach((tb) => {
-            if (!tb || !tb.text) return;
-            const bx = (Number(tb.xPct) || 0) * cw;
-            const by = (Number(tb.yPct) || 0) * ch;
-            const bw = tb.wPct ? Math.max(48, Number(tb.wPct) * cw) : null;
-            const fz = tb.fontSizePct ? Math.max(12, Math.round(Number(tb.fontSizePct) * ch)) : Math.max(14, Math.round(drawBrush * 1.5));
-            createTextBoxAt(bx, by, {
-              text: tb.text,
-              color: tb.color || '#000000',
-              fontSize: fz,
-              widthPx: bw,
-              skipFocus: true
-            });
-          });
-          const allBoxes = drawTextOverlay ? drawTextOverlay.querySelectorAll('.draw-text-box') : [];
-          setActiveTextBox(allBoxes.length > 0 ? allBoxes[allBoxes.length - 1] : null);
-        }
+        renderSavedBoxesOnStage();
+        // 手機彈性版面若在首幀後才完成計算，於 60ms 後再同步一次尺寸與文字框座標
+        setTimeout(() => {
+          if (!drawModal || drawModal.classList.contains('hidden')) return;
+          const wrap = drawCanvasWrap ? drawCanvasWrap.getBoundingClientRect() : null;
+          if (wrap && wrap.width > 0 && wrap.height > 0) {
+            const prevW = drawLastCanvasSize.w;
+            const prevH = drawLastCanvasSize.h;
+            fitDrawCanvas(false);
+            if (Math.abs(drawLastCanvasSize.w - prevW) > 1 || Math.abs(drawLastCanvasSize.h - prevH) > 1) {
+              renderSavedBoxesOnStage();
+            }
+          }
+        }, 60);
       });
     }
 
@@ -1497,6 +1616,7 @@
         'font-weight:700',
         'font-family:"Noto Sans TC",Inter,sans-serif',
         `color:${boxColor}`,
+        'text-shadow:0 0 2px rgba(255,255,255,0.9), 0 0 3px rgba(0,0,0,0.85)',
         'line-height:1.25',
         'min-width:3em',
         'min-height:1.2em',
@@ -1984,3 +2104,4 @@
         }
       });
     }
+

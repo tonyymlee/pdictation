@@ -2697,3 +2697,4 @@ brightnessSlider.addEventListener('input', () => {
         }
       });
     }
+
