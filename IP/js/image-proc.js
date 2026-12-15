@@ -37,6 +37,151 @@
       const textMode = offsetVal !== 0;
       const textBrightness = brightness + offsetVal;
 
+      if (filterMode === 'none') {
+        const len = w * h;
+        const lum = new Uint8Array(len);
+        const satArr = new Uint8Array(len);
+        let neutralPaperCount = 0;
+        let sampleCount = 0;
+        for (let i = 0, p = 0; i < len; i++, p += 4) {
+          const r = data[p], g = data[p + 1], b = data[p + 2];
+          const lv = (r * 77 + g * 150 + b * 29) >> 8;
+          lum[i] = lv;
+          const mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+          const mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+          const sv = mx - mn;
+          satArr[i] = sv;
+          if ((i & 3) === 0) {
+            sampleCount++;
+            if (lv >= 125 && sv <= 34) neutralPaperCount++;
+          }
+        }
+        // 判斷是否為文件（至少 42% 取樣像素為低飽和度淺灰／白紙面）；一般生活照直接跳過不改動
+        if (sampleCount === 0 || (neutralPaperCount / sampleCount) < 0.42) {
+          return;
+        }
+
+        // 1. 粗網格估計局部紙張亮度基準（取第 75 百分位數，跟隨大面積灰影）
+        const gridStep = Math.max(16, Math.round(Math.min(w, h) * 0.028));
+        const gw = Math.max(1, Math.ceil(w / gridStep));
+        const gh = Math.max(1, Math.ceil(h / gridStep));
+        const gridPaper = new Float32Array(gw * gh);
+        const cellVals = [];
+
+        for (let gy = 0; gy < gh; gy++) {
+          const y0 = gy * gridStep;
+          const y1 = Math.min(h, y0 + gridStep);
+          for (let gx = 0; gx < gw; gx++) {
+            const x0 = gx * gridStep;
+            const x1 = Math.min(w, x0 + gridStep);
+            cellVals.length = 0;
+            for (let y = y0; y < y1; y += 2) {
+              const row = y * w;
+              for (let x = x0; x < x1; x += 2) {
+                const idx = row + x;
+                if (satArr[idx] <= 38) cellVals.push(lum[idx]);
+              }
+            }
+            if (cellVals.length > 0) {
+              cellVals.sort((a, b) => a - b);
+              const qIdx = Math.min(cellVals.length - 1, Math.floor(cellVals.length * 0.75));
+              gridPaper[gy * gw + gx] = Math.max(130, cellVals[qIdx]);
+            } else {
+              gridPaper[gy * gw + gx] = 235;
+            }
+          }
+        }
+
+        const smoothPaper = new Float32Array(gw * gh);
+        for (let gy = 0; gy < gh; gy++) {
+          for (let gx = 0; gx < gw; gx++) {
+            let sum = 0, cnt = 0;
+            for (let dy = -1; dy <= 1; dy++) {
+              const ny = gy + dy;
+              if (ny < 0 || ny >= gh) continue;
+              for (let dx = -1; dx <= 1; dx++) {
+                const nx = gx + dx;
+                if (nx < 0 || nx >= gw) continue;
+                const wt = (dx === 0 && dy === 0) ? 4 : ((dx === 0 || dy === 0) ? 2 : 1);
+                sum += gridPaper[ny * gw + nx] * wt;
+                cnt += wt;
+              }
+            }
+            smoothPaper[gy * gw + gx] = sum / Math.max(1, cnt);
+          }
+        }
+
+        // 2. 細尺度局部均值積分圖，保護所有文字筆畫、細線框與插圖灰階細節
+        const w1 = w + 1;
+        const lumSat = new Int32Array(w1 * (h + 1));
+        for (let y = 0; y < h; y++) {
+          let rowSum = 0;
+          const srcRow = y * w;
+          const prevSatRow = y * w1;
+          const curSatRow = (y + 1) * w1;
+          for (let x = 0; x < w; x++) {
+            rowSum += lum[srcRow + x];
+            lumSat[curSatRow + x + 1] = lumSat[prevSatRow + x + 1] + rowSum;
+          }
+        }
+        const fineR = Math.max(5, Math.round(Math.min(w, h) * 0.007));
+
+        for (let y = 0; y < h; y++) {
+          const row = y * w;
+          const fy = Math.min(gh - 1, Math.max(0, y / gridStep - 0.5));
+          const gy0 = Math.floor(fy);
+          const gy1 = Math.min(gh - 1, gy0 + 1);
+          const wy = fy - gy0;
+
+          const fy0 = Math.max(0, y - fineR);
+          const fy1 = Math.min(h, y + fineR + 1);
+          const fsatY0 = fy0 * w1;
+          const fsatY1 = fy1 * w1;
+
+          for (let x = 0; x < w; x++) {
+            const idx = row + x;
+            const curLum = lum[idx];
+            const curSat = satArr[idx];
+            // 保留彩色部分與深色區塊（如深灰插圖底色 < 132）
+            if (curSat > 32 || curLum < 132) continue;
+
+            const fx = Math.min(gw - 1, Math.max(0, x / gridStep - 0.5));
+            const gx0 = Math.floor(fx);
+            const gx1 = Math.min(gw - 1, gx0 + 1);
+            const wx = fx - gx0;
+
+            const p00 = smoothPaper[gy0 * gw + gx0];
+            const p10 = smoothPaper[gy0 * gw + gx1];
+            const p01 = smoothPaper[gy1 * gw + gx0];
+            const p11 = smoothPaper[gy1 * gw + gx1];
+            const paperRef = (p00 * (1 - wx) + p10 * wx) * (1 - wy) + (p01 * (1 - wx) + p11 * wx) * wy;
+
+            const fx0 = Math.max(0, x - fineR);
+            const fx1 = Math.min(w, x + fineR + 1);
+            const fineArea = Math.max(1, (fx1 - fx0) * (fy1 - fy0));
+            const fineMean = (lumSat[fsatY1 + fx1] - lumSat[fsatY0 + fx1] - lumSat[fsatY1 + fx0] + lumSat[fsatY0 + fx0]) / fineArea;
+
+            // 僅針對平滑紙底（與局部均值差異極小，且接近該區紙面亮度基準）柔順漂白為純白，
+            // 保留所有插圖灰階（如標題灰底框與人物插圖）與細微筆畫抗鋸齒！
+            const detailDrop = fineMean - curLum;
+            const paperDiff = paperRef - curLum;
+            if (detailDrop <= 5.5 && paperDiff <= 14 && paperRef >= 145) {
+              const wDetail = Math.max(0, Math.min(1, (5.5 - detailDrop) / 4.0));
+              const wPaper = Math.max(0, Math.min(1, (14 - paperDiff) / 10.0));
+              const wSat = Math.max(0, Math.min(1, (32 - curSat) / 16.0));
+              const blend = Math.pow(wDetail * wPaper * wSat, 0.85);
+              if (blend > 0.01) {
+                const p = idx * 4;
+                data[p]     = Math.round(data[p]     * (1 - blend) + 255 * blend);
+                data[p + 1] = Math.round(data[p + 1] * (1 - blend) + 255 * blend);
+                data[p + 2] = Math.round(data[p + 2] * (1 - blend) + 255 * blend);
+              }
+            }
+          }
+        }
+        return;
+      }
+
       if (filterMode === 'color' || filterMode === 'color_bw') {
         const len = w * h;
         const lum = new Uint8Array(len);
@@ -1086,8 +1231,8 @@
       const hasCrop = !usePerspective && !!cropRect;
       const hasOverlay = !!overlayImg;
       const hasTextOffset = typeof textBrightOffset === 'number' ? textBrightOffset !== 0 : !!textBrightOffset;
-      // 「原圖」模式（filterMode === 'none'）直接保留原始色彩與畫質，不套用灰階/二值化；有裁切、透視拉正或塗鴉層時仍輸出結果
-      const needsPixelFilter = filterMode !== 'none' && (filterMode === 'bw' || filterMode === 'color' || filterMode === 'color_bw' || filterMode === 'enhance' || brightness !== 0 || sharpness > 0 || hasTextOffset);
+      // 「原圖」模式（filterMode === 'none'）：若為文件，僅將大面積淺灰紙張陰影背景漂白為純白，保留插圖灰階與原色（不像「彩圖」模式強二值化）；非文件照片則完全保留原圖
+      const needsPixelFilter = filterMode === 'none' || filterMode === 'bw' || filterMode === 'color' || filterMode === 'color_bw' || filterMode === 'enhance' || brightness !== 0 || sharpness > 0 || hasTextOffset;
 
       if (!usePerspective && !hasCrop && !needsPixelFilter && !hasOverlay) {
         return { dataUrl: img.src, width: img.naturalWidth, height: img.naturalHeight };
