@@ -37,7 +37,7 @@
       const textMode = offsetVal !== 0;
       const textBrightness = brightness + offsetVal;
 
-      if (filterMode === 'none') {
+      if (filterMode === 'none' || filterMode === 'none_bw') {
         const len = w * h;
         const lum = new Uint8Array(len);
         const satArr = new Uint8Array(len);
@@ -1214,7 +1214,7 @@
       const hasOverlay = !!overlayImg;
       const hasTextOffset = typeof textBrightOffset === 'number' ? textBrightOffset !== 0 : !!textBrightOffset;
       // 「原圖」模式（filterMode === 'none'）：若為文件，僅將大面積淺灰紙張陰影背景漂白為純白，保留插圖灰階與原色（不像「彩圖」模式強二值化）；非文件照片則完全保留原圖
-      const needsPixelFilter = filterMode === 'none' || filterMode === 'bw' || filterMode === 'color' || filterMode === 'color_bw' || filterMode === 'enhance' || brightness !== 0 || sharpness > 0 || hasTextOffset;
+      const needsPixelFilter = filterMode === 'none' || filterMode === 'none_bw' || filterMode === 'bw' || filterMode === 'color' || filterMode === 'color_bw' || filterMode === 'enhance' || brightness !== 0 || sharpness > 0 || hasTextOffset;
 
       if (!usePerspective && !hasCrop && !needsPixelFilter && !hasOverlay) {
         return { dataUrl: img.src, width: img.naturalWidth, height: img.naturalHeight };
