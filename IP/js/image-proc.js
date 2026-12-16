@@ -142,10 +142,10 @@
 
             // 紙面與當前像素的亮度差（0 = 純紙底，越大 = 越深筆跡/印章/插圖）
             const drop = paperRef - curLum;
+            const p = idx * 4;
             // 僅對低飽和度紙張陰影與文字邊緣外圍灰暈進行平滑白平衡拉伸（保留彩色印章與彩色筆跡）
             if (curSat <= 48 && drop <= 42) {
               const normScale = 255 / Math.max(135, paperRef);
-              const p = idx * 4;
               // 紙底區（drop <= 16）：直接平滑拉白至 255，連緊鄰文字的紙縫也一併漂白
               const bgWeight = drop <= 12 ? 1.0 : Math.max(0, Math.min(1, (42 - drop) / 30.0));
               const satWeight = curSat <= 28 ? 1.0 : Math.max(0, Math.min(1, (48 - curSat) / 20.0));
@@ -158,6 +158,23 @@
               data[p]     = Math.round(data[p]     * (1 - wTotal) + targetR * wTotal);
               data[p + 1] = Math.round(data[p + 1] * (1 - wTotal) + targetG * wTotal);
               data[p + 2] = Math.round(data[p + 2] * (1 - wTotal) + targetB * wTotal);
+            } else if (drop > 28 && curSat <= 52) {
+              // 偵測「細筆畫文字／手寫」（與大面積插圖區分：至少一組相對方向鄰居較亮，表示為線條/文字筆畫而非實心插圖）
+              let isThinStroke = false;
+              if (x > 3 && x < w - 4 && y > 3 && y < h - 4) {
+                const hBright = (lum[idx - 3] > paperRef - 24 && lum[idx + 3] > paperRef - 24) ||
+                                (lum[idx - 4] > paperRef - 24 && lum[idx + 4] > paperRef - 24);
+                const vBright = (lum[idx - w * 3] > paperRef - 24 && lum[idx + w * 3] > paperRef - 24) ||
+                                (lum[idx - w * 4] > paperRef - 24 && lum[idx + w * 4] > paperRef - 24);
+                isThinStroke = hBright || vBright;
+              }
+              if (isThinStroke) {
+                const strokeStrength = Math.min(1, (drop - 28) / 85);
+                const darkenFactor = 1 - (0.38 * strokeStrength);
+                data[p]     = Math.max(0, Math.round(data[p] * darkenFactor));
+                data[p + 1] = Math.max(0, Math.round(data[p + 1] * darkenFactor));
+                data[p + 2] = Math.max(0, Math.round(data[p + 2] * darkenFactor));
+              }
             }
           }
         }
