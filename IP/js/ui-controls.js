@@ -1570,8 +1570,8 @@
       syncFarFocusUI();
     }
 
-    const globalFilterCycle = ['color_bw', 'color', 'none', 'bw'];
-    const globalFilterLabels = { color_bw: '彩黑', color: '彩圖', none: '原圖', bw: '黑白' };
+    const globalFilterCycle = ['none_bw', 'none', 'bw', 'color_bw', 'color'];
+    const globalFilterLabels = { none_bw: '原黑', color_bw: '彩黑', color: '彩圖', none: '原圖', bw: '黑白' };
 
     function syncFilterButtonUI() {
       cycleFilterBtn.textContent = globalFilterLabels[globalScanFilter] || '黑白';
@@ -2393,7 +2393,7 @@ brightnessSlider.addEventListener('input', () => {
         else if (key === 'autoCropEnabled') nextCfg.autoCropEnabled = parseBoolVal(val, nextCfg.autoCropEnabled);
         else if (key === 'perspectiveCorrectEnabled') nextCfg.perspectiveCorrectEnabled = parseBoolVal(val, nextCfg.perspectiveCorrectEnabled);
         else if (key === 'farFocusEnabled') nextCfg.farFocusEnabled = parseBoolVal(val, nextCfg.farFocusEnabled);
-        else if (key === 'globalScanFilter' && ['color_bw', 'color', 'none', 'bw'].includes(val)) nextCfg.globalScanFilter = val;
+        else if (key === 'globalScanFilter' && ['none_bw', 'color_bw', 'color', 'none', 'bw'].includes(val)) nextCfg.globalScanFilter = val;
         else if (key === 'textBrightMode' && ['text12', 'full', 'text28'].includes(val)) nextCfg.textBrightMode = val;
         else if (key === 'globalBrightness' && Number.isFinite(Number(val))) nextCfg.globalBrightness = Math.max(-60, Math.min(60, Number(val)));
         else if (key === 'globalSharpness' && Number.isFinite(Number(val))) nextCfg.globalSharpness = Math.max(0, Math.min(100, Number(val)));
@@ -2536,7 +2536,7 @@ brightnessSlider.addEventListener('input', () => {
         ['autoCropEnabled', autoCropEnabled, '裁切 (true / false)'],
         ['perspectiveCorrectEnabled', perspectiveCorrectEnabled, '校正 (true / false)'],
         ['farFocusEnabled', farFocusEnabled, '遠焦 (true / false)'],
-        ['globalScanFilter', globalScanFilter, '濾鏡 (color_bw / color / none / bw)'],
+        ['globalScanFilter', globalScanFilter, '濾鏡 (none_bw / none / bw / color_bw / color)'],
         ['textBrightMode', textBrightMode, '文字亮度模式 (text12 / full / text28)'],
         ['globalBrightness', globalBrightness, '亮度 (-60 ~ 60)'],
         ['globalSharpness', globalSharpness, '銳利度 (0 ~ 100)'],
