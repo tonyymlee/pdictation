@@ -347,7 +347,34 @@
 
       for (let i = 0; i < totalPages; i++) {
         showStatus(`正在處理第 ${i + 1} / ${totalPages} 頁...`, 'info');
-        const rendered = await renderRotatedImageForPdf(targetImages[i], quality);
+        let pageItemForPdf = targetImages[i];
+        const pMode = (pageItemForPdf && pageItemForPdf.scanFilter)
+          ? pageItemForPdf.scanFilter
+          : ((typeof globalScanFilter !== 'undefined' && globalScanFilter) ? globalScanFilter : 'none_bw');
+        if (pMode === 'none_bw' && pageItemForPdf && pageItemForPdf.originalDataUrl && typeof processImageWithRectAndFilter === 'function' && typeof loadImageElement === 'function') {
+          try {
+            const origEl = await loadImageElement(pageItemForPdf.originalDataUrl);
+            const ovEl = pageItemForPdf.drawOverlayDataUrl ? await loadImageElement(pageItemForPdf.drawOverlayDataUrl) : null;
+            const bwRes = processImageWithRectAndFilter(
+              origEl,
+              pageItemForPdf.cropRect,
+              'bw',
+              8,
+              globalSharpness,
+              -12,
+              ovEl,
+              pageItemForPdf.cropQuad || null
+            );
+            if (bwRes && bwRes.dataUrl) {
+              pageItemForPdf = Object.assign({}, pageItemForPdf, {
+                dataUrl: bwRes.dataUrl,
+                width: bwRes.width,
+                height: bwRes.height
+              });
+            }
+          } catch (_) {}
+        }
+        const rendered = await renderRotatedImageForPdf(pageItemForPdf, quality);
         if (!rendered || !rendered.dataUrl || !rendered.width || !rendered.height) {
           throw new Error(`第 ${i + 1} 頁影像資料無效`);
         }
