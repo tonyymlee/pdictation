@@ -156,13 +156,13 @@
           for (let x = 0; x < w; x++) {
             const idx = srcRow + x;
             rowSum += lightPaperMask[idx];
-            if (satArr[idx] > 28) cRowSum++;
+            if (satArr[idx] > 18) cRowSum++;
             satSum[curSatRow + x + 1] = satSum[prevSatRow + x + 1] + rowSum;
             colorSum[curSatRow + x + 1] = colorSum[prevSatRow + x + 1] + cRowSum;
           }
         }
         const areaR = Math.max(11, Math.round(Math.min(w, h) * 0.020));
-        const colorGuardR = Math.max(5, Math.round(Math.min(w, h) * 0.006));
+        const colorGuardR = Math.max(10, Math.round(Math.min(w, h) * 0.012));
         const srcCopy = new Uint8ClampedArray(data);
         const sharpGain = sharpness > 0 ? (sharpness / 100) * 0.65 : 0.25;
 
@@ -210,8 +210,8 @@
               data[p]     = Math.round(data[p]     * (1 - wTotal) + targetR * wTotal);
               data[p + 1] = Math.round(data[p + 1] * (1 - wTotal) + targetG * wTotal);
               data[p + 2] = Math.round(data[p + 2] * (1 - wTotal) + targetB * wTotal);
-            } else if (drop > 20 && curSat <= 28 && largePaperRatio >= 0.55) {
-              // 透過積分圖精準檢查周圍 colorGuardR 像素內（含 ±1px 每個像素）是否有任何彩色像素 (sat > 28)
+            } else if (drop > 28 && curSat <= 20 && largePaperRatio >= 0.58) {
+              // 透過積分圖精準檢查周圍 colorGuardR 像素內（含 ±1px 每個像素）是否有任何彩色像素 (sat > 18)
               const cx0 = Math.max(0, x - colorGuardR);
               const cx1 = Math.min(w, x + colorGuardR + 1);
               const nearColorCnt = colorSum[csy1 + cx1] - colorSum[csy0 + cx1] - colorSum[csy1 + cx0] + colorSum[csy0 + cx0];
@@ -239,7 +239,7 @@
                   g += (g - (srcCopy[pL + 1] + srcCopy[pR + 1] + srcCopy[pU + 1] + srcCopy[pD + 1]) * 0.25) * sharpGain;
                   b += (b - (srcCopy[pL + 2] + srcCopy[pR + 2] + srcCopy[pU + 2] + srcCopy[pD + 2]) * 0.25) * sharpGain;
                 }
-                const strokeStrength = Math.min(1, Math.pow((drop - 15) / 55, 0.72));
+                const strokeStrength = Math.min(1, Math.pow((drop - 28) / 52, 0.75));
                 const darkenFactor = 1 - (0.64 * strokeStrength);
                 data[p]     = Math.max(0, Math.min(255, Math.round(r * darkenFactor)));
                 data[p + 1] = Math.max(0, Math.min(255, Math.round(g * darkenFactor)));
