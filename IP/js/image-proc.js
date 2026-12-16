@@ -41,12 +41,9 @@
         const len = w * h;
         const lum = new Uint8Array(len);
         const satArr = new Uint8Array(len);
-        const veryLightGrayMask = new Uint8Array(len);
-        let lightGrayCount = 0;
+        let neutralPaperCount = 0;
         let sampleCount = 0;
 
-        // 僅標記「無色偏、極淺灰白紙底」像素（亮度 >= 196 且 RGB 最大最小差值 <= 15）
-        // 米黃/彩色紙張（sat > 15）、中灰/深灰底圖（lum < 196）、手寫鉛筆/色筆與圖示皆不會被標記
         for (let i = 0, p = 0; i < len; i++, p += 4) {
           const r = data[p], g = data[p + 1], b = data[p + 2];
           const lv = (r * 77 + g * 150 + b * 29) >> 8;
@@ -55,21 +52,99 @@
           const mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
           const sv = mx - mn;
           satArr[i] = sv;
-          if (lv >= 196 && sv <= 15) {
-            veryLightGrayMask[i] = 1;
-          }
           if ((i & 3) === 0) {
             sampleCount++;
-            if (veryLightGrayMask[i]) lightGrayCount++;
+            if (lv >= 125 && sv <= 42) neutralPaperCount++;
           }
         }
 
-        // 若整張圖沒有足夠的大面積淺灰白紙區（例如米黃紙、深色照片），完全保留原色不動
-        if (sampleCount === 0 || (lightGrayCount / sampleCount) < 0.25) {
+        // 若為非文件照片（低飽和度紙面佔比 < 65%），保留原圖不動
+        if (sampleCount === 0 || (neutralPaperCount / sampleCount) < 0.65) {
           return;
         }
 
-        // 建構積分圖計算大範圍（半徑約短邊 2.4%）內極淺灰白紙像素佔比，確保只處理「大片」淺灰紙底，不誤改圖示或文字內部空隙
+        // 1. 粗網格估計局部紙面基準（追蹤從上方亮區到下方陰影區的紙張背景亮度）
+        const gridStep = Math.max(16, Math.round(Math.min(w, h) * 0.028));
+        const gw = Math.max(1, Math.ceil(w / gridStep));
+        const gh = Math.max(1, Math.ceil(h / gridStep));
+        const gridPaper = new Float32Array(gw * gh);
+        const cellVals = [];
+
+        for (let gy = 0; gy < gh; gy++) {
+          const y0 = gy * gridStep;
+          const y1 = Math.min(h, y0 + gridStep);
+          for (let gx = 0; gx < gw; gx++) {
+            const x0 = gx * gridStep;
+            const x1 = Math.min(w, x0 + gridStep);
+            cellVals.length = 0;
+            for (let y = y0; y < y1; y += 2) {
+              const row = y * w;
+              for (let x = x0; x < x1; x += 2) {
+                const idx = row + x;
+                if (satArr[idx] <= 42) cellVals.push(lum[idx]);
+              }
+            }
+            if (cellVals.length > 0) {
+              cellVals.sort((a, b) => a - b);
+              const qIdx = Math.min(cellVals.length - 1, Math.floor(cellVals.length * 0.72));
+              gridPaper[gy * gw + gx] = Math.max(130, cellVals[qIdx]);
+            } else {
+              gridPaper[gy * gw + gx] = 230;
+            }
+          }
+        }
+
+        const smoothPaper = new Float32Array(gw * gh);
+        for (let gy = 0; gy < gh; gy++) {
+          for (let gx = 0; gx < gw; gx++) {
+            let sum = 0, cnt = 0;
+            for (let dy = -1; dy <= 1; dy++) {
+              const ny = gy + dy;
+              if (ny < 0 || ny >= gh) continue;
+              for (let dx = -1; dx <= 1; dx++) {
+                const nx = gx + dx;
+                if (nx < 0 || nx >= gw) continue;
+                const wt = (dx === 0 && dy === 0) ? 4 : ((dx === 0 || dy === 0) ? 2 : 1);
+                sum += gridPaper[ny * gw + nx] * wt;
+                cnt += wt;
+              }
+            }
+            smoothPaper[gy * gw + gx] = sum / Math.max(1, cnt);
+          }
+        }
+
+        // 2. 預先計算每個像素的局部紙面基準與「局部極淺紙底遮罩」
+        //    （手機拍攝白紙在陰影下約 lum 150~215、飽和度低，且與局部 paperRef 差值 <= 16）
+        const paperRefArr = new Float32Array(len);
+        const lightPaperMask = new Uint8Array(len);
+        for (let y = 0; y < h; y++) {
+          const row = y * w;
+          const fy = Math.min(gh - 1, Math.max(0, y / gridStep - 0.5));
+          const gy0 = Math.floor(fy);
+          const gy1 = Math.min(gh - 1, gy0 + 1);
+          const wy = fy - gy0;
+
+          for (let x = 0; x < w; x++) {
+            const idx = row + x;
+            const fx = Math.min(gw - 1, Math.max(0, x / gridStep - 0.5));
+            const gx0 = Math.floor(fx);
+            const gx1 = Math.min(gw - 1, gx0 + 1);
+            const wx = fx - gx0;
+
+            const p00 = smoothPaper[gy0 * gw + gx0];
+            const p10 = smoothPaper[gy0 * gw + gx1];
+            const p01 = smoothPaper[gy1 * gw + gx0];
+            const p11 = smoothPaper[gy1 * gw + gx1];
+            const pref = (p00 * (1 - wx) + p10 * wx) * (1 - wy) + (p01 * (1 - wx) + p11 * wx) * wy;
+            paperRefArr[idx] = pref;
+
+            if (pref >= 150 && satArr[idx] <= 38 && (pref - lum[idx]) <= 16) {
+              lightPaperMask[idx] = 1;
+            }
+          }
+        }
+
+        // 3. 建構大範圍紙底積分圖（半徑約短邊 2.0%），確保只將「大片」淺灰紙底拉白，保留頁首中灰橫幅、插圖與彩色筆跡
         const w1 = w + 1;
         const satSum = new Int32Array(w1 * (h + 1));
         for (let y = 0; y < h; y++) {
@@ -78,14 +153,13 @@
           const prevSatRow = y * w1;
           const curSatRow = (y + 1) * w1;
           for (let x = 0; x < w; x++) {
-            rowSum += veryLightGrayMask[srcRow + x];
+            rowSum += lightPaperMask[srcRow + x];
             satSum[curSatRow + x + 1] = satSum[prevSatRow + x + 1] + rowSum;
           }
         }
-        const areaR = Math.max(12, Math.round(Math.min(w, h) * 0.024));
+        const areaR = Math.max(11, Math.round(Math.min(w, h) * 0.020));
 
-        // 僅將「大片極淺灰紙底」（周圍 >= 68% 皆為極淺灰無色偏紙面）平滑拉白至 255；
-        // 手寫筆跡、鉛筆字、圖示、圖片、中灰/深灰橫幅完全保留原本顏色！
+        // 4. 大片淺灰紙底變純白 + 僅加深白紙上的細筆畫文字／手寫（完整保留頁首灰橫幅、泰迪熊插圖與彩色筆跡原色）
         for (let y = 0; y < h; y++) {
           const row = y * w;
           const y0 = Math.max(0, y - areaR);
@@ -95,28 +169,56 @@
 
           for (let x = 0; x < w; x++) {
             const idx = row + x;
-            if (!veryLightGrayMask[idx]) continue;
+            const paperRef = paperRefArr[idx];
+            if (paperRef < 150) continue;
+
+            const curLum = lum[idx];
+            const curSat = satArr[idx];
+            const drop = paperRef - curLum;
 
             const x0 = Math.max(0, x - areaR);
             const x1 = Math.min(w, x + areaR + 1);
             const boxArea = Math.max(1, (x1 - x0) * (y1 - y0));
             const lightCnt = satSum[sy1 + x1] - satSum[sy0 + x1] - satSum[sy1 + x0] + satSum[sy0 + x0];
-            const largeAreaRatio = lightCnt / boxArea;
+            const largePaperRatio = lightCnt / boxArea;
 
-            if (largeAreaRatio >= 0.68) {
-              const curLum = lum[idx];
-              const curSat = satArr[idx];
-              // 越接近純白且無色偏、區域越大，越平滑拉至 255 純白，邊緣自然過渡不產生鋸齒
-              const lumWeight = Math.max(0, Math.min(1, (curLum - 196) / 14));
-              const satWeight = Math.max(0, Math.min(1, (16 - curSat) / 8));
-              const areaWeight = Math.max(0, Math.min(1, (largeAreaRatio - 0.68) / 0.16));
-              const wTotal = lumWeight * satWeight * areaWeight;
+            const p = idx * 4;
 
-              if (wTotal > 0) {
-                const p = idx * 4;
-                data[p]     = Math.round(data[p]     * (1 - wTotal) + 255 * wTotal);
-                data[p + 1] = Math.round(data[p + 1] * (1 - wTotal) + 255 * wTotal);
-                data[p + 2] = Math.round(data[p + 2] * (1 - wTotal) + 255 * wTotal);
+            // 大片極淺灰紙底（drop <= 17 且周圍 >= 56% 皆為淺灰紙底）平滑拉白至 255；
+            // 頁首中灰橫幅（drop 35~55 > 17）與泰迪熊插圖不會被漂白
+            if (curSat <= 38 && drop <= 17 && largePaperRatio >= 0.56) {
+              const normScale = 255 / Math.max(150, paperRef);
+              const bgWeight = drop <= 10 ? 1.0 : Math.max(0, Math.min(1, (17 - drop) / 7.0));
+              const satWeight = curSat <= 24 ? 1.0 : Math.max(0, Math.min(1, (38 - curSat) / 14.0));
+              const areaWeight = Math.max(0, Math.min(1, (largePaperRatio - 0.56) / 0.16));
+              const wTotal = Math.pow(bgWeight * satWeight * areaWeight, 0.8);
+
+              const targetR = drop <= 12 && curSat <= 28 ? 255 : Math.min(255, data[p] * normScale);
+              const targetG = drop <= 12 && curSat <= 28 ? 255 : Math.min(255, data[p + 1] * normScale);
+              const targetB = drop <= 12 && curSat <= 28 ? 255 : Math.min(255, data[p + 2] * normScale);
+
+              data[p]     = Math.round(data[p]     * (1 - wTotal) + targetR * wTotal);
+              data[p + 1] = Math.round(data[p + 1] * (1 - wTotal) + targetG * wTotal);
+              data[p + 2] = Math.round(data[p + 2] * (1 - wTotal) + targetB * wTotal);
+            } else if (drop > 22 && curSat <= 46 && largePaperRatio >= 0.62) {
+              // 僅當周圍至少 62% 為紙底且為細筆畫（水平或垂直 3~5px 外兩側皆為紙底）時加深文字與手寫筆跡，
+              // 保留彩色筆色相（等比例壓暗 RGB），並完全避開頁首灰橫幅與泰迪熊插圖
+              let isThinStroke = false;
+              if (x > 4 && x < w - 5 && y > 4 && y < h - 5) {
+                const hPaper = (lightPaperMask[idx - 3] && lightPaperMask[idx + 3]) ||
+                               (lightPaperMask[idx - 4] && lightPaperMask[idx + 4]) ||
+                               (lightPaperMask[idx - 5] && lightPaperMask[idx + 5]);
+                const vPaper = (lightPaperMask[idx - w * 3] && lightPaperMask[idx + w * 3]) ||
+                               (lightPaperMask[idx - w * 4] && lightPaperMask[idx + w * 4]) ||
+                               (lightPaperMask[idx - w * 5] && lightPaperMask[idx + w * 5]);
+                isThinStroke = hPaper || vPaper;
+              }
+              if (isThinStroke) {
+                const strokeStrength = Math.min(1, Math.pow((drop - 22) / 65, 0.78));
+                const darkenFactor = 1 - (0.58 * strokeStrength);
+                data[p]     = Math.max(0, Math.round(data[p] * darkenFactor));
+                data[p + 1] = Math.max(0, Math.round(data[p + 1] * darkenFactor));
+                data[p + 2] = Math.max(0, Math.round(data[p + 2] * darkenFactor));
               }
             }
           }
