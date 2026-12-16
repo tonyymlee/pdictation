@@ -61,19 +61,7 @@
           return;
         }
 
-        // 1. 計算整頁真正白紙基準亮度（取中性亮像素第 65 百分位，避免把頁首中灰橫幅 165-185 誤當白紙漂白）
-        const paperSamples = [];
-        for (let i = 0; i < len; i += 8) {
-          if (lum[i] >= 150 && satArr[i] <= 42) paperSamples.push(lum[i]);
-        }
-        paperSamples.sort((a, b) => a - b);
-        const globalPaperLum = paperSamples.length > 0
-          ? paperSamples[Math.min(paperSamples.length - 1, Math.floor(paperSamples.length * 0.65))]
-          : 215;
-        // 真正紙底最低亮度門檻（高於頁首中灰橫幅與插圖灰階）
-        const truePaperFloor = Math.max(185, globalPaperLum - 20);
-
-        // 2. 細網格估計局部紙面基準（僅採樣 truePaperFloor 以上的真正紙面像素）
+        // 1. 細網格估計局部紙面基準（取第 74 百分位數並做 3x3 平滑，追蹤從上方亮區到下方陰影區的紙面亮度）
         const gridStep = Math.max(14, Math.round(Math.min(w, h) * 0.025));
         const gw = Math.max(1, Math.ceil(w / gridStep));
         const gh = Math.max(1, Math.ceil(h / gridStep));
@@ -91,16 +79,15 @@
               const row = y * w;
               for (let x = x0; x < x1; x += 2) {
                 const idx = row + x;
-                if (satArr[idx] <= 42 && lum[idx] >= truePaperFloor - 8) cellVals.push(lum[idx]);
+                if (satArr[idx] <= 44) cellVals.push(lum[idx]);
               }
             }
             if (cellVals.length > 0) {
               cellVals.sort((a, b) => a - b);
-              const qIdx = Math.min(cellVals.length - 1, Math.floor(cellVals.length * 0.65));
-              gridPaper[gy * gw + gx] = cellVals[qIdx];
+              const qIdx = Math.min(cellVals.length - 1, Math.floor(cellVals.length * 0.74));
+              gridPaper[gy * gw + gx] = Math.max(125, cellVals[qIdx]);
             } else {
-              // 該區塊無白紙（例如完全位於頁首中灰／深灰橫幅或插圖內），標記為 0 代表完全跳過
-              gridPaper[gy * gw + gx] = 0;
+              gridPaper[gy * gw + gx] = 235;
             }
           }
         }
@@ -108,10 +95,6 @@
         const smoothPaper = new Float32Array(gw * gh);
         for (let gy = 0; gy < gh; gy++) {
           for (let gx = 0; gx < gw; gx++) {
-            if (gridPaper[gy * gw + gx] === 0) {
-              smoothPaper[gy * gw + gx] = 0;
-              continue;
-            }
             let sum = 0, cnt = 0;
             for (let dy = -1; dy <= 1; dy++) {
               const ny = gy + dy;
@@ -119,34 +102,18 @@
               for (let dx = -1; dx <= 1; dx++) {
                 const nx = gx + dx;
                 if (nx < 0 || nx >= gw) continue;
-                const gv = gridPaper[ny * gw + nx];
-                if (gv === 0) continue;
                 const wt = (dx === 0 && dy === 0) ? 4 : ((dx === 0 || dy === 0) ? 2 : 1);
-                sum += gv * wt;
+                sum += gridPaper[ny * gw + nx] * wt;
                 cnt += wt;
               }
             }
-            smoothPaper[gy * gw + gx] = cnt > 0 ? (sum / cnt) : 0;
+            smoothPaper[gy * gw + gx] = sum / Math.max(1, cnt);
           }
         }
 
-        // 3. 建構局部亮紙（lum >= truePaperFloor 且 sat <= 40）積分圖
-        const w1 = w + 1;
-        const brightSat = new Int32Array(w1 * (h + 1));
-        for (let y = 0; y < h; y++) {
-          let rowSum = 0;
-          const srcRow = y * w;
-          const prevSatRow = y * w1;
-          const curSatRow = (y + 1) * w1;
-          for (let x = 0; x < w; x++) {
-            const idx = srcRow + x;
-            if (lum[idx] >= truePaperFloor && satArr[idx] <= 40) rowSum++;
-            brightSat[curSatRow + x + 1] = brightSat[prevSatRow + x + 1] + rowSum;
-          }
-        }
-        const ctxR = Math.max(10, Math.round(Math.min(w, h) * 0.016));
-
-        // 4. 僅漂白真正白紙底色 + 僅加深白紙上的細筆畫文字（完全不碰頁首中灰／深灰橫幅與插圖）
+        // 2. 預先計算每個像素的局部紙面基準 paperRefArr 與「局部紙底像素遮罩」（與 paperRef 差值 <= 18 且低飽和度）
+        const paperRefArr = new Float32Array(len);
+        const isPaperMask = new Uint8Array(len);
         for (let y = 0; y < h; y++) {
           const row = y * w;
           const fy = Math.min(gh - 1, Math.max(0, y / gridStep - 0.5));
@@ -154,16 +121,8 @@
           const gy1 = Math.min(gh - 1, gy0 + 1);
           const wy = fy - gy0;
 
-          const by0 = Math.max(0, y - ctxR);
-          const by1 = Math.min(h, y + ctxR + 1);
-          const bsatY0 = by0 * w1;
-          const bsatY1 = by1 * w1;
-
           for (let x = 0; x < w; x++) {
             const idx = row + x;
-            const curLum = lum[idx];
-            const curSat = satArr[idx];
-
             const fx = Math.min(gw - 1, Math.max(0, x / gridStep - 0.5));
             const gx0 = Math.floor(fx);
             const gx1 = Math.min(gw - 1, gx0 + 1);
@@ -173,48 +132,84 @@
             const p10 = smoothPaper[gy0 * gw + gx1];
             const p01 = smoothPaper[gy1 * gw + gx0];
             const p11 = smoothPaper[gy1 * gw + gx1];
-            if (p00 === 0 || p10 === 0 || p01 === 0 || p11 === 0) continue;
+            const pref = (p00 * (1 - wx) + p10 * wx) * (1 - wy) + (p01 * (1 - wx) + p11 * wx) * wy;
+            paperRefArr[idx] = pref;
 
-            const paperRef = (p00 * (1 - wx) + p10 * wx) * (1 - wy) + (p01 * (1 - wx) + p11 * wx) * wy;
-            if (paperRef < truePaperFloor) continue;
+            if (pref >= 145 && satArr[idx] <= 42 && (pref - lum[idx]) <= 18) {
+              isPaperMask[idx] = 1;
+            }
+          }
+        }
+
+        // 3. 建構局部紙底積分圖（同時涵蓋上方亮紙與下方陰影紙底，並排除頁首中灰橫幅）
+        const w1 = w + 1;
+        const paperSat = new Int32Array(w1 * (h + 1));
+        for (let y = 0; y < h; y++) {
+          let rowSum = 0;
+          const srcRow = y * w;
+          const prevSatRow = y * w1;
+          const curSatRow = (y + 1) * w1;
+          for (let x = 0; x < w; x++) {
+            rowSum += isPaperMask[srcRow + x];
+            paperSat[curSatRow + x + 1] = paperSat[prevSatRow + x + 1] + rowSum;
+          }
+        }
+        const ctxR = Math.max(9, Math.round(Math.min(w, h) * 0.015));
+
+        // 4. 漂白全頁紙底（含下方陰影區）+ 僅加深紙底上的細筆畫文字（絕不侵入頁首中灰／深灰橫幅與插圖）
+        for (let y = 0; y < h; y++) {
+          const row = y * w;
+          const by0 = Math.max(0, y - ctxR);
+          const by1 = Math.min(h, y + ctxR + 1);
+          const bsatY0 = by0 * w1;
+          const bsatY1 = by1 * w1;
+
+          for (let x = 0; x < w; x++) {
+            const idx = row + x;
+            const paperRef = paperRefArr[idx];
+            if (paperRef < 145) continue;
+
+            const curLum = lum[idx];
+            const curSat = satArr[idx];
+            const drop = paperRef - curLum;
 
             const bx0 = Math.max(0, x - ctxR);
             const bx1 = Math.min(w, x + ctxR + 1);
             const localArea = Math.max(1, (bx1 - bx0) * (by1 - by0));
-            const brightCount = brightSat[bsatY1 + bx1] - brightSat[bsatY0 + bx1] - brightSat[bsatY1 + bx0] + brightSat[bsatY0 + bx0];
-            const localPaperRatio = brightCount / localArea;
+            const paperCount = paperSat[bsatY1 + bx1] - paperSat[bsatY0 + bx1] - paperSat[bsatY1 + bx0] + paperSat[bsatY0 + bx0];
+            const localPaperRatio = paperCount / localArea;
 
-            const drop = paperRef - curLum;
             const p = idx * 4;
 
-            // 僅漂白真正亮白紙底（curLum >= truePaperFloor - 4 且周圍白紙佔比 >= 62%），絕不侵入中灰橫幅
-            if (curSat <= 38 && curLum >= truePaperFloor - 4 && drop <= 22 && localPaperRatio >= 0.62) {
-              const normScale = 255 / Math.max(185, paperRef);
-              const bgWeight = drop <= 8 ? 1.0 : Math.max(0, Math.min(1, (22 - drop) / 14.0));
-              const satWeight = curSat <= 22 ? 1.0 : Math.max(0, Math.min(1, (38 - curSat) / 16.0));
+            // 嚴格限定 drop <= 19 才漂白紙底：下方陰影紙底（drop 0~16）會平滑拉白至 255，
+            // 而頁首中灰橫幅（比相鄰白紙暗 35~55）因 drop > 19 完全不會被漂白產生破洞！
+            if (curSat <= 42 && drop <= 19 && localPaperRatio >= 0.48) {
+              const normScale = 255 / Math.max(145, paperRef);
+              const bgWeight = drop <= 10 ? 1.0 : Math.max(0, Math.min(1, (19 - drop) / 9.0));
+              const satWeight = curSat <= 26 ? 1.0 : Math.max(0, Math.min(1, (42 - curSat) / 16.0));
               const wTotal = Math.pow(bgWeight * satWeight, 0.85);
 
-              const targetR = drop <= 10 && curSat <= 26 ? 255 : Math.min(255, data[p] * normScale);
-              const targetG = drop <= 10 && curSat <= 26 ? 255 : Math.min(255, data[p + 1] * normScale);
-              const targetB = drop <= 10 && curSat <= 26 ? 255 : Math.min(255, data[p + 2] * normScale);
+              const targetR = drop <= 12 && curSat <= 30 ? 255 : Math.min(255, data[p] * normScale);
+              const targetG = drop <= 12 && curSat <= 30 ? 255 : Math.min(255, data[p + 1] * normScale);
+              const targetB = drop <= 12 && curSat <= 30 ? 255 : Math.min(255, data[p + 2] * normScale);
 
               data[p]     = Math.round(data[p]     * (1 - wTotal) + targetR * wTotal);
               data[p + 1] = Math.round(data[p + 1] * (1 - wTotal) + targetG * wTotal);
               data[p + 2] = Math.round(data[p + 2] * (1 - wTotal) + targetB * wTotal);
-            } else if (curLum < truePaperFloor - 26 && drop > 34 && curSat <= 50 && localPaperRatio >= 0.72) {
-              // 僅當周圍至少 72% 為真正亮白紙底且為細線條筆畫時加深文字，完全避開頁首橫幅與插圖
+            } else if (drop > 24 && curSat <= 50 && localPaperRatio >= 0.65) {
+              // 僅當周圍至少 65% 為紙底（含下方陰影紙底）且為細線條筆畫時加深文字，完全避開頁首橫幅與插圖
               let isThinStroke = false;
               if (x > 4 && x < w - 5 && y > 4 && y < h - 5) {
-                const hBright = (lum[idx - 3] >= truePaperFloor && lum[idx + 3] >= truePaperFloor) ||
-                                (lum[idx - 4] >= truePaperFloor && lum[idx + 4] >= truePaperFloor) ||
-                                (lum[idx - 5] >= truePaperFloor && lum[idx + 5] >= truePaperFloor);
-                const vBright = (lum[idx - w * 3] >= truePaperFloor && lum[idx + w * 3] >= truePaperFloor) ||
-                                (lum[idx - w * 4] >= truePaperFloor && lum[idx + w * 4] >= truePaperFloor) ||
-                                (lum[idx - w * 5] >= truePaperFloor && lum[idx + w * 5] >= truePaperFloor);
+                const hBright = (isPaperMask[idx - 3] && isPaperMask[idx + 3]) ||
+                                (isPaperMask[idx - 4] && isPaperMask[idx + 4]) ||
+                                (isPaperMask[idx - 5] && isPaperMask[idx + 5]);
+                const vBright = (isPaperMask[idx - w * 3] && isPaperMask[idx + w * 3]) ||
+                                (isPaperMask[idx - w * 4] && isPaperMask[idx + w * 4]) ||
+                                (isPaperMask[idx - w * 5] && isPaperMask[idx + w * 5]);
                 isThinStroke = hBright || vBright;
               }
               if (isThinStroke) {
-                const strokeStrength = Math.min(1, Math.pow((drop - 34) / 68, 0.78));
+                const strokeStrength = Math.min(1, Math.pow((drop - 24) / 68, 0.78));
                 const darkenFactor = 1 - (0.62 * strokeStrength);
                 data[p]     = Math.max(0, Math.round(data[p] * darkenFactor));
                 data[p + 1] = Math.max(0, Math.round(data[p + 1] * darkenFactor));
