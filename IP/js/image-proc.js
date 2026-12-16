@@ -158,19 +158,21 @@
               data[p]     = Math.round(data[p]     * (1 - wTotal) + targetR * wTotal);
               data[p + 1] = Math.round(data[p + 1] * (1 - wTotal) + targetG * wTotal);
               data[p + 2] = Math.round(data[p + 2] * (1 - wTotal) + targetB * wTotal);
-            } else if (drop > 28 && curSat <= 52) {
+            } else if (drop > 20 && curSat <= 55) {
               // 偵測「細筆畫文字／手寫」（與大面積插圖區分：至少一組相對方向鄰居較亮，表示為線條/文字筆畫而非實心插圖）
               let isThinStroke = false;
-              if (x > 3 && x < w - 4 && y > 3 && y < h - 4) {
-                const hBright = (lum[idx - 3] > paperRef - 24 && lum[idx + 3] > paperRef - 24) ||
-                                (lum[idx - 4] > paperRef - 24 && lum[idx + 4] > paperRef - 24);
-                const vBright = (lum[idx - w * 3] > paperRef - 24 && lum[idx + w * 3] > paperRef - 24) ||
-                                (lum[idx - w * 4] > paperRef - 24 && lum[idx + w * 4] > paperRef - 24);
+              if (x > 4 && x < w - 5 && y > 4 && y < h - 5) {
+                const hBright = (lum[idx - 3] > paperRef - 26 && lum[idx + 3] > paperRef - 26) ||
+                                (lum[idx - 4] > paperRef - 26 && lum[idx + 4] > paperRef - 26) ||
+                                (lum[idx - 5] > paperRef - 26 && lum[idx + 5] > paperRef - 26);
+                const vBright = (lum[idx - w * 3] > paperRef - 26 && lum[idx + w * 3] > paperRef - 26) ||
+                                (lum[idx - w * 4] > paperRef - 26 && lum[idx + w * 4] > paperRef - 26) ||
+                                (lum[idx - w * 5] > paperRef - 26 && lum[idx + w * 5] > paperRef - 26);
                 isThinStroke = hBright || vBright;
               }
               if (isThinStroke) {
-                const strokeStrength = Math.min(1, (drop - 28) / 85);
-                const darkenFactor = 1 - (0.38 * strokeStrength);
+                const strokeStrength = Math.min(1, Math.pow((drop - 20) / 68, 0.78));
+                const darkenFactor = 1 - (0.64 * strokeStrength);
                 data[p]     = Math.max(0, Math.round(data[p] * darkenFactor));
                 data[p + 1] = Math.max(0, Math.round(data[p + 1] * darkenFactor));
                 data[p + 2] = Math.max(0, Math.round(data[p + 2] * darkenFactor));
