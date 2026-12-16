@@ -56,8 +56,8 @@
             if (lv >= 120 && sv <= 42) neutralPaperCount++;
           }
         }
-        // 判斷是否為文件（至少 32% 取樣像素為低飽和度淺灰／白紙面）；一般生活照直接跳過不改動
-        if (sampleCount === 0 || (neutralPaperCount / sampleCount) < 0.32) {
+        // 判斷是否為文件（至少 70% 面積為低飽和度淺灰／白紙面）；非文件照片（如桌面、生活照）直接跳過保留真實原圖
+        if (sampleCount === 0 || (neutralPaperCount / sampleCount) < 0.70) {
           return;
         }
 
