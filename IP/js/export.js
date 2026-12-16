@@ -992,13 +992,15 @@
         try {
           const origImgEl = await loadImageElement(item.originalDataUrl);
           const overlayEl = item.drawOverlayDataUrl ? await loadImageElement(item.drawOverlayDataUrl) : null;
+          const bwBrightness = pageMode === 'none_bw' ? 8 : (globalBrightness + (item.brightnessOffset || 0));
+          const bwTextOffset = pageMode === 'none_bw' ? -12 : (typeof getTextBrightnessOffset === 'function' ? getTextBrightnessOffset() : 0);
           const bwProcessed = processImageWithRectAndFilter(
             origImgEl,
             item.cropRect,
             'bw',
-            globalBrightness + (item.brightnessOffset || 0),
+            bwBrightness,
             globalSharpness,
-            typeof getTextBrightnessOffset === 'function' ? getTextBrightnessOffset() : 0,
+            bwTextOffset,
             overlayEl,
             item.cropQuad || null
           );
