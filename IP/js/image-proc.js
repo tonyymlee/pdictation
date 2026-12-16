@@ -199,8 +199,22 @@
               data[p]     = Math.round(data[p]     * (1 - wTotal) + targetR * wTotal);
               data[p + 1] = Math.round(data[p + 1] * (1 - wTotal) + targetG * wTotal);
               data[p + 2] = Math.round(data[p + 2] * (1 - wTotal) + targetB * wTotal);
-            } else if (drop > 15 && largePaperRatio >= 0.45) {
-              // 偵測紙底上的文字與手寫筆畫（含藍筆、黑筆、鉛筆與印刷小字）：
+            } else if (drop > 18 && curSat <= 38 && largePaperRatio >= 0.50) {
+              // 僅針對低飽和度黑灰文字與鉛筆筆畫加深（略過彩色螢光筆、藍框、紅粉數字等彩色區域，避免產生灰邊／髒邊）
+              // 同時檢查周圍 2px 是否緊鄰高飽和度彩色像素，若屬於彩色字／螢光筆邊緣則保留原色
+              let nearColor = false;
+              if (x > 2 && x < w - 3 && y > 2 && y < h - 3) {
+                for (let dy = -2; dy <= 2 && !nearColor; dy += 2) {
+                  const nRow = (y + dy) * w;
+                  for (let dx = -2; dx <= 2; dx += 2) {
+                    if (satArr[nRow + x + dx] > 42) {
+                      nearColor = true;
+                      break;
+                    }
+                  }
+                }
+              }
+              if (nearColor) continue;
               // 檢查 3~9px 兩側是否有紙底，避免大面積實心插圖或大橫幅被壓黑
               let isStroke = false;
               if (x > 9 && x < w - 10 && y > 9 && y < h - 10) {
