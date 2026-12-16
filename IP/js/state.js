@@ -26,7 +26,8 @@
     const gradePrefix = getAcademicGradePrefix();
 
     // 可透過「件」連按 3 次匯入 CSV 覆寫的預設設定（會同步儲存至 localStorage，並可匯出已寫死預設值的更新檔案上傳伺服器）
-    const CUSTOM_CONFIG_STORAGE_KEY = 'pdfmerge_custom_config_v1';
+    const CUSTOM_CONFIG_STORAGE_KEY = 'pdfmerge_custom_config_v2';
+    try { localStorage.removeItem('pdfmerge_custom_config_v1'); } catch (_) {}
     let savedCustomConfig = null;
     try {
       const rawCfg = localStorage.getItem(CUSTOM_CONFIG_STORAGE_KEY);
@@ -48,9 +49,9 @@
       autoCropEnabled: true,
       perspectiveCorrectEnabled: false,
       farFocusEnabled: true,
-      globalScanFilter: 'color_bw',
+      globalScanFilter: 'none_bw',
       textBrightMode: 'text28',
-      globalBrightness: 1,
+      globalBrightness: 18,
       globalSharpness: 43,
       selectedOrientation: 'portrait',
       selectedMargin: 0,
@@ -147,7 +148,7 @@
     let autoCropEnabled = Boolean(DEFAULT_APP_CONFIG.autoCropEnabled);
     let perspectiveCorrectEnabled = Boolean(DEFAULT_APP_CONFIG.perspectiveCorrectEnabled); // 透視拉正（斜拍轉正面，預設關）
     let farFocusEnabled = Boolean(DEFAULT_APP_CONFIG.farFocusEnabled);           // 連拍自動遠焦（預設開）
-    let globalScanFilter = DEFAULT_APP_CONFIG.globalScanFilter || 'color_bw';      // 預設彩黑 ('color_bw' | 'color' | 'none' | 'bw')
+    let globalScanFilter = DEFAULT_APP_CONFIG.globalScanFilter || 'none_bw';      // 預設原黑 ('none_bw' | 'color_bw' | 'color' | 'none' | 'bw')
     function getFilterPresetDefaults(filterMode) {
       if (filterMode === 'color_bw' || filterMode === 'color') {
         return { brightness: 1, textBrightMode: 'text28' }; // 彩黑 / 彩圖：亮度 +1%、深 (-28%)
@@ -155,13 +156,13 @@
       if (filterMode === 'bw') {
         return { brightness: 8, textBrightMode: 'text12' }; // 黑白：亮度 +8%、文 (-12%)
       }
-      if (filterMode === 'none') {
-        return { brightness: 18 }; // 原圖：亮度 +18%
+      if (filterMode === 'none' || filterMode === 'none_bw') {
+        return { brightness: 18 }; // 原黑 / 原圖：亮度 +18%
       }
       return null;
     }
 
-    const initialPreset = getFilterPresetDefaults(DEFAULT_APP_CONFIG.globalScanFilter || 'color_bw');
+    const initialPreset = getFilterPresetDefaults(DEFAULT_APP_CONFIG.globalScanFilter || 'none_bw');
     let globalBrightness = (savedCustomConfig && Number.isFinite(Number(savedCustomConfig.globalBrightness)))
       ? Number(savedCustomConfig.globalBrightness)
       : (initialPreset ? initialPreset.brightness : 1);
@@ -256,6 +257,7 @@
     const MAX_CONTINUOUS_SHOTS = 80;
 
     const filterLabelMap = {
+      none_bw: '原黑',
       none: '原圖',
       enhance: '增亮',
       color: '彩圖',
@@ -665,4 +667,3 @@
         }
       }, 100);
     });
-
