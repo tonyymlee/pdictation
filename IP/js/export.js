@@ -987,13 +987,13 @@
       const pageMode = (item && item.scanFilter) ? item.scanFilter : ((typeof globalScanFilter !== 'undefined' && globalScanFilter) ? globalScanFilter : 'none_bw');
       let sourceUrl = item.dataUrl;
 
-      const forceBwOnJpgExport = (pageMode === 'color_bw' || pageMode === 'bw');
+      const forceBwOnJpgExport = (pageMode === 'color_bw' || pageMode === 'none_bw' || pageMode === 'bw');
       if (forceBwOnJpgExport && item.originalDataUrl && typeof processImageWithRectAndFilter === 'function' && typeof loadImageElement === 'function') {
         try {
           const origImgEl = await loadImageElement(item.originalDataUrl);
           const overlayEl = item.drawOverlayDataUrl ? await loadImageElement(item.drawOverlayDataUrl) : null;
-          const bwBrightness = globalBrightness + (item.brightnessOffset || 0);
-          const bwTextOffset = (typeof getTextBrightnessOffset === 'function' ? getTextBrightnessOffset() : 0);
+          const bwBrightness = pageMode === 'none_bw' ? 8 : (globalBrightness + (item.brightnessOffset || 0));
+          const bwTextOffset = pageMode === 'none_bw' ? -12 : (typeof getTextBrightnessOffset === 'function' ? getTextBrightnessOffset() : 0);
           const bwProcessed = processImageWithRectAndFilter(
             origImgEl,
             item.cropRect,
