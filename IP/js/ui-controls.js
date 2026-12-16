@@ -1571,7 +1571,7 @@
     }
 
     const globalFilterCycle = ['none_bw', 'none', 'bw', 'color_bw', 'color'];
-    const globalFilterLabels = { none_bw: '原黑', color_bw: '彩黑', color: '彩圖', none: '原圖', bw: '黑白' };
+    const globalFilterLabels = { none_bw: '原黑', none: '原圖', bw: '黑白', color_bw: '彩黑', color: '彩圖' };
 
     function syncFilterButtonUI() {
       cycleFilterBtn.textContent = globalFilterLabels[globalScanFilter] || '黑白';
@@ -2393,7 +2393,7 @@ brightnessSlider.addEventListener('input', () => {
         else if (key === 'autoCropEnabled') nextCfg.autoCropEnabled = parseBoolVal(val, nextCfg.autoCropEnabled);
         else if (key === 'perspectiveCorrectEnabled') nextCfg.perspectiveCorrectEnabled = parseBoolVal(val, nextCfg.perspectiveCorrectEnabled);
         else if (key === 'farFocusEnabled') nextCfg.farFocusEnabled = parseBoolVal(val, nextCfg.farFocusEnabled);
-        else if (key === 'globalScanFilter' && ['none_bw', 'color_bw', 'color', 'none', 'bw'].includes(val)) nextCfg.globalScanFilter = val;
+        else if (key === 'globalScanFilter' && ['none_bw', 'none', 'bw', 'color_bw', 'color'].includes(val)) nextCfg.globalScanFilter = val;
         else if (key === 'textBrightMode' && ['text12', 'full', 'text28'].includes(val)) nextCfg.textBrightMode = val;
         else if (key === 'globalBrightness' && Number.isFinite(Number(val))) nextCfg.globalBrightness = Math.max(-60, Math.min(60, Number(val)));
         else if (key === 'globalSharpness' && Number.isFinite(Number(val))) nextCfg.globalSharpness = Math.max(0, Math.min(100, Number(val)));
