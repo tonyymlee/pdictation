@@ -1459,10 +1459,70 @@
         : 'touch-btn px-2.5 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 transition-all shrink-0';
     }
 
+    async function applyCropAndPerspectiveToAllImages() {
+      if (images.length === 0) return;
+      showStatus(`正在更新全部 ${images.length} 張圖片的裁切／校正設定...`, 'info');
+      for (let i = 0; i < images.length; i++) {
+        const item = images[i];
+        if (item.isPdfPage) continue;
+        try {
+          const imgEl = await loadImageElement(item.originalDataUrl);
+          if (!autoCropEnabled) {
+            item.cropRect = null;
+            item.cropQuad = null;
+            item.isCropped = false;
+          } else {
+            let newQuad = null;
+            let newRect = null;
+            if (perspectiveCorrectEnabled && typeof detectDocumentQuad === 'function') {
+              const q = detectDocumentQuad(imgEl);
+              if (q && !isRectQuad(q)) {
+                newQuad = q;
+                newRect = quadToBoundingRect(q);
+              }
+            }
+            if (!newRect && typeof detectDocumentRect === 'function') {
+              const d = detectDocumentRect(imgEl);
+              if (d) {
+                newRect = d;
+              }
+            }
+            item.cropQuad = newQuad;
+            item.cropRect = newRect;
+            item.isCropped = Boolean(newRect || newQuad);
+          }
+          const overlayEl = item.drawOverlayDataUrl ? await loadImageElement(item.drawOverlayDataUrl) : null;
+          const processed = processImageWithRectAndFilter(
+            imgEl,
+            item.cropRect,
+            item.scanFilter || globalScanFilter,
+            globalBrightness + (item.brightnessOffset || 0),
+            globalSharpness,
+            getTextBrightnessOffset(),
+            overlayEl,
+            item.cropQuad || null
+          );
+          if (processed) {
+            item.dataUrl = processed.dataUrl;
+            item.width = processed.width;
+            item.height = processed.height;
+          }
+        } catch (err) {
+          console.error('套用全部圖片裁切／校正失敗:', err);
+        }
+      }
+      invalidatePdfCache();
+      renderGrid();
+      showStatus(`已更新全部 ${images.length} 張圖片的裁切／校正設定。`, 'success');
+    }
+
     autoCropToggle.addEventListener('click', (e) => {
       e.stopPropagation();
       autoCropEnabled = !autoCropEnabled;
       syncAutoCropUI();
+      if (images.length > 0) {
+        applyCropAndPerspectiveToAllImages();
+      }
     });
 
     function syncPerspectiveUI() {
@@ -1478,12 +1538,16 @@
         e.stopPropagation();
         perspectiveCorrectEnabled = !perspectiveCorrectEnabled;
         syncPerspectiveUI();
-        showStatus(
-          perspectiveCorrectEnabled
-            ? '已開啟透視校正（自動或手動 4 角拉正斜拍照片）'
-            : '已關閉透視校正（僅使用平行矩形裁切）',
-          'info'
-        );
+        if (images.length > 0) {
+          applyCropAndPerspectiveToAllImages();
+        } else {
+          showStatus(
+            perspectiveCorrectEnabled
+              ? '已開啟透視校正（自動或手動 4 角拉正斜拍照片）'
+              : '已關閉透視校正（僅使用平行矩形裁切）',
+            'info'
+          );
+        }
       });
       syncPerspectiveUI();
     }
@@ -1625,8 +1689,9 @@
 
       for (let i = 0; i < images.length; i++) {
         const item = images[i];
-        if (overrideFilter !== null && !item.scanFilterCustom) {
+        if (overrideFilter !== null) {
           item.scanFilter = overrideFilter;
+          item.scanFilterCustom = false;
         }
         const mode = item.scanFilter || globalScanFilter;
         try {
@@ -2697,4 +2762,3 @@ brightnessSlider.addEventListener('input', () => {
         }
       });
     }
-
