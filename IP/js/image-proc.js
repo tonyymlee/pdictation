@@ -114,7 +114,6 @@
         }
 
         // 2. 預先計算每個像素的局部紙面基準與「局部極淺紙底遮罩」
-        //    （手機拍攝白紙在陰影下約 lum 150~215、飽和度低，且與局部 paperRef 差值 <= 16）
         const paperRefArr = new Float32Array(len);
         const lightPaperMask = new Uint8Array(len);
         for (let y = 0; y < h; y++) {
@@ -144,7 +143,7 @@
           }
         }
 
-        // 3. 建構大範圍紙底積分圖（半徑約短邊 2.0%），確保只將「大片」淺灰紙底拉白，保留頁首中灰橫幅、插圖與彩色筆跡
+        // 3. 建構大範圍紙底積分圖（半徑約短邊 2.0%）
         const w1 = w + 1;
         const satSum = new Int32Array(w1 * (h + 1));
         for (let y = 0; y < h; y++) {
@@ -158,8 +157,10 @@
           }
         }
         const areaR = Math.max(11, Math.round(Math.min(w, h) * 0.020));
+        const srcCopy = new Uint8ClampedArray(data);
+        const sharpGain = sharpness > 0 ? (sharpness / 100) * 0.65 : 0.25;
 
-        // 4. 大片淺灰紙底變純白 + 僅加深白紙上的細筆畫文字／手寫（完整保留頁首灰橫幅、泰迪熊插圖與彩色筆跡原色）
+        // 4. 大片淺灰紙底變純白 + 加深白紙上的文字與手寫筆跡（保留原色色相與大面積插圖/橫幅）
         for (let y = 0; y < h; y++) {
           const row = y * w;
           const y0 = Math.max(0, y - areaR);
@@ -184,8 +185,6 @@
 
             const p = idx * 4;
 
-            // 大片極淺灰紙底（drop <= 17 且周圍 >= 56% 皆為淺灰紙底）平滑拉白至 255；
-            // 頁首中灰橫幅（drop 35~55 > 17）與泰迪熊插圖不會被漂白
             if (curSat <= 38 && drop <= 17 && largePaperRatio >= 0.56) {
               const normScale = 255 / Math.max(150, paperRef);
               const bgWeight = drop <= 10 ? 1.0 : Math.max(0, Math.min(1, (17 - drop) / 7.0));
@@ -200,25 +199,36 @@
               data[p]     = Math.round(data[p]     * (1 - wTotal) + targetR * wTotal);
               data[p + 1] = Math.round(data[p + 1] * (1 - wTotal) + targetG * wTotal);
               data[p + 2] = Math.round(data[p + 2] * (1 - wTotal) + targetB * wTotal);
-            } else if (drop > 22 && curSat <= 46 && largePaperRatio >= 0.62) {
-              // 僅當周圍至少 62% 為紙底且為細筆畫（水平或垂直 3~5px 外兩側皆為紙底）時加深文字與手寫筆跡，
-              // 保留彩色筆色相（等比例壓暗 RGB），並完全避開頁首灰橫幅與泰迪熊插圖
-              let isThinStroke = false;
-              if (x > 4 && x < w - 5 && y > 4 && y < h - 5) {
+            } else if (drop > 15 && largePaperRatio >= 0.45) {
+              // 偵測紙底上的文字與手寫筆畫（含藍筆、黑筆、鉛筆與印刷小字）：
+              // 檢查 3~9px 兩側是否有紙底，避免大面積實心插圖或大橫幅被壓黑
+              let isStroke = false;
+              if (x > 9 && x < w - 10 && y > 9 && y < h - 10) {
                 const hPaper = (lightPaperMask[idx - 3] && lightPaperMask[idx + 3]) ||
-                               (lightPaperMask[idx - 4] && lightPaperMask[idx + 4]) ||
-                               (lightPaperMask[idx - 5] && lightPaperMask[idx + 5]);
+                               (lightPaperMask[idx - 5] && lightPaperMask[idx + 5]) ||
+                               (lightPaperMask[idx - 7] && lightPaperMask[idx + 7]) ||
+                               (lightPaperMask[idx - 9] && lightPaperMask[idx + 9]);
                 const vPaper = (lightPaperMask[idx - w * 3] && lightPaperMask[idx + w * 3]) ||
-                               (lightPaperMask[idx - w * 4] && lightPaperMask[idx + w * 4]) ||
-                               (lightPaperMask[idx - w * 5] && lightPaperMask[idx + w * 5]);
-                isThinStroke = hPaper || vPaper;
+                               (lightPaperMask[idx - w * 5] && lightPaperMask[idx + w * 5]) ||
+                               (lightPaperMask[idx - w * 7] && lightPaperMask[idx + w * 7]) ||
+                               (lightPaperMask[idx - w * 9] && lightPaperMask[idx + w * 9]);
+                isStroke = hPaper || vPaper;
               }
-              if (isThinStroke) {
-                const strokeStrength = Math.min(1, Math.pow((drop - 22) / 65, 0.78));
-                const darkenFactor = 1 - (0.58 * strokeStrength);
-                data[p]     = Math.max(0, Math.round(data[p] * darkenFactor));
-                data[p + 1] = Math.max(0, Math.round(data[p + 1] * darkenFactor));
-                data[p + 2] = Math.max(0, Math.round(data[p + 2] * darkenFactor));
+              if (isStroke) {
+                let r = srcCopy[p];
+                let g = srcCopy[p + 1];
+                let b = srcCopy[p + 2];
+                if (x > 0 && x < w - 1 && y > 0 && y < h - 1 && sharpGain > 0) {
+                  const pL = (idx - 1) * 4, pR = (idx + 1) * 4, pU = (idx - w) * 4, pD = (idx + w) * 4;
+                  r += (r - (srcCopy[pL] + srcCopy[pR] + srcCopy[pU] + srcCopy[pD]) * 0.25) * sharpGain;
+                  g += (g - (srcCopy[pL + 1] + srcCopy[pR + 1] + srcCopy[pU + 1] + srcCopy[pD + 1]) * 0.25) * sharpGain;
+                  b += (b - (srcCopy[pL + 2] + srcCopy[pR + 2] + srcCopy[pU + 2] + srcCopy[pD + 2]) * 0.25) * sharpGain;
+                }
+                const strokeStrength = Math.min(1, Math.pow((drop - 15) / 55, 0.72));
+                const darkenFactor = 1 - (0.64 * strokeStrength);
+                data[p]     = Math.max(0, Math.min(255, Math.round(r * darkenFactor)));
+                data[p + 1] = Math.max(0, Math.min(255, Math.round(g * darkenFactor)));
+                data[p + 2] = Math.max(0, Math.min(255, Math.round(b * darkenFactor)));
               }
             }
           }
