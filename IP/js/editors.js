@@ -13,7 +13,7 @@
     let cropOverlayDrag = null; // { id, startX, startY, origXPct, origYPct }
 
     const cropFilterOrder = ['none_bw', 'none', 'bw', 'color_bw', 'color', 'enhance'];
-    const cropFilterLabels = { none_bw: '原黑', color_bw: '彩黑', color: '彩圖', none: '原圖', bw: '黑白', enhance: '增亮' };
+    const cropFilterLabels = { none_bw: '原黑', none: '原圖', bw: '黑白', color_bw: '彩黑', color: '彩圖', enhance: '增亮' };
     let cropFrameAction = 'auto'; // 'auto' | 'full'
 
     function getFullQuad() {
