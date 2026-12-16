@@ -143,30 +143,41 @@
           }
         }
 
-        // 3. 建構大範圍紙底積分圖（半徑約短邊 2.0%）
+        // 3. 建構大範圍紙底積分圖與彩色像素積分圖（徹底保護彩色字、藍框、粉/藍數字與螢光筆邊緣不產生灰邊）
         const w1 = w + 1;
         const satSum = new Int32Array(w1 * (h + 1));
+        const colorSum = new Int32Array(w1 * (h + 1));
         for (let y = 0; y < h; y++) {
           let rowSum = 0;
+          let cRowSum = 0;
           const srcRow = y * w;
           const prevSatRow = y * w1;
           const curSatRow = (y + 1) * w1;
           for (let x = 0; x < w; x++) {
-            rowSum += lightPaperMask[srcRow + x];
+            const idx = srcRow + x;
+            rowSum += lightPaperMask[idx];
+            if (satArr[idx] > 28) cRowSum++;
             satSum[curSatRow + x + 1] = satSum[prevSatRow + x + 1] + rowSum;
+            colorSum[curSatRow + x + 1] = colorSum[prevSatRow + x + 1] + cRowSum;
           }
         }
         const areaR = Math.max(11, Math.round(Math.min(w, h) * 0.020));
+        const colorGuardR = Math.max(5, Math.round(Math.min(w, h) * 0.006));
         const srcCopy = new Uint8ClampedArray(data);
         const sharpGain = sharpness > 0 ? (sharpness / 100) * 0.65 : 0.25;
 
-        // 4. 大片淺灰紙底變純白 + 加深白紙上的文字與手寫筆跡（保留原色色相與大面積插圖/橫幅）
+        // 4. 大片淺灰紙底變純白 + 加深白紙上的黑灰文字與鉛筆筆跡（彩色區與其外圍 5~6px 皆完全保留原色）
         for (let y = 0; y < h; y++) {
           const row = y * w;
           const y0 = Math.max(0, y - areaR);
           const y1 = Math.min(h, y + areaR + 1);
           const sy0 = y0 * w1;
           const sy1 = y1 * w1;
+
+          const cy0 = Math.max(0, y - colorGuardR);
+          const cy1 = Math.min(h, y + colorGuardR + 1);
+          const csy0 = cy0 * w1;
+          const csy1 = cy1 * w1;
 
           for (let x = 0; x < w; x++) {
             const idx = row + x;
@@ -199,22 +210,12 @@
               data[p]     = Math.round(data[p]     * (1 - wTotal) + targetR * wTotal);
               data[p + 1] = Math.round(data[p + 1] * (1 - wTotal) + targetG * wTotal);
               data[p + 2] = Math.round(data[p + 2] * (1 - wTotal) + targetB * wTotal);
-            } else if (drop > 18 && curSat <= 38 && largePaperRatio >= 0.50) {
-              // 僅針對低飽和度黑灰文字與鉛筆筆畫加深（略過彩色螢光筆、藍框、紅粉數字等彩色區域，避免產生灰邊／髒邊）
-              // 同時檢查周圍 2px 是否緊鄰高飽和度彩色像素，若屬於彩色字／螢光筆邊緣則保留原色
-              let nearColor = false;
-              if (x > 2 && x < w - 3 && y > 2 && y < h - 3) {
-                for (let dy = -2; dy <= 2 && !nearColor; dy += 2) {
-                  const nRow = (y + dy) * w;
-                  for (let dx = -2; dx <= 2; dx += 2) {
-                    if (satArr[nRow + x + dx] > 42) {
-                      nearColor = true;
-                      break;
-                    }
-                  }
-                }
-              }
-              if (nearColor) continue;
+            } else if (drop > 20 && curSat <= 28 && largePaperRatio >= 0.55) {
+              // 透過積分圖精準檢查周圍 colorGuardR 像素內（含 ±1px 每個像素）是否有任何彩色像素 (sat > 28)
+              const cx0 = Math.max(0, x - colorGuardR);
+              const cx1 = Math.min(w, x + colorGuardR + 1);
+              const nearColorCnt = colorSum[csy1 + cx1] - colorSum[csy0 + cx1] - colorSum[csy1 + cx0] + colorSum[csy0 + cx0];
+              if (nearColorCnt > 0) continue;
               // 檢查 3~9px 兩側是否有紙底，避免大面積實心插圖或大橫幅被壓黑
               let isStroke = false;
               if (x > 9 && x < w - 10 && y > 9 && y < h - 10) {
