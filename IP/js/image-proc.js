@@ -1,4 +1,3 @@
-
     // =========================================================================
     // 文件標準矩形邊緣偵測、直接矩形裁切、降噪銳利化、大黑塊轉深灰與色彩濾鏡引擎
     // =========================================================================
@@ -54,28 +53,34 @@
           satArr[i] = sv;
           if ((i & 3) === 0) {
             sampleCount++;
-            if (lv >= 135 && sv <= 36) neutralPaperCount++;
+            if (lv >= 120 && sv <= 42) neutralPaperCount++;
           }
         }
-        // 判斷是否為文件（至少 36% 取樣像素為低飽和度淺灰／白紙面）；一般生活照直接跳過不改動
-        if (sampleCount === 0 || (neutralPaperCount / sampleCount) < 0.36) {
+        // 判斷是否為文件（至少 32% 取樣像素為低飽和度淺灰／白紙面）；一般生活照直接跳過不改動
+        if (sampleCount === 0 || (neutralPaperCount / sampleCount) < 0.32) {
           return;
         }
 
-        // 細尺度局部均值積分圖（保護文字筆畫、黑框線條、心形邊緣與插圖細線）
+        // 1. 細尺度（文字/鉛筆線條保護）與寬尺度（大面積紙張陰影區識別）雙積分圖
         const w1 = w + 1;
         const lumSat = new Int32Array(w1 * (h + 1));
+        const satSat = new Int32Array(w1 * (h + 1));
         for (let y = 0; y < h; y++) {
-          let rowSum = 0;
+          let rowLum = 0;
+          let rowSat = 0;
           const srcRow = y * w;
           const prevSatRow = y * w1;
           const curSatRow = (y + 1) * w1;
           for (let x = 0; x < w; x++) {
-            rowSum += lum[srcRow + x];
-            lumSat[curSatRow + x + 1] = lumSat[prevSatRow + x + 1] + rowSum;
+            const idx = srcRow + x;
+            rowLum += lum[idx];
+            rowSat += satArr[idx];
+            lumSat[curSatRow + x + 1] = lumSat[prevSatRow + x + 1] + rowLum;
+            satSat[curSatRow + x + 1] = satSat[prevSatRow + x + 1] + rowSat;
           }
         }
         const fineR = Math.max(4, Math.round(Math.min(w, h) * 0.0055));
+        const macroR = Math.max(18, Math.round(Math.min(w, h) * 0.028));
 
         for (let y = 0; y < h; y++) {
           const row = y * w;
@@ -84,26 +89,40 @@
           const fsatY0 = fy0 * w1;
           const fsatY1 = fy1 * w1;
 
+          const my0 = Math.max(0, y - macroR);
+          const my1 = Math.min(h, y + macroR + 1);
+          const msatY0 = my0 * w1;
+          const msatY1 = my1 * w1;
+
           for (let x = 0; x < w; x++) {
             const idx = row + x;
             const curLum = lum[idx];
             const curSat = satArr[idx];
-            // 只針對「大面積淺灰紙張底色」（亮度 >= 148 且低飽和度 <= 36）漂白為純白；
-            // 深灰插圖框（< 148）、黑字、邊框線條與彩色區域完全保留原貌！
-            if (curSat > 36 || curLum < 148) continue;
+            // 保留彩色部分與深色區塊（如深灰插圖底色 < 130）
+            if (curSat > 44 || curLum < 130) continue;
 
             const fx0 = Math.max(0, x - fineR);
             const fx1 = Math.min(w, x + fineR + 1);
             const fineArea = Math.max(1, (fx1 - fx0) * (fy1 - fy0));
             const fineMean = (lumSat[fsatY1 + fx1] - lumSat[fsatY0 + fx1] - lumSat[fsatY1 + fx0] + lumSat[fsatY0 + fx0]) / fineArea;
 
-            // 若當前像素明顯比周圍暗（detailDrop > 6.5），代表是文字筆畫或框線的抗鋸齒邊緣，不漂白
+            // 若當前像素明顯比周圍暗（detailDrop > 7.5），代表是鉛筆字跡或框線，不漂白
             const detailDrop = fineMean - curLum;
-            if (detailDrop <= 6.5) {
-              const wDetail = Math.max(0, Math.min(1, (6.5 - detailDrop) / 4.5));
-              const wLum = Math.max(0, Math.min(1, (curLum - 148) / 22.0));
-              const wSat = Math.max(0, Math.min(1, (36 - curSat) / 16.0));
-              const blend = Math.pow(wDetail * wLum * wSat, 0.75);
+            if (detailDrop > 7.5) continue;
+
+            const mx0 = Math.max(0, x - macroR);
+            const mx1 = Math.min(w, x + macroR + 1);
+            const macroArea = Math.max(1, (mx1 - mx0) * (my1 - my0));
+            const macroLumMean = (lumSat[msatY1 + mx1] - lumSat[msatY0 + mx1] - lumSat[msatY1 + mx0] + lumSat[msatY0 + mx0]) / macroArea;
+            const macroSatMean = (satSat[msatY1 + mx1] - satSat[msatY0 + mx1] - satSat[msatY1 + mx0] + satSat[msatY0 + mx0]) / macroArea;
+
+            // 寬尺度（~56x56px）平均亮度 >= 136 且低飽和度 <= 38，代表屬於「大面積淺灰紙張陰影區」（而非小塊深灰插圖）
+            if (macroLumMean >= 136 && macroSatMean <= 38) {
+              const wDetail = Math.max(0, Math.min(1, (7.5 - detailDrop) / 5.0));
+              const wLum = Math.max(0, Math.min(1, (curLum - 130) / 18.0));
+              const wMacro = Math.max(0, Math.min(1, (macroLumMean - 136) / 18.0));
+              const wSat = Math.max(0, Math.min(1, (44 - curSat) / 18.0));
+              const blend = Math.pow(wDetail * wLum * wMacro * wSat, 0.72);
               if (blend > 0.01) {
                 const p = idx * 4;
                 data[p]     = Math.round(data[p]     * (1 - blend) + 255 * blend);
