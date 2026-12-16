@@ -196,16 +196,24 @@
 
             const p = idx * 4;
 
-            if (curSat <= 38 && drop <= 17 && largePaperRatio >= 0.56) {
-              const normScale = 255 / Math.max(150, paperRef);
-              const bgWeight = drop <= 10 ? 1.0 : Math.max(0, Math.min(1, (17 - drop) / 7.0));
-              const satWeight = curSat <= 24 ? 1.0 : Math.max(0, Math.min(1, (38 - curSat) / 14.0));
-              const areaWeight = Math.max(0, Math.min(1, (largePaperRatio - 0.56) / 0.16));
-              const wTotal = Math.pow(bgWeight * satWeight * areaWeight, 0.8);
+            const cx0W = Math.max(0, x - colorGuardR);
+            const cx1W = Math.min(w, x + colorGuardR + 1);
+            const nearColorCntW = colorSum[csy1 + cx1W] - colorSum[csy0 + cx1W] - colorSum[csy1 + cx0W] + colorSum[csy0 + cx0W];
+            const isNearColor = nearColorCntW > 0;
+            const maxDropForWhite = isNearColor ? 26 : 18;
+            const minPaperRatioForWhite = isNearColor ? 0.30 : 0.52;
+            const maxSatForWhite = isNearColor ? 26 : 38;
 
-              const targetR = drop <= 12 && curSat <= 28 ? 255 : Math.min(255, data[p] * normScale);
-              const targetG = drop <= 12 && curSat <= 28 ? 255 : Math.min(255, data[p + 1] * normScale);
-              const targetB = drop <= 12 && curSat <= 28 ? 255 : Math.min(255, data[p + 2] * normScale);
+            if (curSat <= maxSatForWhite && drop <= maxDropForWhite && largePaperRatio >= minPaperRatioForWhite) {
+              const normScale = 255 / Math.max(150, paperRef);
+              const bgWeight = drop <= 12 ? 1.0 : Math.max(0, Math.min(1, (maxDropForWhite - drop) / (maxDropForWhite - 12)));
+              const satWeight = curSat <= 18 ? 1.0 : Math.max(0, Math.min(1, (maxSatForWhite - curSat) / Math.max(1, maxSatForWhite - 18)));
+              const areaWeight = isNearColor ? 1.0 : Math.max(0, Math.min(1, (largePaperRatio - minPaperRatioForWhite) / 0.16));
+              const wTotal = Math.pow(bgWeight * satWeight * areaWeight, 0.75);
+
+              const targetR = drop <= 14 && curSat <= 24 ? 255 : Math.min(255, data[p] * normScale);
+              const targetG = drop <= 14 && curSat <= 24 ? 255 : Math.min(255, data[p + 1] * normScale);
+              const targetB = drop <= 14 && curSat <= 24 ? 255 : Math.min(255, data[p + 2] * normScale);
 
               data[p]     = Math.round(data[p]     * (1 - wTotal) + targetR * wTotal);
               data[p + 1] = Math.round(data[p + 1] * (1 - wTotal) + targetG * wTotal);
