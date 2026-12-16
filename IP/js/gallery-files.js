@@ -1008,7 +1008,7 @@
               title="切換此頁黑白 / 原圖（僅影響此頁；預設跟隨全域設定）"
               aria-label="切換此頁黑白或原圖"
             >
-              ${{ color_bw: '彩黑', color: '彩圖', none: '原圖', bw: '黑白' }[item.scanFilter || globalScanFilter] || '彩黑'}
+              ${{ none_bw: '原黑', color_bw: '彩黑', color: '彩圖', none: '原圖', bw: '黑白' }[item.scanFilter || globalScanFilter] || '原黑'}
             </button>
           </div>
 
@@ -2123,8 +2123,8 @@
 
       if (action === 'toggle-filter') {
         const item = images[idx];
-        const cycle = ['color_bw', 'color', 'none', 'bw'];
-        const labels = { color_bw: '彩黑', color: '彩圖', none: '原圖', bw: '黑白' };
+        const cycle = ['none_bw', 'none', 'bw', 'color_bw', 'color'];
+        const labels = { none_bw: '原黑', color_bw: '彩黑', color: '彩圖', none: '原圖', bw: '黑白' };
         const curMode = item.scanFilter || globalScanFilter;
         const nextMode = cycle[(cycle.indexOf(curMode) + 1) % cycle.length];
         item.scanFilter = nextMode;
