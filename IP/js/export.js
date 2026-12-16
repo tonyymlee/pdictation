@@ -984,10 +984,10 @@
 
     /** 把一頁（含旋轉）輸出成 JPEG Blob；若模式為「原黑」(none_bw) 或「彩黑」(color_bw)，JPG 輸出套用「黑白」(bw) 效果 */
     async function renderPageToJpegBlob(item, quality) {
-      const pageMode = item.scanFilter || globalScanFilter;
+      const pageMode = (item && item.scanFilter) ? item.scanFilter : ((typeof globalScanFilter !== 'undefined' && globalScanFilter) ? globalScanFilter : 'none_bw');
       let sourceUrl = item.dataUrl;
 
-      const forceBwOnJpgExport = (pageMode === 'color_bw' || pageMode === 'none_bw');
+      const forceBwOnJpgExport = (pageMode === 'color_bw' || pageMode === 'none_bw' || pageMode === 'bw');
       if (forceBwOnJpgExport && item.originalDataUrl && typeof processImageWithRectAndFilter === 'function' && typeof loadImageElement === 'function') {
         try {
           const origImgEl = await loadImageElement(item.originalDataUrl);
