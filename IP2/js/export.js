@@ -982,22 +982,25 @@
       });
     }
 
-    /** 把一頁（含旋轉）輸出成 JPEG Blob；若模式為「彩黑」(color_bw)，JPG 輸出套用「黑白」(bw) 效果 */
+    /** 把一頁（含旋轉）輸出成 JPEG Blob；若模式為「彩黑」(color_bw)，JPG 輸出套用「黑白」(bw) 效果；「原黑」(none_bw) 與「原圖」(none) 保持一致 */
     async function renderPageToJpegBlob(item, quality) {
-      const pageMode = item.scanFilter || globalScanFilter;
+      const pageMode = (item && item.scanFilter) ? item.scanFilter : ((typeof globalScanFilter !== 'undefined' && globalScanFilter) ? globalScanFilter : 'none_bw');
       let sourceUrl = item.dataUrl;
 
-      if (pageMode === 'color_bw' && item.originalDataUrl && typeof processImageWithRectAndFilter === 'function' && typeof loadImageElement === 'function') {
+      const forceBwOnJpgExport = (pageMode === 'color_bw' || pageMode === 'none_bw' || pageMode === 'bw');
+      if (forceBwOnJpgExport && item.originalDataUrl && typeof processImageWithRectAndFilter === 'function' && typeof loadImageElement === 'function') {
         try {
           const origImgEl = await loadImageElement(item.originalDataUrl);
           const overlayEl = item.drawOverlayDataUrl ? await loadImageElement(item.drawOverlayDataUrl) : null;
+          const bwBrightness = pageMode === 'none_bw' ? 8 : (globalBrightness + (item.brightnessOffset || 0));
+          const bwTextOffset = pageMode === 'none_bw' ? -12 : (typeof getTextBrightnessOffset === 'function' ? getTextBrightnessOffset() : 0);
           const bwProcessed = processImageWithRectAndFilter(
             origImgEl,
             item.cropRect,
             'bw',
-            globalBrightness + (item.brightnessOffset || 0),
+            bwBrightness,
             globalSharpness,
-            typeof getTextBrightnessOffset === 'function' ? getTextBrightnessOffset() : 0,
+            bwTextOffset,
             overlayEl,
             item.cropQuad || null
           );
@@ -1005,7 +1008,7 @@
             sourceUrl = bwProcessed.dataUrl;
           }
         } catch (err) {
-          console.warn('彩黑模式匯出 JPG 轉黑白失敗，改用現有影像:', err);
+          console.warn('原黑／彩黑模式匯出 JPG 轉黑白失敗，改用現有影像:', err);
         }
       }
 
@@ -1044,6 +1047,17 @@
       }
 
       drawWatermarkOnCanvas(ctx, canvasW, canvasH);
+      if (forceBwOnJpgExport && canvasW > 0 && canvasH > 0) {
+        try {
+          const imgD = ctx.getImageData(0, 0, canvasW, canvasH);
+          const px = imgD.data;
+          for (let k = 0; k < px.length; k += 4) {
+            const gray = (px[k] * 77 + px[k + 1] * 150 + px[k + 2] * 29) >> 8;
+            px[k] = px[k + 1] = px[k + 2] = gray;
+          }
+          ctx.putImageData(imgD, 0, 0);
+        } catch (_) {}
+      }
       const blob = await canvasToJpegBlob(canvas, quality);
       canvas.width = 0;
       canvas.height = 0;
