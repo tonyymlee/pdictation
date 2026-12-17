@@ -143,7 +143,7 @@
           }
         }
 
-        // 3. 建構大範圍紙底積分圖與彩色像素積分圖（徹底保護彩色字、藍框、粉/藍數字與螢光筆邊緣不產生灰邊）
+        // 3. 建構大範圍紙底積分圖與彩色像素積分圖（僅以 sat > 32 判定真正的彩色筆跡／螢光筆，避免把微暖紙色當成彩色區塊造成紙面斑駁）
         const w1 = w + 1;
         const satSum = new Int32Array(w1 * (h + 1));
         const colorSum = new Int32Array(w1 * (h + 1));
@@ -156,17 +156,17 @@
           for (let x = 0; x < w; x++) {
             const idx = srcRow + x;
             rowSum += lightPaperMask[idx];
-            if (satArr[idx] > 18) cRowSum++;
+            if (satArr[idx] > 32) cRowSum++;
             satSum[curSatRow + x + 1] = satSum[prevSatRow + x + 1] + rowSum;
             colorSum[curSatRow + x + 1] = colorSum[prevSatRow + x + 1] + cRowSum;
           }
         }
         const areaR = Math.max(11, Math.round(Math.min(w, h) * 0.020));
-        const colorGuardR = Math.max(10, Math.round(Math.min(w, h) * 0.012));
+        const colorGuardR = Math.max(6, Math.round(Math.min(w, h) * 0.008));
         const srcCopy = new Uint8ClampedArray(data);
         const sharpGain = sharpness > 0 ? (sharpness / 100) * 0.65 : 0.25;
 
-        // 4. 大片淺灰紙底變純白 + 加深白紙上的黑灰文字與鉛筆筆跡（彩色區與其外圍 5~6px 皆完全保留原色）
+        // 4. 全頁平滑漂白低飽和度紙底 + 僅加深白紙上的黑灰文字與鉛筆筆跡（彩色區與其外圍保留原色不產生灰邊）
         for (let y = 0; y < h; y++) {
           const row = y * w;
           const y0 = Math.max(0, y - areaR);
@@ -196,30 +196,22 @@
 
             const p = idx * 4;
 
-            const cx0W = Math.max(0, x - colorGuardR);
-            const cx1W = Math.min(w, x + colorGuardR + 1);
-            const nearColorCntW = colorSum[csy1 + cx1W] - colorSum[csy0 + cx1W] - colorSum[csy1 + cx0W] + colorSum[csy0 + cx0W];
-            const isNearColor = nearColorCntW > 0;
-            const maxDropForWhite = isNearColor ? 26 : 18;
-            const minPaperRatioForWhite = isNearColor ? 0.30 : 0.52;
-            const maxSatForWhite = isNearColor ? 26 : 38;
-
-            if (curSat <= maxSatForWhite && drop <= maxDropForWhite && largePaperRatio >= minPaperRatioForWhite) {
+            // 一致的平滑紙底漂白（不因鄰近彩色噪點突然縮小 maxSatForWhite，避免整張紙出現斑駁髒塊）
+            if (curSat <= 42 && drop <= 26 && largePaperRatio >= 0.35) {
               const normScale = 255 / Math.max(150, paperRef);
-              const bgWeight = drop <= 12 ? 1.0 : Math.max(0, Math.min(1, (maxDropForWhite - drop) / (maxDropForWhite - 12)));
-              const satWeight = curSat <= 18 ? 1.0 : Math.max(0, Math.min(1, (maxSatForWhite - curSat) / Math.max(1, maxSatForWhite - 18)));
-              const areaWeight = isNearColor ? 1.0 : Math.max(0, Math.min(1, (largePaperRatio - minPaperRatioForWhite) / 0.16));
-              const wTotal = Math.pow(bgWeight * satWeight * areaWeight, 0.75);
+              const bgWeight = drop <= 14 ? 1.0 : Math.max(0, Math.min(1, (26 - drop) / 12.0));
+              const satWeight = curSat <= 26 ? 1.0 : Math.max(0, Math.min(1, (42 - curSat) / 16.0));
+              const wTotal = Math.pow(bgWeight * satWeight, 0.8);
 
-              const targetR = drop <= 14 && curSat <= 24 ? 255 : Math.min(255, data[p] * normScale);
-              const targetG = drop <= 14 && curSat <= 24 ? 255 : Math.min(255, data[p + 1] * normScale);
-              const targetB = drop <= 14 && curSat <= 24 ? 255 : Math.min(255, data[p + 2] * normScale);
+              const targetR = drop <= 18 && curSat <= 32 ? 255 : Math.min(255, data[p] * normScale);
+              const targetG = drop <= 18 && curSat <= 32 ? 255 : Math.min(255, data[p + 1] * normScale);
+              const targetB = drop <= 18 && curSat <= 32 ? 255 : Math.min(255, data[p + 2] * normScale);
 
               data[p]     = Math.round(data[p]     * (1 - wTotal) + targetR * wTotal);
               data[p + 1] = Math.round(data[p + 1] * (1 - wTotal) + targetG * wTotal);
               data[p + 2] = Math.round(data[p + 2] * (1 - wTotal) + targetB * wTotal);
-            } else if (drop > 28 && curSat <= 20 && largePaperRatio >= 0.58) {
-              // 透過積分圖精準檢查周圍 colorGuardR 像素內（含 ±1px 每個像素）是否有任何彩色像素 (sat > 18)
+            } else if (drop > 28 && curSat <= 24 && largePaperRatio >= 0.52) {
+              // 透過積分圖檢查周圍 colorGuardR 像素內是否有真正的彩色像素 (sat > 32)
               const cx0 = Math.max(0, x - colorGuardR);
               const cx1 = Math.min(w, x + colorGuardR + 1);
               const nearColorCnt = colorSum[csy1 + cx1] - colorSum[csy0 + cx1] - colorSum[csy1 + cx0] + colorSum[csy0 + cx0];
