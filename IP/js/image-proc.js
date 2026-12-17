@@ -54,7 +54,7 @@
           satArr[i] = sv;
           if ((i & 3) === 0) {
             sampleCount++;
-            if (lv >= 125 && sv <= 42) neutralPaperCount++;
+            if (lv >= 120 && sv <= 45) neutralPaperCount++;
           }
         }
 
@@ -63,8 +63,8 @@
           return;
         }
 
-        // 1. 粗網格估計局部紙面基準（追蹤從上方亮區到下方陰影區的紙張背景亮度）
-        const gridStep = Math.max(16, Math.round(Math.min(w, h) * 0.028));
+        // 1. 粗網格估計平滑光照背景（取第 80 百分位數並做兩次 3x3 平滑，消除區塊邊界與文字陰影暈圈）
+        const gridStep = Math.max(24, Math.round(Math.min(w, h) * 0.045));
         const gw = Math.max(1, Math.ceil(w / gridStep));
         const gh = Math.max(1, Math.ceil(h / gridStep));
         const gridPaper = new Float32Array(gw * gh);
@@ -81,41 +81,51 @@
               const row = y * w;
               for (let x = x0; x < x1; x += 2) {
                 const idx = row + x;
-                if (satArr[idx] <= 42) cellVals.push(lum[idx]);
+                if (satArr[idx] <= 48) cellVals.push(lum[idx]);
               }
             }
             if (cellVals.length > 0) {
               cellVals.sort((a, b) => a - b);
-              const qIdx = Math.min(cellVals.length - 1, Math.floor(cellVals.length * 0.72));
-              gridPaper[gy * gw + gx] = Math.max(130, cellVals[qIdx]);
+              const qIdx = Math.min(cellVals.length - 1, Math.floor(cellVals.length * 0.80));
+              gridPaper[gy * gw + gx] = Math.max(135, cellVals[qIdx]);
             } else {
-              gridPaper[gy * gw + gx] = 230;
+              gridPaper[gy * gw + gx] = 225;
             }
           }
         }
 
-        const smoothPaper = new Float32Array(gw * gh);
-        for (let gy = 0; gy < gh; gy++) {
-          for (let gx = 0; gx < gw; gx++) {
-            let sum = 0, cnt = 0;
-            for (let dy = -1; dy <= 1; dy++) {
-              const ny = gy + dy;
-              if (ny < 0 || ny >= gh) continue;
-              for (let dx = -1; dx <= 1; dx++) {
-                const nx = gx + dx;
-                if (nx < 0 || nx >= gw) continue;
-                const wt = (dx === 0 && dy === 0) ? 4 : ((dx === 0 || dy === 0) ? 2 : 1);
-                sum += gridPaper[ny * gw + nx] * wt;
-                cnt += wt;
+        let smoothPaper = gridPaper;
+        for (let pass = 0; pass < 2; pass++) {
+          const next = new Float32Array(gw * gh);
+          for (let gy = 0; gy < gh; gy++) {
+            for (let gx = 0; gx < gw; gx++) {
+              let sum = 0, cnt = 0;
+              for (let dy = -1; dy <= 1; dy++) {
+                const ny = gy + dy;
+                if (ny < 0 || ny >= gh) continue;
+                for (let dx = -1; dx <= 1; dx++) {
+                  const nx = gx + dx;
+                  if (nx < 0 || nx >= gw) continue;
+                  const wt = (dx === 0 && dy === 0) ? 4 : ((dx === 0 || dy === 0) ? 2 : 1);
+                  sum += smoothPaper[ny * gw + nx] * wt;
+                  cnt += wt;
+                }
               }
+              next[gy * gw + gx] = sum / Math.max(1, cnt);
             }
-            smoothPaper[gy * gw + gx] = sum / Math.max(1, cnt);
           }
+          smoothPaper = next;
         }
 
-        // 2. 預先計算每個像素的局部紙面基準與「局部極淺紙底遮罩」
-        const paperRefArr = new Float32Array(len);
-        const lightPaperMask = new Uint8Array(len);
+        // 2. 純連續色階校正（無任何硬邊區塊遮罩，徹底消除文字灰影與紙面斑駁髒點）：
+        //    - 以平滑背景 paperRef 統一拉平全頁光照（陰影處紙底自然變亮）
+        //    - 中性淺灰紙底（normLum >= 216 且 sat <= 32）平滑收斂至 255 純白
+        //    - 中性深色文字（sat <= 35）以平滑對比曲線壓黑，字邊乾淨俐落無陰影
+        //    - 彩色區域（藍框、粉/藍數字、黃螢光筆、插圖照片）等比例保留自然原色
+        const whitePoint = 216;
+        const blackPoint = 55;
+        const range = whitePoint - blackPoint;
+
         for (let y = 0; y < h; y++) {
           const row = y * w;
           const fy = Math.min(gh - 1, Math.max(0, y / gridStep - 0.5));
@@ -125,6 +135,8 @@
 
           for (let x = 0; x < w; x++) {
             const idx = row + x;
+            const p = idx * 4;
+
             const fx = Math.min(gw - 1, Math.max(0, x / gridStep - 0.5));
             const gx0 = Math.floor(fx);
             const gx1 = Math.min(gw - 1, gx0 + 1);
@@ -134,118 +146,45 @@
             const p10 = smoothPaper[gy0 * gw + gx1];
             const p01 = smoothPaper[gy1 * gw + gx0];
             const p11 = smoothPaper[gy1 * gw + gx1];
-            const pref = (p00 * (1 - wx) + p10 * wx) * (1 - wy) + (p01 * (1 - wx) + p11 * wx) * wy;
-            paperRefArr[idx] = pref;
+            const paperRef = (p00 * (1 - wx) + p10 * wx) * (1 - wy) + (p01 * (1 - wx) + p11 * wx) * wy;
 
-            if (pref >= 150 && satArr[idx] <= 38 && (pref - lum[idx]) <= 16) {
-              lightPaperMask[idx] = 1;
+            const gain = Math.min(1.85, 255 / Math.max(135, paperRef));
+            let r = data[p] * gain;
+            let g = data[p + 1] * gain;
+            let b = data[p + 2] * gain;
+
+            const nr = r > 255 ? 255 : r;
+            const ng = g > 255 ? 255 : g;
+            const nb = b > 255 ? 255 : b;
+            const normLum = 0.299 * nr + 0.587 * ng + 0.114 * nb;
+            const curSat = Math.max(nr, ng, nb) - Math.min(nr, ng, nb);
+
+            if (curSat <= 28) {
+              // 低飽和度中性區（白紙底與黑灰文字）：平滑白點裁切 + 柔和對比加深文字，無灰邊
+              const t = Math.max(0, Math.min(1, (normLum - blackPoint) / range));
+              const mapped = (t >= 1) ? 255 : (255 * Math.pow(t, 1.32));
+              const scale = normLum > 1 ? (mapped / normLum) : 0;
+              r = nr * scale;
+              g = ng * scale;
+              b = nb * scale;
+            } else {
+              // 彩色區域（藍框、粉紅/淺藍數字、黃螢光筆、插圖）：溫和混合原色與光照正規化，避免灰邊與過曝
+              const colorMix = Math.min(1, (curSat - 28) / 28);
+              const t = Math.max(0, Math.min(1, (normLum - blackPoint) / range));
+              const mapped = (t >= 1) ? 255 : (255 * Math.pow(t, 1.15));
+              const neutralScale = normLum > 1 ? (mapped / normLum) : 1;
+              const nrMapped = nr * neutralScale;
+              const ngMapped = ng * neutralScale;
+              const nbMapped = nb * neutralScale;
+
+              r = nrMapped * (1 - colorMix) + nr * colorMix;
+              g = ngMapped * (1 - colorMix) + ng * colorMix;
+              b = nbMapped * (1 - colorMix) + nb * colorMix;
             }
-          }
-        }
 
-        // 3. 建構大範圍紙底積分圖與彩色像素積分圖（僅以 sat > 32 判定真正的彩色筆跡／螢光筆，避免把微暖紙色當成彩色區塊造成紙面斑駁）
-        const w1 = w + 1;
-        const satSum = new Int32Array(w1 * (h + 1));
-        const colorSum = new Int32Array(w1 * (h + 1));
-        for (let y = 0; y < h; y++) {
-          let rowSum = 0;
-          let cRowSum = 0;
-          const srcRow = y * w;
-          const prevSatRow = y * w1;
-          const curSatRow = (y + 1) * w1;
-          for (let x = 0; x < w; x++) {
-            const idx = srcRow + x;
-            rowSum += lightPaperMask[idx];
-            if (satArr[idx] > 32) cRowSum++;
-            satSum[curSatRow + x + 1] = satSum[prevSatRow + x + 1] + rowSum;
-            colorSum[curSatRow + x + 1] = colorSum[prevSatRow + x + 1] + cRowSum;
-          }
-        }
-        const areaR = Math.max(11, Math.round(Math.min(w, h) * 0.020));
-        const colorGuardR = Math.max(6, Math.round(Math.min(w, h) * 0.008));
-        const srcCopy = new Uint8ClampedArray(data);
-        const sharpGain = sharpness > 0 ? (sharpness / 100) * 0.65 : 0.25;
-
-        // 4. 全頁平滑漂白低飽和度紙底 + 僅加深白紙上的黑灰文字與鉛筆筆跡（彩色區與其外圍保留原色不產生灰邊）
-        for (let y = 0; y < h; y++) {
-          const row = y * w;
-          const y0 = Math.max(0, y - areaR);
-          const y1 = Math.min(h, y + areaR + 1);
-          const sy0 = y0 * w1;
-          const sy1 = y1 * w1;
-
-          const cy0 = Math.max(0, y - colorGuardR);
-          const cy1 = Math.min(h, y + colorGuardR + 1);
-          const csy0 = cy0 * w1;
-          const csy1 = cy1 * w1;
-
-          for (let x = 0; x < w; x++) {
-            const idx = row + x;
-            const paperRef = paperRefArr[idx];
-            if (paperRef < 150) continue;
-
-            const curLum = lum[idx];
-            const curSat = satArr[idx];
-            const drop = paperRef - curLum;
-
-            const x0 = Math.max(0, x - areaR);
-            const x1 = Math.min(w, x + areaR + 1);
-            const boxArea = Math.max(1, (x1 - x0) * (y1 - y0));
-            const lightCnt = satSum[sy1 + x1] - satSum[sy0 + x1] - satSum[sy1 + x0] + satSum[sy0 + x0];
-            const largePaperRatio = lightCnt / boxArea;
-
-            const p = idx * 4;
-
-            // 一致的平滑紙底漂白（不因鄰近彩色噪點突然縮小 maxSatForWhite，避免整張紙出現斑駁髒塊）
-            if (curSat <= 42 && drop <= 26 && largePaperRatio >= 0.35) {
-              const normScale = 255 / Math.max(150, paperRef);
-              const bgWeight = drop <= 14 ? 1.0 : Math.max(0, Math.min(1, (26 - drop) / 12.0));
-              const satWeight = curSat <= 26 ? 1.0 : Math.max(0, Math.min(1, (42 - curSat) / 16.0));
-              const wTotal = Math.pow(bgWeight * satWeight, 0.8);
-
-              const targetR = drop <= 18 && curSat <= 32 ? 255 : Math.min(255, data[p] * normScale);
-              const targetG = drop <= 18 && curSat <= 32 ? 255 : Math.min(255, data[p + 1] * normScale);
-              const targetB = drop <= 18 && curSat <= 32 ? 255 : Math.min(255, data[p + 2] * normScale);
-
-              data[p]     = Math.round(data[p]     * (1 - wTotal) + targetR * wTotal);
-              data[p + 1] = Math.round(data[p + 1] * (1 - wTotal) + targetG * wTotal);
-              data[p + 2] = Math.round(data[p + 2] * (1 - wTotal) + targetB * wTotal);
-            } else if (drop > 28 && curSat <= 24 && largePaperRatio >= 0.52) {
-              // 透過積分圖檢查周圍 colorGuardR 像素內是否有真正的彩色像素 (sat > 32)
-              const cx0 = Math.max(0, x - colorGuardR);
-              const cx1 = Math.min(w, x + colorGuardR + 1);
-              const nearColorCnt = colorSum[csy1 + cx1] - colorSum[csy0 + cx1] - colorSum[csy1 + cx0] + colorSum[csy0 + cx0];
-              if (nearColorCnt > 0) continue;
-              // 檢查 3~9px 兩側是否有紙底，避免大面積實心插圖或大橫幅被壓黑
-              let isStroke = false;
-              if (x > 9 && x < w - 10 && y > 9 && y < h - 10) {
-                const hPaper = (lightPaperMask[idx - 3] && lightPaperMask[idx + 3]) ||
-                               (lightPaperMask[idx - 5] && lightPaperMask[idx + 5]) ||
-                               (lightPaperMask[idx - 7] && lightPaperMask[idx + 7]) ||
-                               (lightPaperMask[idx - 9] && lightPaperMask[idx + 9]);
-                const vPaper = (lightPaperMask[idx - w * 3] && lightPaperMask[idx + w * 3]) ||
-                               (lightPaperMask[idx - w * 5] && lightPaperMask[idx + w * 5]) ||
-                               (lightPaperMask[idx - w * 7] && lightPaperMask[idx + w * 7]) ||
-                               (lightPaperMask[idx - w * 9] && lightPaperMask[idx + w * 9]);
-                isStroke = hPaper || vPaper;
-              }
-              if (isStroke) {
-                let r = srcCopy[p];
-                let g = srcCopy[p + 1];
-                let b = srcCopy[p + 2];
-                if (x > 0 && x < w - 1 && y > 0 && y < h - 1 && sharpGain > 0) {
-                  const pL = (idx - 1) * 4, pR = (idx + 1) * 4, pU = (idx - w) * 4, pD = (idx + w) * 4;
-                  r += (r - (srcCopy[pL] + srcCopy[pR] + srcCopy[pU] + srcCopy[pD]) * 0.25) * sharpGain;
-                  g += (g - (srcCopy[pL + 1] + srcCopy[pR + 1] + srcCopy[pU + 1] + srcCopy[pD + 1]) * 0.25) * sharpGain;
-                  b += (b - (srcCopy[pL + 2] + srcCopy[pR + 2] + srcCopy[pU + 2] + srcCopy[pD + 2]) * 0.25) * sharpGain;
-                }
-                const strokeStrength = Math.min(1, Math.pow((drop - 28) / 52, 0.75));
-                const darkenFactor = 1 - (0.64 * strokeStrength);
-                data[p]     = Math.max(0, Math.min(255, Math.round(r * darkenFactor)));
-                data[p + 1] = Math.max(0, Math.min(255, Math.round(g * darkenFactor)));
-                data[p + 2] = Math.max(0, Math.min(255, Math.round(b * darkenFactor)));
-              }
-            }
+            data[p]     = r < 0 ? 0 : (r > 255 ? 255 : Math.round(r));
+            data[p + 1] = g < 0 ? 0 : (g > 255 ? 255 : Math.round(g));
+            data[p + 2] = b < 0 ? 0 : (b > 255 ? 255 : Math.round(b));
           }
         }
         return;
