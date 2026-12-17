@@ -37,13 +37,12 @@
       const textMode = offsetVal !== 0;
       const textBrightness = brightness + offsetVal;
 
-      if (filterMode === 'none') {
+      if (filterMode === 'none' || filterMode === 'none_bw') {
         const len = w * h;
         const lum = new Uint8Array(len);
         const satArr = new Uint8Array(len);
         let neutralPaperCount = 0;
         let sampleCount = 0;
-
         for (let i = 0, p = 0; i < len; i++, p += 4) {
           const r = data[p], g = data[p + 1], b = data[p + 2];
           const lv = (r * 77 + g * 150 + b * 29) >> 8;
@@ -54,17 +53,16 @@
           satArr[i] = sv;
           if ((i & 3) === 0) {
             sampleCount++;
-            if (lv >= 120 && sv <= 45) neutralPaperCount++;
+            if (lv >= 120 && sv <= 42) neutralPaperCount++;
           }
         }
-
-        // 若為非文件照片（低飽和度紙面佔比 < 65%），保留原圖不動
-        if (sampleCount === 0 || (neutralPaperCount / sampleCount) < 0.65) {
+        // 判斷是否為文件（至少 70% 面積為低飽和度淺灰／白紙面）；非文件照片（如桌面、生活照）直接跳過保留真實原圖
+        if (sampleCount === 0 || (neutralPaperCount / sampleCount) < 0.70) {
           return;
         }
 
-        // 1. 粗網格估計平滑光照背景（取第 80 百分位數並做兩次 3x3 平滑，消除區塊邊界與文字陰影暈圈）
-        const gridStep = Math.max(24, Math.round(Math.min(w, h) * 0.045));
+        // 1. 細網格估計局部紙面基準（取第 76 百分位數並做 3x3 平滑，連續追蹤紙面亮度，不會在文字周圍產生灰暈圈）
+        const gridStep = Math.max(14, Math.round(Math.min(w, h) * 0.025));
         const gw = Math.max(1, Math.ceil(w / gridStep));
         const gh = Math.max(1, Math.ceil(h / gridStep));
         const gridPaper = new Float32Array(gw * gh);
@@ -81,51 +79,41 @@
               const row = y * w;
               for (let x = x0; x < x1; x += 2) {
                 const idx = row + x;
-                if (satArr[idx] <= 48) cellVals.push(lum[idx]);
+                if (satArr[idx] <= 46) cellVals.push(lum[idx]);
               }
             }
             if (cellVals.length > 0) {
               cellVals.sort((a, b) => a - b);
-              const qIdx = Math.min(cellVals.length - 1, Math.floor(cellVals.length * 0.80));
-              gridPaper[gy * gw + gx] = Math.max(135, cellVals[qIdx]);
+              const qIdx = Math.min(cellVals.length - 1, Math.floor(cellVals.length * 0.76));
+              gridPaper[gy * gw + gx] = Math.max(125, cellVals[qIdx]);
             } else {
-              gridPaper[gy * gw + gx] = 225;
+              gridPaper[gy * gw + gx] = 235;
             }
           }
         }
 
-        let smoothPaper = gridPaper;
-        for (let pass = 0; pass < 2; pass++) {
-          const next = new Float32Array(gw * gh);
-          for (let gy = 0; gy < gh; gy++) {
-            for (let gx = 0; gx < gw; gx++) {
-              let sum = 0, cnt = 0;
-              for (let dy = -1; dy <= 1; dy++) {
-                const ny = gy + dy;
-                if (ny < 0 || ny >= gh) continue;
-                for (let dx = -1; dx <= 1; dx++) {
-                  const nx = gx + dx;
-                  if (nx < 0 || nx >= gw) continue;
-                  const wt = (dx === 0 && dy === 0) ? 4 : ((dx === 0 || dy === 0) ? 2 : 1);
-                  sum += smoothPaper[ny * gw + nx] * wt;
-                  cnt += wt;
-                }
+        const smoothPaper = new Float32Array(gw * gh);
+        for (let gy = 0; gy < gh; gy++) {
+          for (let gx = 0; gx < gw; gx++) {
+            let sum = 0, cnt = 0;
+            for (let dy = -1; dy <= 1; dy++) {
+              const ny = gy + dy;
+              if (ny < 0 || ny >= gh) continue;
+              for (let dx = -1; dx <= 1; dx++) {
+                const nx = gx + dx;
+                if (nx < 0 || nx >= gw) continue;
+                const wt = (dx === 0 && dy === 0) ? 4 : ((dx === 0 || dy === 0) ? 2 : 1);
+                sum += gridPaper[ny * gw + nx] * wt;
+                cnt += wt;
               }
-              next[gy * gw + gx] = sum / Math.max(1, cnt);
             }
+            smoothPaper[gy * gw + gx] = sum / Math.max(1, cnt);
           }
-          smoothPaper = next;
         }
 
-        // 2. 純連續色階校正（無任何硬邊區塊遮罩，徹底消除文字灰影與紙面斑駁髒點）：
-        //    - 以平滑背景 paperRef 統一拉平全頁光照（陰影處紙底自然變亮）
-        //    - 中性淺灰紙底（normLum >= 216 且 sat <= 32）平滑收斂至 255 純白
-        //    - 中性深色文字（sat <= 35）以平滑對比曲線壓黑，字邊乾淨俐落無陰影
-        //    - 彩色區域（藍框、粉/藍數字、黃螢光筆、插圖照片）等比例保留自然原色
-        const whitePoint = 216;
-        const blackPoint = 55;
-        const range = whitePoint - blackPoint;
-
+        // 2. 連續局部白平衡紙面漂白：
+        //    依據局部紙面基準 paperRef 將淺灰紙張（含緊貼文字、印章、線條旁的紙底）連續拉伸至 255 純白，
+        //    同時依 (paperRef - curLum) 保留深色文字、鉛筆筆跡、彩色印章與深灰插圖區塊，完全消除文字周圍灰暈圈！
         for (let y = 0; y < h; y++) {
           const row = y * w;
           const fy = Math.min(gh - 1, Math.max(0, y / gridStep - 0.5));
@@ -135,7 +123,8 @@
 
           for (let x = 0; x < w; x++) {
             const idx = row + x;
-            const p = idx * 4;
+            const curLum = lum[idx];
+            const curSat = satArr[idx];
 
             const fx = Math.min(gw - 1, Math.max(0, x / gridStep - 0.5));
             const gx0 = Math.floor(fx);
@@ -148,49 +137,51 @@
             const p11 = smoothPaper[gy1 * gw + gx1];
             const paperRef = (p00 * (1 - wx) + p10 * wx) * (1 - wy) + (p01 * (1 - wx) + p11 * wx) * wy;
 
-            const gain = Math.min(1.85, 255 / Math.max(135, paperRef));
-            let r = data[p] * gain;
-            let g = data[p + 1] * gain;
-            let b = data[p + 2] * gain;
+            // 若該區塊本身屬於深灰實心插圖（paperRef < 138），保留原色原灰階不動
+            if (paperRef < 138) continue;
 
-            const nr = r > 255 ? 255 : r;
-            const ng = g > 255 ? 255 : g;
-            const nb = b > 255 ? 255 : b;
-            const normLum = 0.299 * nr + 0.587 * ng + 0.114 * nb;
-            const curSat = Math.max(nr, ng, nb) - Math.min(nr, ng, nb);
+            // 紙面與當前像素的亮度差（0 = 純紙底，越大 = 越深筆跡/印章/插圖）
+            const drop = paperRef - curLum;
+            const p = idx * 4;
+            // 僅對低飽和度紙張陰影與文字邊緣外圍灰暈進行平滑白平衡拉伸（保留彩色印章與彩色筆跡）
+            if (curSat <= 48 && drop <= 42) {
+              const normScale = 255 / Math.max(135, paperRef);
+              // 紙底區（drop <= 16）：直接平滑拉白至 255，連緊鄰文字的紙縫也一併漂白
+              const bgWeight = drop <= 12 ? 1.0 : Math.max(0, Math.min(1, (42 - drop) / 30.0));
+              const satWeight = curSat <= 28 ? 1.0 : Math.max(0, Math.min(1, (48 - curSat) / 20.0));
+              const wTotal = Math.pow(bgWeight * satWeight, 0.85);
 
-            if (curSat <= 28) {
-              // 低飽和度中性區（白紙底與黑灰文字）：平滑白點裁切 + 柔和對比加深文字，無灰邊
-              const t = Math.max(0, Math.min(1, (normLum - blackPoint) / range));
-              const mapped = (t >= 1) ? 255 : (255 * Math.pow(t, 1.32));
-              const scale = normLum > 1 ? (mapped / normLum) : 0;
-              r = nr * scale;
-              g = ng * scale;
-              b = nb * scale;
-            } else {
-              // 彩色區域（藍框、粉紅/淺藍數字、黃螢光筆、插圖）：溫和混合原色與光照正規化，避免灰邊與過曝
-              const colorMix = Math.min(1, (curSat - 28) / 28);
-              const t = Math.max(0, Math.min(1, (normLum - blackPoint) / range));
-              const mapped = (t >= 1) ? 255 : (255 * Math.pow(t, 1.15));
-              const neutralScale = normLum > 1 ? (mapped / normLum) : 1;
-              const nrMapped = nr * neutralScale;
-              const ngMapped = ng * neutralScale;
-              const nbMapped = nb * neutralScale;
+              const targetR = drop <= 14 && curSat <= 32 ? 255 : Math.min(255, data[p] * normScale);
+              const targetG = drop <= 14 && curSat <= 32 ? 255 : Math.min(255, data[p + 1] * normScale);
+              const targetB = drop <= 14 && curSat <= 32 ? 255 : Math.min(255, data[p + 2] * normScale);
 
-              r = nrMapped * (1 - colorMix) + nr * colorMix;
-              g = ngMapped * (1 - colorMix) + ng * colorMix;
-              b = nbMapped * (1 - colorMix) + nb * colorMix;
+              data[p]     = Math.round(data[p]     * (1 - wTotal) + targetR * wTotal);
+              data[p + 1] = Math.round(data[p + 1] * (1 - wTotal) + targetG * wTotal);
+              data[p + 2] = Math.round(data[p + 2] * (1 - wTotal) + targetB * wTotal);
+            } else if (drop > 28 && curSat <= 52) {
+              // 偵測「細筆畫文字／手寫」（與大面積插圖區分：至少一組相對方向鄰居較亮，表示為線條/文字筆畫而非實心插圖）
+              let isThinStroke = false;
+              if (x > 3 && x < w - 4 && y > 3 && y < h - 4) {
+                const hBright = (lum[idx - 3] > paperRef - 24 && lum[idx + 3] > paperRef - 24) ||
+                                (lum[idx - 4] > paperRef - 24 && lum[idx + 4] > paperRef - 24);
+                const vBright = (lum[idx - w * 3] > paperRef - 24 && lum[idx + w * 3] > paperRef - 24) ||
+                                (lum[idx - w * 4] > paperRef - 24 && lum[idx + w * 4] > paperRef - 24);
+                isThinStroke = hBright || vBright;
+              }
+              if (isThinStroke) {
+                const strokeStrength = Math.min(1, (drop - 28) / 85);
+                const darkenFactor = 1 - (0.38 * strokeStrength);
+                data[p]     = Math.max(0, Math.round(data[p] * darkenFactor));
+                data[p + 1] = Math.max(0, Math.round(data[p + 1] * darkenFactor));
+                data[p + 2] = Math.max(0, Math.round(data[p + 2] * darkenFactor));
+              }
             }
-
-            data[p]     = r < 0 ? 0 : (r > 255 ? 255 : Math.round(r));
-            data[p + 1] = g < 0 ? 0 : (g > 255 ? 255 : Math.round(g));
-            data[p + 2] = b < 0 ? 0 : (b > 255 ? 255 : Math.round(b));
           }
         }
         return;
       }
 
-      if (filterMode === 'color' || filterMode === 'color_bw' || filterMode === 'none_bw') {
+      if (filterMode === 'color' || filterMode === 'color_bw') {
         const len = w * h;
         const lum = new Uint8Array(len);
         const satArr = new Uint8Array(len);
