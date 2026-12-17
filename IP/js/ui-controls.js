@@ -1570,8 +1570,8 @@
       syncFarFocusUI();
     }
 
-    const globalFilterCycle = ['none_bw', 'none', 'bw', 'color_bw', 'color'];
-    const globalFilterLabels = { none_bw: '原黑', none: '原圖', bw: '黑白', color_bw: '彩黑', color: '彩圖' };
+    const globalFilterCycle = ['none_bw', 'none', 'bw', 'color_bw', 'color', 'raw'];
+    const globalFilterLabels = { none_bw: '原黑', none: '原圖', bw: '黑白', color_bw: '彩黑', color: '彩圖', raw: '原始' };
 
     function syncFilterButtonUI() {
       cycleFilterBtn.textContent = globalFilterLabels[globalScanFilter] || '黑白';
@@ -1674,6 +1674,10 @@
         const preset = (typeof getFilterPresetDefaults === 'function') ? getFilterPresetDefaults(overrideFilter) : null;
         if (preset) {
           globalBrightness = preset.brightness;
+          if (typeof preset.sharpness === 'number') {
+            globalSharpness = preset.sharpness;
+            if (sharpnessSlider) sharpnessSlider.value = globalSharpness;
+          }
           if (preset.textBrightMode) {
             textBrightMode = preset.textBrightMode;
             if (typeof syncTextBrightBtn === 'function') syncTextBrightBtn();
@@ -2393,7 +2397,7 @@ brightnessSlider.addEventListener('input', () => {
         else if (key === 'autoCropEnabled') nextCfg.autoCropEnabled = parseBoolVal(val, nextCfg.autoCropEnabled);
         else if (key === 'perspectiveCorrectEnabled') nextCfg.perspectiveCorrectEnabled = parseBoolVal(val, nextCfg.perspectiveCorrectEnabled);
         else if (key === 'farFocusEnabled') nextCfg.farFocusEnabled = parseBoolVal(val, nextCfg.farFocusEnabled);
-        else if (key === 'globalScanFilter' && ['none_bw', 'none', 'bw', 'color_bw', 'color'].includes(val)) nextCfg.globalScanFilter = val;
+        else if (key === 'globalScanFilter' && ['none_bw', 'none', 'bw', 'color_bw', 'color', 'raw'].includes(val)) nextCfg.globalScanFilter = val;
         else if (key === 'textBrightMode' && ['text12', 'full', 'text28'].includes(val)) nextCfg.textBrightMode = val;
         else if (key === 'globalBrightness' && Number.isFinite(Number(val))) nextCfg.globalBrightness = Math.max(-60, Math.min(60, Number(val)));
         else if (key === 'globalSharpness' && Number.isFinite(Number(val))) nextCfg.globalSharpness = Math.max(0, Math.min(100, Number(val)));
@@ -2536,7 +2540,7 @@ brightnessSlider.addEventListener('input', () => {
         ['autoCropEnabled', autoCropEnabled, '裁切 (true / false)'],
         ['perspectiveCorrectEnabled', perspectiveCorrectEnabled, '校正 (true / false)'],
         ['farFocusEnabled', farFocusEnabled, '遠焦 (true / false)'],
-        ['globalScanFilter', globalScanFilter, '濾鏡 (none_bw / none / bw / color_bw / color)'],
+        ['globalScanFilter', globalScanFilter, '濾鏡 (none_bw / none / bw / color_bw / color / raw)'],
         ['textBrightMode', textBrightMode, '文字亮度模式 (text12 / full / text28)'],
         ['globalBrightness', globalBrightness, '亮度 (-60 ~ 60)'],
         ['globalSharpness', globalSharpness, '銳利度 (0 ~ 100)'],

@@ -148,7 +148,7 @@
     let autoCropEnabled = Boolean(DEFAULT_APP_CONFIG.autoCropEnabled);
     let perspectiveCorrectEnabled = Boolean(DEFAULT_APP_CONFIG.perspectiveCorrectEnabled); // 透視拉正（斜拍轉正面，預設關）
     let farFocusEnabled = Boolean(DEFAULT_APP_CONFIG.farFocusEnabled);           // 連拍自動遠焦（預設開）
-    let globalScanFilter = DEFAULT_APP_CONFIG.globalScanFilter || 'none_bw';      // 預設原黑 ('none_bw' | 'none' | 'bw' | 'color_bw' | 'color')
+    let globalScanFilter = DEFAULT_APP_CONFIG.globalScanFilter || 'none_bw';      // 預設原黑 ('none_bw' | 'none' | 'bw' | 'color_bw' | 'color' | 'raw')
     function getFilterPresetDefaults(filterMode) {
       if (filterMode === 'color_bw' || filterMode === 'color') {
         return { brightness: 1, textBrightMode: 'text28' }; // 彩黑 / 彩圖：亮度 +1%、深 (-28%)
@@ -158,6 +158,9 @@
       }
       if (filterMode === 'none' || filterMode === 'none_bw') {
         return { brightness: 18 }; // 原黑 / 原圖：亮度 +18%
+      }
+      if (filterMode === 'raw') {
+        return { brightness: 28, sharpness: 38 }; // 原始：亮度 +28%、銳利度 38%
       }
       return null;
     }
@@ -261,6 +264,7 @@
       none: '原圖',
       enhance: '增亮',
       color: '彩圖',
+      raw: '原始',
       color_bw: '彩黑',
       bw: '黑白'
     };
