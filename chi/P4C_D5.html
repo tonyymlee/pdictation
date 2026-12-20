@@ -932,8 +932,8 @@
         </svg>
       </button>
 
-      <button class="btn-hdr-opt btn-lang-opt" id="langSwitchBtn" onclick="toggleLanguage()" title="切換朗讀語言">廣</button>
-      <button class="btn-hdr-opt btn-mode-opt" id="displayModeBtn" onclick="toggleDisplayMode()" title="切換顯示模式">漢+拼</button>
+      <button class="btn-hdr-opt btn-lang-opt" id="langSwitchBtn" onclick="toggleLanguage()" title="切換朗讀語言">普</button>
+      <button class="btn-hdr-opt btn-mode-opt" id="displayModeBtn" onclick="toggleDisplayMode()" title="切換顯示模式">拼</button>
       
       <!-- ⏱ 動態圖形倒數時鐘與數位計時器 -->
       <div class="timer-container" style="display: flex;">
@@ -1025,10 +1025,10 @@
       </div>
     </aside>
 
-    <main id="mainContent" class="mode-hanPinyin">
+    <main id="mainContent" class="mode-pinyin">
       <div class="toolbar-card" id="vocabToolbar">
         <div style="display: flex; align-items: center; gap: 8px;">
-          <button class="btn-tag-icon" id="vocabTagBtn" onclick="scrollToTop()" title="返回頁面頂部">詞語</button>
+          <button class="btn-tag-icon" id="vocabTagBtn" onclick="scrollToTop()" title="返回頁面頂部">拼音</button>
           <span class="toolbar-options">
             <label>間：<input type="number" id="vocabDelayInput" value="15" min="1"> 秒</label>
             <label class="speed-control-label"><select id="vocabSpeedSelect" onchange="onSpeedChange()">
@@ -1043,12 +1043,12 @@
             </select></label>
           </span>
         </div>
-        <button class="btn-copy-icon" onclick="copyCurrentContent(this)" title="複製當前顯示文字" style="font-size: 1.15rem;">抄</button>
+        <button class="btn-copy-icon" onclick="copyCurrentContent(this)" title="複製當前顯示文字">抄</button>
       </div>
 
       <div class="toolbar-card hidden" id="dictationToolbar">
         <div style="display: flex; align-items: center; gap: 8px;">
-          <button class="btn-tag-icon" id="dictationTagBtn" onclick="scrollToTop()" title="返回頁面頂部">背默</button>
+          <button class="btn-tag-icon" id="dictationTagBtn" onclick="scrollToTop()" title="返回頁面頂部">課文</button>
           <span class="toolbar-options">
             <label id="secPerCharLabel">每字：<input type="number" id="secPerCharInput" value="2.3" min="0.1" step="0.1"> 秒</label>
             <label class="speed-control-label"><select id="dictationSpeedSelect" onchange="onSpeedChange()">
@@ -1069,198 +1069,114 @@
       <div id="contentArea"><div class="words-grid">
             <div class="word-card " id="card_0" onclick="clickPlayVocab(0)">
               <div class="word-index">#1</div>
-              <div class="word-text">窺視</div>
-              <div class="pinyin-text">kuī shì</div>
+              <div class="word-text">散<span style="color: #f71942;">佈</span></div>
+              <div class="pinyin-text">sàn <span style="color: #0cb318;">bù</span></div>
               <button class="card-play-btn" onclick="event.stopPropagation(); clickPlayVocab(0)">▶</button>
             </div>
           
             <div class="word-card " id="card_1" onclick="clickPlayVocab(1)">
               <div class="word-index">#2</div>
-              <div class="word-text">竄過</div>
-              <div class="pinyin-text">cuàn guo</div>
+              <div class="word-text">雲霄</div>
+              <div class="pinyin-text">yún xiāo</div>
               <button class="card-play-btn" onclick="event.stopPropagation(); clickPlayVocab(1)">▶</button>
             </div>
           
             <div class="word-card " id="card_2" onclick="clickPlayVocab(2)">
               <div class="word-index">#3</div>
-              <div class="word-text">清澈</div>
-              <div class="pinyin-text">qīng chè</div>
+              <div class="word-text">鑲嵌</div>
+              <div class="pinyin-text">xiāng qiàn</div>
               <button class="card-play-btn" onclick="event.stopPropagation(); clickPlayVocab(2)">▶</button>
             </div>
           
             <div class="word-card " id="card_3" onclick="clickPlayVocab(3)">
               <div class="word-index">#4</div>
-              <div class="word-text">敏捷</div>
-              <div class="pinyin-text">mǐn jié</div>
+              <div class="word-text">清澈</div>
+              <div class="pinyin-text">qīng chè</div>
               <button class="card-play-btn" onclick="event.stopPropagation(); clickPlayVocab(3)">▶</button>
             </div>
           
             <div class="word-card " id="card_4" onclick="clickPlayVocab(4)">
               <div class="word-index">#5</div>
-              <div class="word-text">鮮嫩</div>
-              <div class="pinyin-text">xiān nèn</div>
+              <div class="word-text">台階</div>
+              <div class="pinyin-text">tái jiē</div>
               <button class="card-play-btn" onclick="event.stopPropagation(); clickPlayVocab(4)">▶</button>
             </div>
           
             <div class="word-card " id="card_5" onclick="clickPlayVocab(5)">
               <div class="word-index">#6</div>
-              <div class="word-text">詩情畫意</div>
-              <div class="pinyin-text">shī qíng huà yì</div>
+              <div class="word-text"><span style="color: #f71942;">窺</span>視</div>
+              <div class="pinyin-text"><span style="color: #0cb318;">kuī</span> shì</div>
               <button class="card-play-btn" onclick="event.stopPropagation(); clickPlayVocab(5)">▶</button>
             </div>
           
             <div class="word-card " id="card_6" onclick="clickPlayVocab(6)">
               <div class="word-index">#7</div>
-              <div class="word-text">咀嚼</div>
-              <div class="pinyin-text">jǔ jué</div>
+              <div class="word-text"><span style="color: #f71942;">竄</span>過</div>
+              <div class="pinyin-text"><span style="color: #a811bf;">cuàn</span> guo</div>
               <button class="card-play-btn" onclick="event.stopPropagation(); clickPlayVocab(6)">▶</button>
             </div>
           
             <div class="word-card " id="card_7" onclick="clickPlayVocab(7)">
               <div class="word-index">#8</div>
-              <div class="word-text">旁若無人</div>
-              <div class="pinyin-text">páng <span style="color: #0cb318;">ruò</span> wú rén</div>
+              <div class="word-text">咀嚼</div>
+              <div class="pinyin-text">jǔ jué</div>
               <button class="card-play-btn" onclick="event.stopPropagation(); clickPlayVocab(7)">▶</button>
             </div>
           
             <div class="word-card " id="card_8" onclick="clickPlayVocab(8)">
               <div class="word-index">#9</div>
-              <div class="word-text">美滋滋</div>
-              <div class="pinyin-text">měi zī zī</div>
+              <div class="word-text">敏捷</div>
+              <div class="pinyin-text">mǐn jié</div>
               <button class="card-play-btn" onclick="event.stopPropagation(); clickPlayVocab(8)">▶</button>
             </div>
           
             <div class="word-card " id="card_9" onclick="clickPlayVocab(9)">
               <div class="word-index">#10</div>
-              <div class="word-text">散佈</div>
-              <div class="pinyin-text">sàn bù</div>
+              <div class="word-text"><span style="color: #f71942;">攀</span>吊</div>
+              <div class="pinyin-text"><span style="color: #0cb318;">pān</span> diào</div>
               <button class="card-play-btn" onclick="event.stopPropagation(); clickPlayVocab(9)">▶</button>
             </div>
           
             <div class="word-card " id="card_10" onclick="clickPlayVocab(10)">
               <div class="word-index">#11</div>
-              <div class="word-text">輕盈</div>
-              <div class="pinyin-text">qīng yíng</div>
+              <div class="word-text">叢林</div>
+              <div class="pinyin-text"><span style="color: #f71942;">cóng</span> lín</div>
               <button class="card-play-btn" onclick="event.stopPropagation(); clickPlayVocab(10)">▶</button>
             </div>
           
             <div class="word-card " id="card_11" onclick="clickPlayVocab(11)">
               <div class="word-index">#12</div>
-              <div class="word-text">憨態可掬</div>
-              <div class="pinyin-text">hān tài kě jū</div>
+              <div class="word-text">鮮嫩</div>
+              <div class="pinyin-text">xiān nèn</div>
               <button class="card-play-btn" onclick="event.stopPropagation(); clickPlayVocab(11)">▶</button>
             </div>
           
             <div class="word-card " id="card_12" onclick="clickPlayVocab(12)">
               <div class="word-index">#13</div>
-              <div class="word-text">眨眼</div>
-              <div class="pinyin-text">zhǎ yǎn</div>
+              <div class="word-text">詩情畫意</div>
+              <div class="pinyin-text">shī qíng huà yì</div>
               <button class="card-play-btn" onclick="event.stopPropagation(); clickPlayVocab(12)">▶</button>
             </div>
           
             <div class="word-card " id="card_13" onclick="clickPlayVocab(13)">
               <div class="word-index">#14</div>
-              <div class="word-text">直插</div>
-              <div class="pinyin-text">zhí chā</div>
+              <div class="word-text">色彩斑斕</div>
+              <div class="pinyin-text">sè cǎi bān lán</div>
               <button class="card-play-btn" onclick="event.stopPropagation(); clickPlayVocab(13)">▶</button>
             </div>
           
             <div class="word-card " id="card_14" onclick="clickPlayVocab(14)">
               <div class="word-index">#15</div>
-              <div class="word-text">五彩繽紛</div>
-              <div class="pinyin-text">wǔ cǎi bīn fēn</div>
+              <div class="word-text">高低錯落</div>
+              <div class="pinyin-text">gāo dī <span style="color: #f71942;">cuò</span> luò</div>
               <button class="card-play-btn" onclick="event.stopPropagation(); clickPlayVocab(14)">▶</button>
             </div>
           
             <div class="word-card " id="card_15" onclick="clickPlayVocab(15)">
               <div class="word-index">#16</div>
-              <div class="word-text">高低錯落</div>
-              <div class="pinyin-text">gāo dī cuò luò</div>
+              <div class="word-text"><span style="color: #f71942;">憨</span>態可掬</div>
+              <div class="pinyin-text"><span style="color: #0cb318;">hān</span> tài kě jū</div>
               <button class="card-play-btn" onclick="event.stopPropagation(); clickPlayVocab(15)">▶</button>
-            </div>
-          
-            <div class="word-card " id="card_16" onclick="clickPlayVocab(16)">
-              <div class="word-index">#17</div>
-              <div class="word-text">形態</div>
-              <div class="pinyin-text">xíng tài</div>
-              <button class="card-play-btn" onclick="event.stopPropagation(); clickPlayVocab(16)">▶</button>
-            </div>
-          
-            <div class="word-card " id="card_17" onclick="clickPlayVocab(17)">
-              <div class="word-index">#18</div>
-              <div class="word-text">雄偉</div>
-              <div class="pinyin-text">xióng wěi</div>
-              <button class="card-play-btn" onclick="event.stopPropagation(); clickPlayVocab(17)">▶</button>
-            </div>
-          
-            <div class="word-card " id="card_18" onclick="clickPlayVocab(18)">
-              <div class="word-index">#19</div>
-              <div class="word-text">栽倒</div>
-              <div class="pinyin-text">zāi dào</div>
-              <button class="card-play-btn" onclick="event.stopPropagation(); clickPlayVocab(18)">▶</button>
-            </div>
-          
-            <div class="word-card " id="card_19" onclick="clickPlayVocab(19)">
-              <div class="word-index">#20</div>
-              <div class="word-text">連綿不斷</div>
-              <div class="pinyin-text">lián mián bù duàn</div>
-              <button class="card-play-btn" onclick="event.stopPropagation(); clickPlayVocab(19)">▶</button>
-            </div>
-          
-            <div class="word-card " id="card_20" onclick="clickPlayVocab(20)">
-              <div class="word-index">#21</div>
-              <div class="word-text">拔地而起</div>
-              <div class="pinyin-text">bá dì ér qǐ</div>
-              <button class="card-play-btn" onclick="event.stopPropagation(); clickPlayVocab(20)">▶</button>
-            </div>
-          
-            <div class="word-card " id="card_21" onclick="clickPlayVocab(21)">
-              <div class="word-index">#22</div>
-              <div class="word-text">激起</div>
-              <div class="pinyin-text">jī qǐ</div>
-              <button class="card-play-btn" onclick="event.stopPropagation(); clickPlayVocab(21)">▶</button>
-            </div>
-          
-            <div class="word-card " id="card_22" onclick="clickPlayVocab(22)">
-              <div class="word-index">#23</div>
-              <div class="word-text">擴散</div>
-              <div class="pinyin-text">kuò sàn</div>
-              <button class="card-play-btn" onclick="event.stopPropagation(); clickPlayVocab(22)">▶</button>
-            </div>
-          
-            <div class="word-card " id="card_23" onclick="clickPlayVocab(23)">
-              <div class="word-index">#24</div>
-              <div class="word-text"><span style="color: #f71942;">峯巒</span></div>
-              <div class="pinyin-text"><span style="color: #0cb318;">fēng</span> <span style="color: #0cb318;">luán</span></div>
-              <button class="card-play-btn" onclick="event.stopPropagation(); clickPlayVocab(23)">▶</button>
-            </div>
-          
-            <div class="word-card " id="card_24" onclick="clickPlayVocab(24)">
-              <div class="word-index">#25</div>
-              <div class="word-text">竹筏</div>
-              <div class="pinyin-text">zhú fá</div>
-              <button class="card-play-btn" onclick="event.stopPropagation(); clickPlayVocab(24)">▶</button>
-            </div>
-          
-            <div class="word-card " id="card_25" onclick="clickPlayVocab(25)">
-              <div class="word-index">#26</div>
-              <div class="word-text">畫卷</div>
-              <div class="pinyin-text">huà juàn</div>
-              <button class="card-play-btn" onclick="event.stopPropagation(); clickPlayVocab(25)">▶</button>
-            </div>
-          
-            <div class="word-card " id="card_26" onclick="clickPlayVocab(26)">
-              <div class="word-index">#27</div>
-              <div class="word-text">盪舟</div>
-              <div class="pinyin-text">dàng zhōu</div>
-              <button class="card-play-btn" onclick="event.stopPropagation(); clickPlayVocab(26)">▶</button>
-            </div>
-          
-            <div class="word-card " id="card_27" onclick="clickPlayVocab(27)">
-              <div class="word-index">#28</div>
-              <div class="word-text">觀賞</div>
-              <div class="pinyin-text">guān shǎng</div>
-              <button class="card-play-btn" onclick="event.stopPropagation(); clickPlayVocab(27)">▶</button>
             </div>
           </div></div>
     </main>
@@ -4029,7 +3945,9 @@ function getDynamicPinyin(text) {
 
 課文詞語：《九寨溝》課文及補充資料、課 13《桂林山水》
 
-窺視、竄過、清澈、敏捷、鮮嫩、詩情畫意、咀嚼、旁若無人、美滋滋、散佈、輕盈、憨態可掬、眨眼、直插、五彩繽紛、高低錯落、形態、雄偉、栽倒、連綿不斷、拔地而起、激起、擴散、峯巒、竹筏、畫卷、盪舟、觀賞
+窺視、竄過、清澈、敏捷、鮮嫩、詩情畫意、咀嚼、旁若無人、美滋滋、散佈、輕盈、
+憨態可掬、眨眼、直插、五彩繽紛、高低錯落、形態、雄偉、栽倒、連綿不斷、拔地而起、
+激起、擴散、峯巒、竹筏、畫卷、盪舟、觀賞
 
 漢語拼音: 《九寨溝》詞庫(見補充資料)
 散佈、雲霄、鑲嵌、清澈、台階、窺視、竄過、咀嚼、敏捷、攀吊、叢林、鮮嫩、詩情畫意、色彩斑斕、高低錯落、憨態可掬。
@@ -4041,10 +3959,12 @@ function getDynamicPinyin(text) {
 地上 母子 巨人 落在 神氣十足地 畫框 飛回 我的 瞧瞧 紙上 筆尖 畫框上
 
 高亮詞語:
-瀾 蹦 俯 膩 茂 蓬鬆 瞧 聲 兀 峯巒 嶙峋 翡翠 瀾 障 翠 濛 映 攀 隨
+窺 旁 佈 竄 憨
+ 卷瀾 蹦 俯 膩 茂 蓬鬆 瞧 聲 兀 峯巒 嶙峋 翡翠 瀾 障 翠 濛 映 攀 隨
 頂 飛 漸 膽 傷 喝茶 舊 響 爾 若懸 異 暢 欲
 
 高亮拼音:
+竄過(竄) 叢林(叢) 高低錯落(錯)
 
 拼音修正
 盛滿＝chéng mǎn,動彈＝dòng tan,康弟=kāngdì,伙=huo,只=zhǐ,子=zǐ
@@ -4057,4 +3977,4 @@ function getDynamicPinyin(text) {
 課 13《桂林山水》第 2、3 段
 我看見過波瀾壯闊的大海，欣賞過水平如鏡的西湖，卻從沒看見過漓江這樣的水。漓江的水真靜啊，靜得讓你感覺不到它在流動；漓江的水真清啊，清得可以看見江底的沙石；漓江的水真綠啊，綠得彷彿那是一塊完整無瑕的翡翠。只有船槳激起的微波，擴散出一道道水紋，才讓你感覺到船在前進，岸在後移。
 
-我攀登過峰巒雄偉的泰山，遊覽過紅葉似火的香山，卻從沒看見過桂林這一帶的山。桂林的山真奇啊，一座座拔地而起，各不相連，像老人，像巨象，像駱駝，奇峰羅列，形態萬千；桂林的山真秀啊，像翠綠的屏障，像新生的竹筍，色彩明麗，倒映水中；桂林的山真險啊，危峰兀立，怪石嶙峋，好像一不小心就會栽倒下來。</textarea></div><script id="embeddedPinyinData" type="application/json">{"窺視":"kuī shì","竄過":"cuàn guo","清澈":"qīng chè","敏捷":"mǐn jié","鮮嫩":"xiān nèn","詩情畫意":"shī qíng huà yì","咀嚼":"jǔ jué","旁若無人":"páng ruò wú rén","美滋滋":"měi zī zī","散佈":"sàn bù","輕盈":"qīng yíng","憨態可掬":"hān tài kě jū","眨眼":"zhǎ yǎn","直插":"zhí chā","五彩繽紛":"wǔ cǎi bīn fēn","高低錯落":"gāo dī cuò luò","形態":"xíng tài","雄偉":"xióng wěi","栽倒":"zāi dào","連綿不斷":"lián mián bù duàn","拔地而起":"bá dì ér qǐ","激起":"jī qǐ","擴散":"kuò sàn","峯巒":"fēng luán","竹筏":"zhú fá","畫卷":"huà juàn","盪舟":"dàng zhōu","觀賞":"guān shǎng","雲霄":"yún xiāo","鑲嵌":"xiāng qiàn","台階":"tái jiē","攀吊":"pān diào","叢林":"cóng lín","色彩斑斕":"sè cǎi bān lán","千里鵝毛":"qiān lǐ é máo","不屈不撓":"bù qū bù náo","自知之明":"zì zhī zhī míng","以勤補拙":"yǐ qín bǔ zhuō","翻天覆地":"fān tiān fù de","雪中送炭":"xuě zhōng sòng tàn","同舟共濟":"tóng zhōu gòng jì","言行一致":"yán xíng yí zhì","自告奮勇":"zì gào fèn yǒng","開卷有益":"kāi juàn yǒu yì","賓至如歸":"bīn zhì rú guī","熟能生巧":"shú néng shēng qiǎo","地上":"de shang","母子":"mǔ zi","巨人":"jù rén","落在":"luò zài","神氣十足地":"shén qì shí zú de","畫框":"huà kuàng","飛回":"fēi huí","我的":"wǒ de","瞧瞧":"qiáo qiáo","紙上":"zhǐ shang","筆尖":"bǐ jiān","畫框上":"huà kuàng shang","我看見過波瀾壯闊的大海，":"wǒ kàn jiàn guò bō lán zhuàng kuò de dà hǎi","欣賞過水平如鏡的西湖，":"xīn shǎng guò shuǐ píng rú jìng de xi hú","卻從沒看見過漓江這樣的水。":"què cóng méi kàn jiàn guò lí jiāng zhè yàng de shuǐ","漓江的水真靜啊，":"lí jiāng de shuǐ zhēn jìng a","靜得讓你感覺不到它在流動；":"jìng de ràng nǐ gǎn jué bù dào tā zài liú dòng","漓江的水真清啊，":"lí jiāng de shuǐ zhēn qīng a","清得可以看見江底的沙石；":"qīng de kě yǐ kàn jiàn jiāng dǐ de shā shí","漓江的水真綠啊，":"lí jiāng de shuǐ zhēn lǜ a","綠得彷彿那是一塊完整無瑕的翡翠。":"lǜ de páng fú nà shì yí kuài wán zhěng wú xiá de fěi cuì","只有船槳激起的微波，":"zhǐ yǒu chuán jiǎng jī qǐ de wēi bō","擴散出一道道水紋，":"kuò sàn chū yí dào dào shuǐ wén","才讓你感覺到船在前進，":"cái ràng nǐ gǎn jué dào chuán zài qián jìn","岸在後移。":"àn zài hòu yí","我攀登過峰巒雄偉的泰山，":"wǒ pān dēng guò fēng luán xióng wěi de tài shān","遊覽過紅葉似火的香山，":"yóu lǎn guò hóng yè sì huǒ de xiāng shān","卻從沒看見過桂林這一帶的山。":"què cóng méi kàn jiàn guò guì lín zhè yí dài de shān","桂林的山真奇啊，":"guì lín de shān zhēn qí a","一座座拔地而起，":"yí zuò zuò bá de ér qǐ","各不相連，":"gè bù xiāng lián","像老人，":"xiàng lǎo rén","像巨象，":"xiàng jù xiàng","像駱駝，":"xiàng luò tuó","奇峰羅列，":"qí fēng luó liè","形態萬千；":"xíng tài wàn qiān","桂林的山真秀啊，":"guì lín de shān zhēn xiù a","像翠綠的屏障，":"xiàng cuì lǜ de píng zhàng","像新生的竹筍，":"xiàng xīn shēng de zhú sǔn","色彩明麗，":"sè cǎi míng lì","倒映水中；":"dào yìng shuǐ zhōng","桂林的山真險啊，":"guì lín de shān zhēn xiǎn a","危峰兀立，":"wēi fēng wù lì","怪石嶙峋，":"guài shí lín xún","好像一不小心就會栽倒下來。":"hǎo xiàng yí bù xiǎo xīn jiù huì zāi dào xià lái"}</script></body></html>
+我攀登過峰巒雄偉的泰山，遊覽過紅葉似火的香山，卻從沒看見過桂林這一帶的山。桂林的山真奇啊，一座座拔地而起，各不相連，像老人，像巨象，像駱駝，奇峰羅列，形態萬千；桂林的山真秀啊，像翠綠的屏障，像新生的竹筍，色彩明麗，倒映水中；桂林的山真險啊，危峰兀立，怪石嶙峋，好像一不小心就會栽倒下來。</textarea></div><script id="embeddedPinyinData" type="application/json">{"窺視":"kuī shì","竄過":"cuàn guo","清澈":"qīng chè","敏捷":"mǐn jié","鮮嫩":"xiān nèn","詩情畫意":"shī qíng huà yì","咀嚼":"jǔ jué","旁若無人":"páng ruò wú rén","美滋滋":"měi zī zī","散佈":"sàn bù","輕盈":"qīng yíng","憨態可掬":"hān tài kě jū","眨眼":"zhǎ yǎn","直插":"zhí chā","五彩繽紛":"wǔ cǎi bīn fēn","高低錯落":"gāo dī cuò luò","形態":"xíng tài","雄偉":"xióng wěi","栽倒":"zāi dào","連綿不斷":"lián mián bù duàn","拔地而起":"bá dì ér qǐ","激起":"jī qǐ","擴散":"kuò sàn","峯巒":"fēng luán","竹筏":"zhú fá","畫卷":"huà juàn","盪舟":"dàng zhōu","觀賞":"guān shǎng","雲霄":"yún xiāo","鑲嵌":"xiāng qiàn","台階":"tái jiē","攀吊":"pān diào","叢林":"cóng lín","色彩斑斕":"sè cǎi bān lán","千里鵝毛":"qiān lǐ é máo","不屈不撓":"bù qū bù náo","自知之明":"zì zhī zhī míng","以勤補拙":"yǐ qín bǔ zhuō","翻天覆地":"fān tiān fù de","雪中送炭":"xuě zhōng sòng tàn","同舟共濟":"tóng zhōu gòng jì","言行一致":"yán xíng yí zhì","自告奮勇":"zì gào fèn yǒng","開卷有益":"kāi juàn yǒu yì","賓至如歸":"bīn zhì rú guī","熟能生巧":"shú néng shēng qiǎo","地上":"de shang","母子":"mǔ zi","巨人":"jù rén","落在":"luò zài","神氣十足地":"shén qì shí zú de","畫框":"huà kuàng","飛回":"fēi huí","我的":"wǒ de","瞧瞧":"qiáo qiáo","紙上":"zhǐ shang","筆尖":"bǐ jiān","畫框上":"huà kuàng shang","我看見過波瀾壯闊的大海，":"wǒ kàn jiàn guò bō lán zhuàng kuò de dà hǎi","欣賞過水平如鏡的西湖，":"xīn shǎng guò shuǐ píng rú jìng de xi hú","卻從沒看見過漓江這樣的水。":"què cóng méi kàn jiàn guò lí jiāng zhè yàng de shuǐ","漓江的水真靜啊，":"lí jiāng de shuǐ zhēn jìng a","靜得讓你感覺不到它在流動；":"jìng de ràng nǐ gǎn jué bù dào tā zài liú dòng","漓江的水真清啊，":"lí jiāng de shuǐ zhēn qīng a","清得可以看見江底的沙石；":"qīng de kě yǐ kàn jiàn jiāng dǐ de shā shí","漓江的水真綠啊，":"lí jiāng de shuǐ zhēn lǜ a","綠得彷彿那是一塊完整無瑕的翡翠。":"lǜ de páng fú nà shì yí kuài wán zhěng wú xiá de fěi cuì","只有船槳激起的微波，":"zhǐ yǒu chuán jiǎng jī qǐ de wēi bō","擴散出一道道水紋，":"kuò sàn chū yí dào dào shuǐ wén","才讓你感覺到船在前進，":"cái ràng nǐ gǎn jué dào chuán zài qián jìn","岸在後移。":"àn zài hòu yí","我攀登過峰巒雄偉的泰山，":"wǒ pān dēng guò fēng luán xióng wěi de tài shān","遊覽過紅葉似火的香山，":"yóu lǎn guò hóng yè sì huǒ de xiāng shān","卻從沒看見過桂林這一帶的山。":"què cóng méi kàn jiàn guò guì lín zhè yí dài de shān","桂林的山真奇啊，":"guì lín de shān zhēn qí a","一座座拔地而起，":"yí zuò zuò bá dì ér qǐ","各不相連，":"gè bù xiāng lián","像老人，":"xiàng lǎo rén","像巨象，":"xiàng jù xiàng","像駱駝，":"xiàng luò tuó","奇峰羅列，":"qí fēng luó liè","形態萬千；":"xíng tài wàn qiān","桂林的山真秀啊，":"guì lín de shān zhēn xiù a","像翠綠的屏障，":"xiàng cuì lǜ de píng zhàng","像新生的竹筍，":"xiàng xīn shēng de zhú sǔn","色彩明麗，":"sè cǎi míng lì","倒映水中；":"dào yìng shuǐ zhōng","桂林的山真險啊，":"guì lín de shān zhēn xiǎn a","危峰兀立，":"wēi fēng wù lì","怪石嶙峋，":"guài shí lín xún","好像一不小心就會栽倒下來。":"hǎo xiàng yí bù xiǎo xīn jiù huì zāi dào xià lái"}</script></body></html>
